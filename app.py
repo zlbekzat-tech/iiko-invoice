@@ -267,6 +267,11 @@ def page(**kw):
 
 @app.get("/")
 def index():
+    return redirect("/manager")
+
+
+@app.get("/invoices")
+def invoices():
     return page()
 
 
@@ -381,6 +386,54 @@ def finish_import(supplier_id, number, date, store_id, matched, learned):
         core.save_json(MAPPING_FILE, mapping)
         return True, f"Накладная №{number} загружена в iiko. Проверьте и проведите её в iiko Office. {detail}"
     return False, f"iiko не принял накладную (HTTP {r.status_code}). {detail}"
+
+
+
+
+MANAGER_PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ARNA · Кабинет</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font:15px/1.45 Inter,system-ui,sans-serif}.wrap{max-width:1050px;margin:auto;padding:25px 18px 50px}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:38px}.brand{font-size:22px;font-weight:850}.brand b{color:#315efb}.muted{color:#788294;font-size:13px}.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#315efb;font-weight:800}h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.05em;margin:8px 0}.intro{color:#788294;margin:0 0 26px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.tile{display:block;padding:22px;background:white;border:1px solid #e7eaf0;border-radius:18px;text-decoration:none;color:inherit;min-height:145px}.tile h2{font-size:17px;margin:14px 0 5px}.tile p{font-size:13px;color:#788294;margin:0}.symbol{width:38px;height:38px;border-radius:12px;background:#eef2ff;color:#315efb;display:grid;place-items:center;font-size:20px;font-weight:800}.actions{display:flex;gap:14px}.actions a,.back{color:#315efb;text-decoration:none;font-size:13px;font-weight:700}@media(max-width:600px){.grid{grid-template-columns:1fr}.wrap{padding:20px 14px}}
+</style></head><body><main class="wrap"><header class="head"><div><div class="brand"><b>A</b>RNA</div><div class="muted">Кабинет управляющего</div></div><nav class="actions"><a href="/invoices">Накладные</a><a href="/logout">Выйти</a></nav></header><div class="eyebrow">Панель управления</div><h1>Кабинет управляющего</h1><p class="intro">Операционные инструменты заведения.</p><section class="grid">
+<a class="tile" href="/finance"><div class="symbol">₸</div><h2>Финансы и план счетов</h2><p>Статьи ДДС, финансовые счета и план счетов из iiko.</p></a>
+<a class="tile" href="/cash-shifts"><div class="symbol">◷</div><h2>Кассовые смены</h2><p>Работа с закрытыми сменами и их приёмом.</p></a>
+<a class="tile" href="/analytics"><div class="symbol">↗</div><h2>Аналитика</h2><p>Продажи и показатели заведения.</p></a>
+<a class="tile" href="/invoices"><div class="symbol">▤</div><h2>Приходные накладные</h2><p>Распознавание, проверка и загрузка в iiko.</p></a>
+</section></main></body></html>"""
+
+
+FINANCE_PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ARNA · Финансы</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font:14px/1.5 Inter,system-ui,sans-serif}.wrap{max-width:1000px;margin:auto;padding:24px 18px 50px}.back{color:#315efb;text-decoration:none;font-weight:700}h1{font-size:32px;letter-spacing:-.04em;margin:24px 0 4px}.muted{color:#788294}.card{background:white;border:1px solid #e7eaf0;border-radius:16px;padding:18px;margin:14px 0}.card h2{font-size:16px;margin:0 0 14px}.table{overflow:auto}table{border-collapse:collapse;width:100%;min-width:450px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #edf0f4}th{font-size:11px;text-transform:uppercase;color:#788294}td{font-size:13px}.empty{color:#788294}.err{padding:12px;background:#fff1f0;color:#912018;border-radius:10px}
+</style></head><body><main class="wrap"><a class="back" href="/manager">← Кабинет</a><h1>Финансы</h1><p class="muted">Справочники финансового учёта iiko.</p>{% if error %}<div class="err">{{ error }}</div>{% endif %}
+<section class="card"><h2>Статьи движения денежных средств</h2>{% if categories %}<div class="table"><table><tr><th>Название</th><th>Тип</th><th>Статус</th></tr>{% for x in categories %}<tr><td>{{ x.name or x.title or x.id or "Без названия" }}</td><td>{{ x.type or x.categoryType or "—" }}</td><td>{{ "Удалена" if x.isDeleted else "Активна" }}</td></tr>{% endfor %}</table></div>{% else %}<p class="empty">Список пуст или нет доступа к справочнику.</p>{% endif %}</section>
+<section class="card"><h2>План счетов</h2>{% if chart %}<div class="table"><table><tr><th>Код</th><th>Название</th><th>Тип</th></tr>{% for x in chart %}<tr><td>{{ x.code or "—" }}</td><td>{{ x.name or x.title or x.id or "Без названия" }}</td><td>{{ x.type or "—" }}</td></tr>{% endfor %}</table></div>{% else %}<p class="empty">Нет данных.</p>{% endif %}</section>
+<section class="card"><h2>Финансовые счета</h2>{% if accounts %}<div class="table"><table><tr><th>Название</th><th>Тип</th><th>Баланс</th></tr>{% for x in accounts %}<tr><td>{{ x.name or x.title or x.id or "Без названия" }}</td><td>{{ x.type or "—" }}</td><td>{{ x.balance or x.startBalanceSum or "—" }}</td></tr>{% endfor %}</table></div>{% else %}<p class="empty">Нет счетов.</p>{% endif %}</section></main></body></html>"""
+
+
+@app.get("/manager")
+def manager():
+    return render_template_string(MANAGER_PAGE)
+
+
+@app.get("/finance")
+def finance():
+    try:
+        orgs = iiko_cloud.organizations()
+        org_id = orgs[0].get("id") if orgs else None
+        categories = iiko_cloud.finance_list("categories", org_id)
+        chart = iiko_cloud.finance_list("chart", org_id)
+        accounts = iiko_cloud.finance_list("accounts", org_id)
+        return render_template_string(FINANCE_PAGE, categories=categories, chart=chart, accounts=accounts)
+    except Exception as e:
+        return render_template_string(FINANCE_PAGE, categories=[], chart=[], accounts=[], error=f"Ошибка загрузки финансов iiko: {e}")
+
+
+@app.get("/cash-shifts")
+def cash_shifts():
+    return render_template_string(MANAGER_PAGE)
+
+
+@app.get("/analytics")
+def analytics():
+    return render_template_string(MANAGER_PAGE)
 
 
 @app.get("/cloud-check")
