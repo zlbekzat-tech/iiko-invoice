@@ -37,6 +37,17 @@ def _money(value):
         return 0.0
 
 
+
+def _short_id(value):
+    """Render UUIDs as readable short identifiers, without losing ordinary names."""
+    if value is None:
+        return ""
+    text = str(value).strip()
+    if len(text) == 36 and text.count("-") == 4:
+        return text[:8].upper()
+    return text
+
+
 def _extract_rows(data, keys=("data", "rows", "items")):
     if isinstance(data, list):
         return data
