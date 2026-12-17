@@ -61,6 +61,10 @@ def register_manager_routes(app, core, iiko_cloud):
                                openDateFrom=date_from, openDateTo=date_to,
                                status=status).json()
             shifts = _extract_rows(raw, ("cashShifts", "items", "data"))
+            for item in shifts:
+                if isinstance(item, dict):
+                    item["responsibleDisplay"] = _short_id(item.get("responsibleUser") or item.get("managerId")) or "Не указан"
+                    item["sessionStatus"] = {"ACCEPTED": "Принята", "UNACCEPTED": "Не принята", "OPEN": "Открыта"}.get(item.get("sessionStatus"), item.get("sessionStatus"))
             loaded = True
         except Exception as e:
             error = f"Не удалось получить кассовые смены из iikoServer: {e}"
