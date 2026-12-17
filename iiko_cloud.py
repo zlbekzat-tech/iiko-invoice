@@ -119,24 +119,13 @@ def finance_report(kind, organization_id, date_from=None, date_to=None, balance_
     if kind == 'balance':
         return post('/api/finance/v1/balance-sheet/list', {'organizationIds': [organization_id], 'balanceAt': balance_at})
     if kind == 'postings':
-        # account-posting/list requires a finance account UUID; collect postings per account.
-        accounts = finance_list("accounts")
-        results = []
-        for account in accounts:
-            account_id = account.get("id") if isinstance(account, dict) else None
-            if not account_id:
-                continue
-            result = post('/api/finance/v1/account-posting/list', {
-                'accountId': account_id,
-                'organizationIds': [organization_id],
-                'from': date_from,
-                'to': date_to,
-            })
-            if isinstance(result, dict):
-                result.setdefault("accountId", account_id)
-                result.setdefault("accountName", account.get("name"))
-                results.append(result)
-        return results
+        # Official API contract: accountId is optional. Omitting it returns
+        # postings for the selected organizations and period.
+        return post('/api/finance/v1/account-posting/list', {
+            'organizationIds': [organization_id],
+            'from': date_from,
+            'to': date_to,
+        })
     raise IikoCloudError('Неизвестный финансовый отчёт')
 
 def olap_columns(report_type="SALES"):
