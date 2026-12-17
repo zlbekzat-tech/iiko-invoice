@@ -34,6 +34,7 @@ except ImportError:
     pass
 
 import iiko_invoice as core
+import iiko_cloud
 
 APP_USER = os.environ["APP_USER"]
 APP_PASSWORD = os.environ["APP_PASSWORD"]
@@ -380,6 +381,18 @@ def finish_import(supplier_id, number, date, store_id, matched, learned):
         core.save_json(MAPPING_FILE, mapping)
         return True, f"Накладная №{number} загружена в iiko. Проверьте и проведите её в iiko Office. {detail}"
     return False, f"iiko не принял накладную (HTTP {r.status_code}). {detail}"
+
+
+@app.get("/cloud-check")
+def cloud_check():
+    try:
+        orgs = iiko_cloud.organizations()
+        if not orgs:
+            return page(error="Авторизация Cloud API прошла, но список организаций пуст. Проверьте доступ API-ключа в iikoWeb.")
+        names = [str(o.get("name") or o.get("id") or "Без названия") for o in orgs]
+        return page(message="Cloud API подключён. Доступные организации: " + ", ".join(names))
+    except Exception as e:
+        return page(error=f"Cloud API: {e}")
 
 
 # ---------- Telegram ----------
