@@ -176,7 +176,7 @@ PAGE = """<!doctype html>
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Накладные">
-<title>ARNA · Накладные</title>
+<title>COSTERA · Накладные</title>
 <style>
 :root{color-scheme:light;--ink:#172033;--muted:#697386;--line:#e5e9f0;--paper:#f4f6fa;--white:#fff;--blue:#315efb;--blue2:#2448d8;--green:#16845b;--red:#b42318;--amber:#9a6700;--shadow:0 12px 36px rgba(24,39,75,.07)}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
