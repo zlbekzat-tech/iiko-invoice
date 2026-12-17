@@ -11,16 +11,21 @@
   IIKO_VERIFY_SSL=0           если у сервера самоподписанный сертификат
 """
 import difflib
+import hashlib
+import io
+import json
 import os
 import secrets
+import sys
 import tempfile
+import threading
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from flask import Flask, Response, render_template_string, request
-from PIL import Image, ImageOps
+from flask import Flask, Response, redirect, render_template_string, request, session
+from PIL import Image, ImageDraw, ImageOps
 
 try:  # фото с iPhone (HEIC)
     from pillow_heif import register_heif_opener
@@ -41,13 +46,93 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 60 * 1024 * 1024
 
 
+app.secret_key = os.getenv("SECRET_KEY") or hashlib.sha256(f"iiko|{APP_USER}|{APP_PASSWORD}".encode()).hexdigest()
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  SESSION_COOKIE_SECURE=os.getenv("INSECURE_COOKIES") != "1",
+                  PERMANENT_SESSION_LIFETIME=timedelta(days=90))
+PUBLIC = ("/login", "/manifest.webmanifest", "/apple-touch-icon.png", "/icon-", "/telegram/")  # telegram защищён секретом в адресе
+FAILS = {}
+
+
 @app.before_request
 def require_login():
-    a = request.authorization
-    ok = a and secrets.compare_digest((a.username or "").encode(), APP_USER.encode()) \
-        and secrets.compare_digest((a.password or "").encode(), APP_PASSWORD.encode())
-    if not ok:
-        return Response("Нужен вход", 401, {"WWW-Authenticate": 'Basic realm="iiko"'})
+    if request.path.startswith(PUBLIC) or session.get("ok"):
+        return None
+    return redirect("/login")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip()
+        now = time.time()
+        FAILS[ip] = [t for t in FAILS.get(ip, []) if now - t < 600]
+        if len(FAILS[ip]) >= 5:
+            return render_template_string(LOGIN, error="Слишком много попыток. Подождите 10 минут."), 429
+        u, p = request.form.get("user", ""), request.form.get("password", "")
+        user_ok = secrets.compare_digest(u.encode(), APP_USER.encode())
+        pass_ok = secrets.compare_digest(p.encode(), APP_PASSWORD.encode())
+        if user_ok and pass_ok:
+            session.clear()
+            session["ok"] = True
+            session.permanent = True
+            return redirect("/")
+        FAILS[ip].append(now)
+        return render_template_string(LOGIN, error="Неверный логин или пароль."), 401
+    return render_template_string(LOGIN)
+
+
+@app.get("/logout")
+def logout():
+    session.clear()
+    return redirect("/login")
+
+
+# ---------- установка на экран «Домой» (PWA) ----------
+@app.get("/manifest.webmanifest")
+def manifest():
+    data = {"name": "Накладные iiko", "short_name": "Накладные", "start_url": "/", "scope": "/",
+            "display": "standalone", "background_color": "#ffffff", "theme_color": "#1a6fd4",
+            "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+    return Response(json.dumps(data, ensure_ascii=False), mimetype="application/manifest+json")
+
+
+_icons = {}
+
+
+def make_icon(size):
+    s = size * 4  # рисуем крупнее и уменьшаем: края получаются гладкими
+    img = Image.new("RGB", (s, s), "#1a6fd4")
+    d = ImageDraw.Draw(img)
+    pw, ph = int(s * 0.46), int(s * 0.58)
+    x0, y0 = (s - pw) // 2, int(s * 0.17)
+    d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], radius=int(s * 0.04), fill="white")
+    for k in range(3):
+        y = y0 + int(ph * (0.18 + 0.17 * k))
+        d.rounded_rectangle([x0 + int(pw * 0.14), y, x0 + int(pw * 0.86), y + int(s * 0.028)],
+                            radius=int(s * 0.012), fill="#9bbbe6")
+    r = int(s * 0.16)
+    cx, cy = x0 + pw - int(s * 0.02), y0 + ph
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill="#2e9e5b", outline="white", width=int(s * 0.015))
+    d.line([(cx - r * 0.5, cy + r * 0.05), (cx - r * 0.1, cy + r * 0.45), (cx + r * 0.55, cy - r * 0.4)],
+           fill="white", width=int(s * 0.03), joint="curve")
+    out = io.BytesIO()
+    img.resize((size, size), Image.LANCZOS).save(out, "PNG")
+    return out.getvalue()
+
+
+@app.get("/icon-<int:size>.png")
+def icon(size):
+    size = min(max(size, 48), 1024)
+    if size not in _icons:
+        _icons[size] = make_icon(size)
+    return Response(_icons[size], mimetype="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/apple-touch-icon.png")
+def apple_icon():
+    return icon(180)
 
 
 # ---------- справочники iiko (кэш на 10 минут) ----------
@@ -84,10 +169,17 @@ def to_num(s):
 
 # ---------- страницы ----------
 PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a6fd4">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Накладные">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Накладные → iiko</title>
 <style>
-body{font-family:system-ui,sans-serif;max-width:1000px;margin:0 auto;padding:16px;color:#222}
+body{font-family:system-ui,sans-serif;max-width:1000px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));color:#222}
 h1{font-size:1.4rem} label{display:block;margin:10px 0 4px;font-weight:600}
 input,select,button{font:inherit;padding:8px;border:1px solid #bbb;border-radius:6px;max-width:100%}
 button{background:#1a6fd4;color:#fff;border:0;padding:10px 18px;cursor:pointer;margin-top:14px}
@@ -141,8 +233,17 @@ input.guess{background:#fff4cc} input.none{background:#ffd9d9}
   <br><button type="submit">Распознать</button>
 </form>
 {% endif %}
-<p><a href="/">← Новая накладная</a> &nbsp;|&nbsp; <a href="/check">Проверить подключение к iiko</a></p>
+<p><a href="/">← Новая накладная</a> &nbsp;|&nbsp; <a href="/check">Проверить подключение к iiko</a> &nbsp;|&nbsp; <a href="/logout">Выйти</a></p>
 </body></html>"""
+
+HEAD = PAGE.split("<body>")[0] + "<body>"
+LOGIN = HEAD + """<h1>Накладные → iiko</h1>
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+<form method="post" action="/login">
+  <label>Логин</label><input name="user" autocomplete="username" autocapitalize="none" required>
+  <label>Пароль</label><input type="password" name="password" autocomplete="current-password" required>
+  <br><button type="submit">Войти</button>
+</form></body></html>"""
 
 
 def page(**kw):
@@ -234,27 +335,29 @@ def send():
     if errors:
         return page(error=" ".join(errors) + " Вернитесь назад (кнопка «назад» в браузере) и поправьте.")
 
-    supplier_id = f["supplier"]
-    inv = {"number": f["number"].strip(), "date": f["date"]}
-    processed = core.load_json(PROCESSED_FILE, {})
-    dup_key = f"{supplier_id}|{inv['number']}|{inv['date']}"
-    if dup_key in processed:
-        return page(error=f"Накладная №{inv['number']} от {inv['date']} уже загружалась ({processed[dup_key]}).")
+    ok, msg = finish_import(f["supplier"], f["number"].strip(), f["date"], f["store"], matched, learned)
+    return page(message=msg) if ok else page(error=msg)
 
+
+def finish_import(supplier_id, number, date, store_id, matched, learned):
+    """Общая отправка накладной в iiko (для сайта и Telegram-бота). Возвращает (успех, текст)."""
+    inv = {"number": number, "date": date}
+    processed = core.load_json(PROCESSED_FILE, {})
+    dup_key = f"{supplier_id}|{number}|{date}"
+    if dup_key in processed:
+        return False, f"Накладная №{number} от {date} уже загружалась ({processed[dup_key]})."
     try:
-        xml = core.build_xml(inv, matched, supplier_id, f["store"])
+        xml = core.build_xml(inv, matched, supplier_id, store_id)
         with core.Iiko() as iiko:
             r = iiko.import_invoice(xml)
     except Exception as e:
-        return page(error=f"Ошибка связи с iiko: {e}")
-
+        return False, f"Ошибка связи с iiko: {e}"
     try:
         res = ET.fromstring(r.content)
         valid = (res.findtext("valid") or "").lower() == "true"
         detail = " ".join(filter(None, [res.findtext("errorMessage"), res.findtext("additionalInfo")]))
     except ET.ParseError:
         valid, detail = False, r.text[:500]
-
     if r.ok and valid:
         processed[dup_key] = datetime.now().strftime("%d.%m.%Y %H:%M")
         core.save_json(PROCESSED_FILE, processed)
@@ -262,8 +365,31 @@ def send():
         for k, pid in learned.items():
             mapping[f"{supplier_id}|{k}"] = pid
         core.save_json(MAPPING_FILE, mapping)
-        return page(message=f"Накладная №{inv['number']} загружена в iiko. Проверьте и проведите её в iiko Office. {detail}")
-    return page(error=f"iiko не принял накладную (HTTP {r.status_code}). {detail}")
+        return True, f"Накладная №{number} загружена в iiko. Проверьте и проведите её в iiko Office. {detail}"
+    return False, f"iiko не принял накладную (HTTP {r.status_code}). {detail}"
+
+
+# ---------- Telegram ----------
+@app.post("/telegram/<token_hash>")
+def telegram_webhook(token_hash):
+    import tgbot
+    if not tgbot.TOKEN or not secrets.compare_digest(token_hash.encode(), tgbot.secret().encode()):
+        return "", 403
+    update = request.get_json(silent=True) or {}
+    threading.Thread(target=tgbot.handle, args=(update, sys.modules[__name__]), daemon=True).start()
+    return "", 200  # отвечаем сразу, чтобы Telegram не повторял запрос
+
+
+@app.get("/telegram-setup")
+def telegram_setup():
+    import tgbot
+    if not tgbot.TOKEN:
+        return page(error="Не задана переменная TELEGRAM_TOKEN в настройках Render.")
+    url = request.url_root.replace("http://", "https://") + "telegram/" + tgbot.secret()
+    res = tgbot.tg("setWebhook", url=url, allowed_updates=["message", "callback_query"])
+    if res.get("ok"):
+        return page(message="Бот подключён. Откройте его в Telegram и напишите /id.")
+    return page(error=f"Telegram не принял настройку: {res}")
 
 
 if __name__ == "__main__":
