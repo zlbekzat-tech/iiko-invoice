@@ -58,7 +58,7 @@ def register_manager_routes(app, core, iiko_cloud):
             # Status is mandatory for this iikoServer endpoint.
             with core.Iiko() as iiko:
                 raw = iiko.get("/api/v2/cashshifts/list",
-                               date=date_from, dateFrom=date_from, dateTo=date_to,
+                               openDateFrom=date_from, openDateTo=date_to,
                                status=status).json()
             shifts = _extract_rows(raw, ("cashShifts", "items", "data"))
             loaded = True
