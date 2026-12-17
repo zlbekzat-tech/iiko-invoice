@@ -119,3 +119,68 @@ def finance_report(kind, organization_id, date_from=None, date_to=None, balance_
     if kind == 'postings':
         return post('/api/finance/v1/account-posting/list', {'organizationIds': [organization_id], 'from': date_from, 'to': date_to})
     raise IikoCloudError('Неизвестный финансовый отчёт')
+
+def olap_columns(report_type="SALES"):
+    """Return current OLAP field metadata from the connected iiko server."""
+    data = post("/api/reporting/v1/olap/columns/get", {"reportType": report_type})
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for key in ("columns", "fields", "data", "items"):
+            if isinstance(data.get(key), list):
+                return data[key]
+    raise IikoCloudError("iiko OLAP не вернул список доступных полей.")
+
+
+def _olap_rows(data):
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        rows = data.get("data", data.get("rows", data.get("items", [])))
+        return rows if isinstance(rows, list) else []
+    return []
+
+
+def olap_sales_report(organization_id, date_from, date_to, group_fields, aggregate_fields, columns=None):
+    """Build SALES OLAP in inclusive chunks of at most 31 days."""
+    from datetime import date, timedelta
+    if not organization_id:
+        raise IikoCloudError("Не выбрана организация iiko.")
+    start = date.fromisoformat(str(date_from))
+    finish = date.fromisoformat(str(date_to))
+    if finish < start:
+        raise IikoCloudError("Конец периода раньше начала.")
+    metadata = columns if columns is not None else olap_columns("SALES")
+    available = {x.get("name"): x for x in metadata if isinstance(x, dict) and x.get("name")}
+    for name in group_fields:
+        if name not in available or not available[name].get("canGroup", False):
+            raise IikoCloudError(f"Поле группировки {name} отсутствует или недоступно в текущей схеме OLAP.")
+    for name in aggregate_fields:
+        if name not in available or not available[name].get("canAggregate", False):
+            raise IikoCloudError(f"Показатель {name} отсутствует или недоступен в текущей схеме OLAP.")
+    filters_base = [
+        {"name": "Organization.Id", "filterType": "IncludeValues", "values": [organization_id]},
+    ]
+    for field in ("DeletedWithWriteoff", "OrderDeleted"):
+        if field in available and available[field].get("canFilter", False):
+            filters_base.append({"name": field, "filterType": "IncludeValues", "values": ["NOT_DELETED"]})
+    rows = []
+    cursor = start
+    while cursor <= finish:
+        chunk_end = min(cursor + timedelta(days=30), finish)
+        payload = {
+            "reportType": "SALES",
+            "filters": [
+                {"name": "OpenDate.Typed", "filterType": "DateRange", "periodType": "CUSTOM",
+                 "from": cursor.isoformat(), "to": chunk_end.isoformat(),
+                 "includeLow": True, "includeHigh": True},
+                *filters_base,
+            ],
+            "groupByRowFields": group_fields,
+            "aggregateFields": aggregate_fields,
+            "buildSummary": True,
+        }
+        result = post("/api/reporting/v1/olap/get", payload)
+        rows.extend(_olap_rows(result))
+        cursor = chunk_end + timedelta(days=1)
+    return rows
