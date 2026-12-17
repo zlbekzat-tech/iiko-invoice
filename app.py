@@ -487,14 +487,8 @@ def finance_account_save():
         return redirect("/finance?error=" + str(e))
 
 
-@app.get("/cash-shifts")
-def cash_shifts():
-    return render_template_string(MANAGER_PAGE)
-
-
-@app.get("/analytics")
-def analytics():
-    return render_template_string(MANAGER_PAGE)
+from manager_modules import register_manager_routes
+register_manager_routes(app, core, iiko_cloud)
 
 
 
