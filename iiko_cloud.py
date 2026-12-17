@@ -75,3 +75,25 @@ def post(path, payload=None):
 def organizations():
     data = post("/api/1/organizations", {})
     return data.get("organizations", []) if isinstance(data, dict) else []
+
+
+def finance_list(kind, organization_id=None):
+    """Read finance dictionaries from iiko Cloud."""
+    paths = {
+        "accounts": "/api/finance/v1/account/list",
+        "categories": "/api/finance/v1/cash-flow-category/list",
+        "chart": "/api/finance/v1/chart-of-accounts/list",
+    }
+    if kind not in paths:
+        raise IikoCloudError("Неизвестный финансовый справочник")
+    payload = {"filters": [], "limit": 100, "offset": 0}
+    if organization_id:
+        payload["organizationId"] = organization_id
+    data = post(paths[kind], payload)
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for key in ("items", "accounts", "categories", "cashFlowCategories", "chartOfAccounts", "data"):
+            if isinstance(data.get(key), list):
+                return data[key]
+    return []
