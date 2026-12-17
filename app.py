@@ -93,7 +93,7 @@ def logout():
 @app.get("/manifest.webmanifest")
 def manifest():
     data = {"name": "Накладные iiko", "short_name": "Накладные", "start_url": "/", "scope": "/",
-            "display": "standalone", "background_color": "#ffffff", "theme_color": "#1a6fd4",
+            "display": "standalone", "background_color": "#f3f6f8", "theme_color": "#12304a",
             "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
                       {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
     return Response(json.dumps(data, ensure_ascii=False), mimetype="application/manifest+json")
@@ -104,7 +104,7 @@ _icons = {}
 
 def make_icon(size):
     s = size * 4  # рисуем крупнее и уменьшаем: края получаются гладкими
-    img = Image.new("RGB", (s, s), "#1a6fd4")
+    img = Image.new("RGB", (s, s), "#12304a")
     d = ImageDraw.Draw(img)
     pw, ph = int(s * 0.46), int(s * 0.58)
     x0, y0 = (s - pw) // 2, int(s * 0.17)
@@ -391,12 +391,12 @@ def finish_import(supplier_id, number, date, store_id, matched, learned):
 
 
 MANAGER_PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ARNA · Кабинет</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font:15px/1.45 Inter,system-ui,sans-serif}.wrap{max-width:1050px;margin:auto;padding:25px 18px 50px}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:38px}.brand{font-size:22px;font-weight:850}.brand b{color:#315efb}.muted{color:#788294;font-size:13px}.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#315efb;font-weight:800}h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.05em;margin:8px 0}.intro{color:#788294;margin:0 0 26px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.tile{display:block;padding:22px;background:white;border:1px solid #e7eaf0;border-radius:18px;text-decoration:none;color:inherit;min-height:145px}.tile h2{font-size:17px;margin:14px 0 5px}.tile p{font-size:13px;color:#788294;margin:0}.symbol{width:38px;height:38px;border-radius:12px;background:#eef2ff;color:#315efb;display:grid;place-items:center;font-size:20px;font-weight:800}.actions{display:flex;gap:14px}.actions a,.back{color:#315efb;text-decoration:none;font-size:13px;font-weight:700}@media(max-width:600px){.grid{grid-template-columns:1fr}.wrap{padding:20px 14px}}
-</style></head><body><main class="wrap"><header class="head"><div><div class="brand"><b>A</b>RNA</div><div class="muted">Кабинет управляющего</div></div><nav class="actions"><a href="/invoices">Накладные</a><a href="/logout">Выйти</a></nav></header><div class="eyebrow">Панель управления</div><h1>Кабинет управляющего</h1><p class="intro">Операционные инструменты заведения.</p><section class="grid">
-<a class="tile" href="/finance"><div class="symbol">₸</div><h2>Финансы и план счетов</h2><p>Статьи ДДС, финансовые счета и план счетов из iiko.</p></a>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font:15px/1.45 Inter,system-ui,sans-serif}.wrap{max-width:1120px;margin:auto;padding:30px 20px 60px}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:44px;padding:15px 19px;background:#fff;border:1px solid #e4eaf1;border-radius:20px;box-shadow:0 8px 26px #142b4a0b}.brand{font-size:22px;font-weight:850;display:flex;align-items:center;gap:10px;letter-spacing:-.04em}.brand b{display:grid;place-items:center;width:38px;height:38px;border-radius:13px;background:#12304a;color:#fff;font-size:19px;box-shadow:inset 0 -3px 0 #18a6a0}.muted{color:#77869a;font-size:13px}.eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#139b96;font-weight:850;text-align:center}h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.05em;margin:8px 0;text-align:center}.intro{color:#77869a;margin:0 0 30px;text-align:center}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.tile{display:block;padding:25px;background:#fff;border:1px solid #e4eaf1;border-radius:20px;text-decoration:none;color:inherit;min-height:160px;transition:.18s;box-shadow:0 8px 26px #142b4a08}.tile:hover{transform:translateY(-3px);border-color:#a8d9d6;box-shadow:0 14px 32px #142b4a12}.tile h2{font-size:18px;margin:14px 0 5px}.tile p{font-size:13px;color:#77869a;margin:0}.symbol{width:44px;height:44px;border-radius:14px;background:#e7f5f3;color:#118f8a;display:grid;place-items:center;font-size:21px;font-weight:800}.actions{display:flex;gap:14px}.actions a,.back{color:#118f8a;text-decoration:none;font-size:13px;font-weight:750}@media(max-width:600px){.grid{grid-template-columns:1fr}.wrap{padding:20px 14px}}
+</style></head><body><main class="wrap"><header class="head"><div><div class="brand"><b>F</b>ORMA</div><div class="muted">Платформа управления заведением</div></div><nav class="actions"><a href="/invoices">Накладные</a><a href="/logout">Выйти</a></nav></header><div class="eyebrow">WORKSPACE · ARNA</div><h1>Всё заведение. В одном месте.</h1><p class="intro">Операции, финансы и аналитика без лишней сложности.</p><section class="grid">
+<a class="tile" href="/finance"><div class="symbol">◈</div><h2>Финансы и план счетов</h2><p>Статьи ДДС, финансовые счета и план счетов из iiko.</p></a>
 <a class="tile" href="/cash-shifts"><div class="symbol">◷</div><h2>Кассовые смены</h2><p>Работа с закрытыми сменами и их приёмом.</p></a>
-<a class="tile" href="/analytics"><div class="symbol">↗</div><h2>Аналитика</h2><p>Продажи и показатели заведения.</p></a>
-<a class="tile" href="/invoices"><div class="symbol">▤</div><h2>Приходные накладные</h2><p>Распознавание, проверка и загрузка в iiko.</p></a>
+<a class="tile" href="/analytics"><div class="symbol">⌁</div><h2>Аналитика</h2><p>Продажи и показатели заведения.</p></a>
+<a class="tile" href="/invoices"><div class="symbol">▧</div><h2>Приходные накладные</h2><p>Распознавание, проверка и загрузка в iiko.</p></a>
 </section></main></body></html>"""
 
 
