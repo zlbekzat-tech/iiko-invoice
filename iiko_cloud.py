@@ -65,7 +65,9 @@ def post(path, payload=None):
             timeout=45,
         )
     if not response.ok:
-        raise IikoCloudError(f"iiko Cloud API: запрос {path} завершился с HTTP {response.status_code}")
+        # Keep the API's validation details; never include credentials or authorization headers.
+        detail = (response.text or "").strip()
+        raise IikoCloudError(f"iiko Cloud API: запрос {path} завершился с HTTP {response.status_code}: {detail[:900] or 'пустой ответ'}")
     try:
         return response.json()
     except ValueError:
