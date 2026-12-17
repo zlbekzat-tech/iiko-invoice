@@ -1,0 +1,240 @@
+"""Кассовые смены. Данные читаются из iikoServer. Статусы проверки, комментарии и разнесение расходов
+хранятся в COSTERA и в iiko НЕ записываются (приём смены в iiko выполняется в iiko Office)."""
+import os
+from datetime import date, timedelta
+
+from flask import redirect, request
+
+import db
+import ui
+
+REVIEW = {"new": "Новая", "review": "На проверке", "approved": "Проверена", "rejected": "Отклонена"}
+IIKO_STATUS = {"ACCEPTED": ("Принята в iiko", "ok"), "UNACCEPTED": ("Не принята в iiko", "warn"), "OPEN": ("Открыта", "")}
+KINDS = {"article": "Статьи расходов", "account": "Финансовые счета", "counterparty": "Контрагенты"}
+USER = os.getenv("APP_USER", "admin")
+
+
+def num(s, key):
+    try:
+        return float(s.get(key) or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def rows_of(raw):
+    if isinstance(raw, dict):
+        raw = next((raw[k] for k in ("cashShifts", "items", "data") if isinstance(raw.get(k), list)), [])
+    return [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
+
+
+def load_list(core, d1, d2, status="ANY"):
+    with core.Iiko() as iiko:
+        return rows_of(iiko.get("/api/v2/cashshifts/list", openDateFrom=d1, openDateTo=d2, status=status).json())
+
+
+def enrich(rows):
+    meta = {m["session_id"]: m for m in db.q("SELECT * FROM shift_meta")}
+    alloc = {a["session_id"]: float(a["s"] or 0) for a in db.q("SELECT session_id, SUM(amount) AS s FROM shift_expenses GROUP BY session_id")}
+    for r in rows:
+        sid = str(r.get("id"))
+        r["_id"] = sid
+        r["_review"] = (meta.get(sid) or {}).get("review") or "new"
+        r["_assignee"] = (meta.get(sid) or {}).get("assignee") or ""
+        r["_closed"] = bool(r.get("closeDate"))
+        r["_unaccepted"] = r["_closed"] and str(r.get("sessionStatus")) == "UNACCEPTED"
+        r["_diff"] = num(r, "cashDiff")
+        r["_unalloc"] = max(num(r, "payOut") - alloc.get(sid, 0.0), 0.0)
+        r["_attention"] = r["_unaccepted"] or abs(r["_diff"]) > 0.005 or r["_unalloc"] > 0.005
+    return rows
+
+
+def refs(kind):
+    return db.q("SELECT * FROM refs WHERE kind=:k ORDER BY archived, name", k=kind)
+
+
+def pay_table(pays):
+    rows = rows_of(pays) if not isinstance(pays, list) else [p for p in pays if isinstance(p, dict)]
+    if not rows:
+        return [], []
+    cols = [k for k, v in rows[0].items() if not isinstance(v, (dict, list))][:8]
+    return cols, rows
+
+
+LIST = """<h1>Кассовые смены</h1>
+<p class="muted">Данные из iikoServer. Статус «Проверка» ведётся в COSTERA и не меняет учёт в iiko.</p>
+<form class="card filters" method="get">
+<label>С даты<input type="date" name="from" value="{{ d1 }}"></label><label>По дату<input type="date" name="to" value="{{ d2 }}"></label>
+<label>Статус в iiko<select name="status">{% for v,l in [('ANY','Все'),('OPEN','Открытые'),('CLOSED','Закрытые')] %}<option value="{{ v }}" {{ 'selected' if v==status }}>{{ l }}</option>{% endfor %}</select></label>
+<label class="chk"><input type="checkbox" name="problems" value="1" {{ 'checked' if problems }}>Только требующие внимания</label>
+<button>Показать</button></form>
+{% if err %}<div class="note err">{{ err }}</div>{% else %}
+<div class="card table"><table><tr><th>Смена</th><th>Открыта</th><th>Закрыта</th><th class="num">Наличные</th><th class="num">Карта</th><th class="num">Кредит</th><th class="num">Остаток</th><th class="num">Разница</th><th class="num">Не разнесено</th><th>iiko</th><th>Проверка</th></tr>
+{% for s in rows %}<tr><td><a href="/shifts/{{ s._id }}"><b>№{{ s.sessionNumber or '—' }}</b></a><br><small class="muted">касса {{ s.cashRegNumber or '—' }}</small></td>
+<td>{{ s.openDate|when }}</td><td>{{ s.closeDate|when if s.closeDate else 'открыта' }}</td>
+<td class="num">{{ s.salesCash|money }}</td><td class="num">{{ s.salesCard|money }}</td><td class="num">{{ s.salesCredit|money }}</td><td class="num">{{ s.cashRemain|money }}</td>
+<td class="num">{% if s._diff %}<span class="pill bad">{{ s._diff|money }}</span>{% else %}0{% endif %}</td>
+<td class="num">{% if s._unalloc %}<span class="pill warn">{{ s._unalloc|money }}</span>{% else %}—{% endif %}</td>
+<td>{% set st = iiko_status.get(s.sessionStatus) %}{% if st %}<span class="pill {{ st[1] }}">{{ st[0] }}</span>{% else %}{{ s.sessionStatus or '—' }}{% endif %}</td>
+<td><span class="pill {{ {'approved':'ok','rejected':'bad','review':'warn'}.get(s._review,'') }}">{{ review[s._review] }}</span></td></tr>
+{% else %}<tr><td colspan="11" class="muted">Смен за выбранный период нет.</td></tr>{% endfor %}</table></div>{% endif %}"""
+
+DETAIL = """<p><a href="/shifts?from={{ back.from }}&to={{ back.to }}">← К списку смен</a></p>
+<h1>Смена №{{ s.sessionNumber or '—' }}</h1>
+{% if err %}<div class="note err">{{ err }}</div>{% endif %}
+<div class="grid">{% for l,v in fields %}<div class="card metric"><small>{{ l }}</small><b>{{ v if v is string else (v|money) }}</b></div>{% endfor %}</div>
+<div class="two">
+<div class="card"><h2>Проверка в COSTERA</h2>
+<form method="post" action="/shifts/{{ sid }}/review">{{ csrf() }}
+<label>Статус проверки<select name="review">{% for k,l in review.items() %}<option value="{{ k }}" {{ 'selected' if k==meta.review }}>{{ l }}</option>{% endfor %}</select></label>
+<label style="margin-top:10px">Ответственный<input name="assignee" value="{{ meta.assignee or '' }}" placeholder="Кто проверяет"></label>
+<button style="margin-top:12px">Сохранить</button></form>
+<p class="muted" style="margin-top:12px">Это внутренний статус COSTERA. Приём смены в iiko выполняется в iiko Office.</p></div>
+<div class="card"><h2>Комментарии</h2>
+<form method="post" action="/shifts/{{ sid }}/note">{{ csrf() }}<textarea name="body" rows="2" required placeholder="Комментарий к смене"></textarea><button style="margin-top:8px">Добавить</button></form>
+{% for n in notes %}<p style="margin:10px 0 0"><small class="muted">{{ n.ts|when }} · {{ n.usr }}</small><br>{{ n.body }}</p>{% endfor %}</div></div>
+<div class="card"><h2>Разнесение расходов</h2>
+<p>Изъятия по смене: <b>{{ payout|money }}</b> · разнесено: <b>{{ allocated|money }}</b> · не разнесено:
+<span class="pill {{ 'warn' if unalloc > 0.005 else 'ok' }}">{{ unalloc|money }}</span></p>
+{% if not (articles and accounts) %}<div class="note warn">Чтобы разносить расходы, добавьте статьи и счета в разделе <a href="/refs">«Справочники»</a>.</div>{% else %}
+<form method="post" action="/shifts/{{ sid }}/expense" class="row">{{ csrf() }}
+<label>Статья<select name="article" required>{% for a in articles if not a.archived %}<option>{{ a.name }}</option>{% endfor %}</select></label>
+<label>Счёт<select name="account" required>{% for a in accounts if not a.archived %}<option>{{ a.name }}</option>{% endfor %}</select></label>
+<label>Контрагент<select name="counterparty"><option value="">—</option>{% for a in cparties if not a.archived %}<option>{{ a.name }}</option>{% endfor %}</select></label>
+<label>Сумма<input name="amount" inputmode="decimal" required></label><label>Комментарий<input name="comment"></label><button>Добавить строку</button></form>{% endif %}
+{% if expenses %}<div class="table" style="margin-top:12px"><table><tr><th>Статья</th><th>Счёт</th><th>Контрагент</th><th class="num">Сумма</th><th>Комментарий</th><th></th></tr>
+{% for e in expenses %}<tr><td>{{ e.article }}</td><td>{{ e.account }}</td><td>{{ e.counterparty or '—' }}</td><td class="num">{{ e.amount|money }}</td><td>{{ e.comment or '' }}</td>
+<td><form method="post" action="/shifts/{{ sid }}/expense/{{ e.id }}/delete">{{ csrf() }}<button class="btn bad sm" onclick="return confirm('Удалить строку?')">Удалить</button></form></td></tr>{% endfor %}</table></div>{% endif %}</div>
+{% if pay_rows %}<div class="card"><h2>Платежи, внесения и изъятия (из iiko)</h2><div class="table"><table><tr>{% for c in pay_cols %}<th>{{ c }}</th>{% endfor %}</tr>
+{% for r in pay_rows %}<tr>{% for c in pay_cols %}<td>{{ r.get(c, '') }}</td>{% endfor %}</tr>{% endfor %}</table></div></div>{% endif %}
+<div class="card"><h2>История действий</h2>{% for a in history %}<p style="margin:4px 0"><small class="muted">{{ a.ts|when }} · {{ a.usr }}</small> {{ a.action }} {{ a.details or '' }}</p>{% else %}<p class="muted">Пока нет записей.</p>{% endfor %}</div>"""
+
+REFS = """<h1>Справочники</h1><p class="muted">Статьи расходов, финансовые счета и контрагенты, которые используются при разнесении расходов по сменам.</p>
+<div class="two">{% for kind,title in kinds.items() %}<div class="card"><h2>{{ title }}</h2>
+<form method="post" action="/refs/add" class="row">{{ csrf() }}<input type="hidden" name="kind" value="{{ kind }}"><label>Название<input name="name" required></label><button>Добавить</button></form>
+{% for r in data[kind] %}<form method="post" action="/refs/{{ r.id }}/toggle" style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">{{ csrf() }}
+<span class="{{ 'muted' if r.archived }}">{{ r.name }}{% if r.archived %} (в архиве){% endif %}</span><button class="btn sec sm">{{ 'Вернуть' if r.archived else 'В архив' }}</button></form>{% else %}<p class="muted">Пока пусто.</p>{% endfor %}</div>{% endfor %}</div>"""
+
+AUDIT = """<h1>Журнал действий</h1><div class="card table"><table><tr><th>Когда</th><th>Кто</th><th>Действие</th><th>Объект</th><th>Детали</th></tr>
+{% for a in rows %}<tr><td>{{ a.ts }}</td><td>{{ a.usr }}</td><td>{{ a.action }}</td><td>{{ a.entity }} {{ a.entity_id[:8] }}</td><td>{{ a.details or '' }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">Записей пока нет.</td></tr>{% endfor %}</table></div>"""
+
+
+def register(app, core):
+    def money_num(text):
+        return round(float(str(text).replace(" ", "").replace(",", ".")), 2)
+
+    @app.get("/shifts")
+    def shifts_list():
+        d2 = request.args.get("to") or date.today().isoformat()
+        d1 = request.args.get("from") or (date.today() - timedelta(days=7)).isoformat()
+        status, problems, err, rows = request.args.get("status") or "ANY", bool(request.args.get("problems")), None, []
+        try:
+            rows = enrich(load_list(core, d1, d2, status))
+            rows.sort(key=lambda r: str(r.get("openDate")), reverse=True)
+            if problems:
+                rows = [r for r in rows if r["_attention"]]
+        except Exception as e:
+            err = "Не удалось получить смены из iikoServer: " + ui.scrub(e)
+        return ui.render(LIST, "shifts", "Смены", d1=d1, d2=d2, status=status, problems=problems, err=err, rows=rows,
+                         review=REVIEW, iiko_status=IIKO_STATUS)
+
+    @app.get("/shifts/<sid>")
+    def shift_detail(sid):
+        s, pays, err = {}, [], None
+        try:
+            with core.Iiko() as iiko:
+                s = iiko.get(f"/api/v2/cashshifts/byId/{sid}").json()
+                try:
+                    pays = iiko.get(f"/api/v2/cashshifts/payments/list/{sid}", hideAccepted="false").json()
+                except Exception:
+                    pays = []
+        except Exception as e:
+            err = "Не удалось загрузить смену: " + ui.scrub(e)
+        s = s if isinstance(s, dict) else {}
+        meta = (db.q("SELECT * FROM shift_meta WHERE session_id=:s", s=sid) or [{}])[0]
+        meta.setdefault("review", "new")
+        allocated = float(db.q("SELECT COALESCE(SUM(amount),0) AS t FROM shift_expenses WHERE session_id=:s", s=sid)[0]["t"] or 0)
+        payout = num(s, "payOut")
+        fields = [("Открыта", ui.when(s.get("openDate"))), ("Закрыта", ui.when(s.get("closeDate")) if s.get("closeDate") else "открыта"),
+                  ("Продажи наличными", num(s, "salesCash")), ("Продажи картой", num(s, "salesCard")), ("Продажи в кредит", num(s, "salesCredit")),
+                  ("Внесения", num(s, "payIn")), ("Изъятия", payout), ("Остаток кассы", num(s, "cashRemain")), ("Расхождение", num(s, "cashDiff")),
+                  ("Статус в iiko", IIKO_STATUS.get(s.get("sessionStatus"), (str(s.get("sessionStatus") or "—"),))[0])]
+        cols, prow = pay_table(pays)
+        return ui.render(DETAIL, "shifts", "Смена", s=s, sid=sid, err=err, fields=fields, meta=meta, review=REVIEW,
+                         notes=db.q("SELECT * FROM shift_notes WHERE session_id=:s ORDER BY ts DESC", s=sid),
+                         expenses=db.q("SELECT * FROM shift_expenses WHERE session_id=:s ORDER BY ts", s=sid),
+                         articles=refs("article"), accounts=refs("account"), cparties=refs("counterparty"),
+                         payout=payout, allocated=allocated, unalloc=max(payout - allocated, 0.0), pay_cols=cols, pay_rows=prow,
+                         history=db.q("SELECT * FROM audit WHERE entity='shift' AND entity_id=:s ORDER BY ts DESC LIMIT 30", s=sid),
+                         back={"from": request.args.get("from", ""), "to": request.args.get("to", "")})
+
+    @app.post("/shifts/<sid>/review")
+    def shift_review(sid):
+        ui.check_csrf()
+        review = request.form.get("review", "new")
+        if review not in REVIEW:
+            review = "new"
+        assignee = request.form.get("assignee", "").strip()[:80]
+        db.ex("DELETE FROM shift_meta WHERE session_id=:s", s=sid)
+        db.ex("INSERT INTO shift_meta (session_id, review, assignee, updated_by, updated_at) VALUES (:s,:r,:a,:u,:t)",
+              s=sid, r=review, a=assignee, u=USER, t=db.now())
+        db.audit(USER, "Статус проверки: " + REVIEW[review], "shift", sid, {"assignee": assignee})
+        ui.flash("ok", "Сохранено.")
+        return redirect(f"/shifts/{sid}")
+
+    @app.post("/shifts/<sid>/note")
+    def shift_note(sid):
+        ui.check_csrf()
+        body = request.form.get("body", "").strip()[:2000]
+        if body:
+            db.ex("INSERT INTO shift_notes (id, session_id, ts, usr, body) VALUES (:i,:s,:t,:u,:b)", i=db.uid(), s=sid, t=db.now(), u=USER, b=body)
+            db.audit(USER, "Комментарий", "shift", sid)
+        return redirect(f"/shifts/{sid}")
+
+    @app.post("/shifts/<sid>/expense")
+    def shift_expense(sid):
+        ui.check_csrf()
+        f = request.form
+        try:
+            amount = money_num(f.get("amount", ""))
+            if amount <= 0:
+                raise ValueError
+        except ValueError:
+            ui.flash("err", "Сумма должна быть числом больше нуля.")
+            return redirect(f"/shifts/{sid}")
+        db.ex("INSERT INTO shift_expenses (id, session_id, article, account, counterparty, amount, comment, usr, ts) "
+              "VALUES (:i,:s,:ar,:ac,:cp,:am,:cm,:u,:t)", i=db.uid(), s=sid, ar=f.get("article", ""), ac=f.get("account", ""),
+              cp=f.get("counterparty", ""), am=amount, cm=f.get("comment", "").strip()[:300], u=USER, t=db.now())
+        db.audit(USER, "Разнесён расход", "shift", sid, {"статья": f.get("article"), "сумма": amount})
+        return redirect(f"/shifts/{sid}")
+
+    @app.post("/shifts/<sid>/expense/<eid>/delete")
+    def shift_expense_delete(sid, eid):
+        ui.check_csrf()
+        db.ex("DELETE FROM shift_expenses WHERE id=:i AND session_id=:s", i=eid, s=sid)
+        db.audit(USER, "Удалена строка расхода", "shift", sid)
+        return redirect(f"/shifts/{sid}")
+
+    @app.get("/refs")
+    def refs_page():
+        return ui.render(REFS, "refs", "Справочники", kinds=KINDS, data={k: refs(k) for k in KINDS})
+
+    @app.post("/refs/add")
+    def refs_add():
+        ui.check_csrf()
+        kind, name = request.form.get("kind", ""), request.form.get("name", "").strip()[:120]
+        if kind in KINDS and name:
+            db.ex("INSERT INTO refs (id, kind, name, archived) VALUES (:i,:k,:n,0)", i=db.uid(), k=kind, n=name)
+            db.audit(USER, "Справочник: добавлено", "refs", kind, {"name": name})
+        return redirect("/refs")
+
+    @app.post("/refs/<rid>/toggle")
+    def refs_toggle(rid):
+        ui.check_csrf()
+        db.ex("UPDATE refs SET archived = CASE WHEN archived=1 THEN 0 ELSE 1 END WHERE id=:i", i=rid)
+        db.audit(USER, "Справочник: архив/возврат", "refs", rid)
+        return redirect("/refs")
+
+    @app.get("/audit")
+    def audit_page():
+        return ui.render(AUDIT, "audit", "Журнал", rows=db.q("SELECT * FROM audit ORDER BY ts DESC LIMIT 200"))

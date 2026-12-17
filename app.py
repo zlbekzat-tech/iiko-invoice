@@ -267,7 +267,7 @@ def page(**kw):
 
 @app.get("/")
 def index():
-    return redirect("/manager")
+    return redirect("/desk")
 
 
 @app.get("/invoices")
@@ -415,7 +415,7 @@ FINANCE_PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8"><me
 
 @app.get("/manager")
 def manager():
-    return render_template_string(MANAGER_PAGE)
+    return redirect("/desk")
 
 
 @app.get("/finance")
@@ -501,10 +501,13 @@ def finance_account_save():
         return redirect("/finance?error=" + str(e))
 
 
-from manager_modules import register_manager_routes
-register_manager_routes(app, core, iiko_cloud)
-from finance_documents import register_finance_document_routes
-register_finance_document_routes(app, iiko_cloud)
+import db
+import desk
+import shifts
+
+db.init()
+shifts.register(app, core)
+desk.register(app, core)
 
 
 

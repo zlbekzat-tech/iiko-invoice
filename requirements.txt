@@ -4,3 +4,5 @@ requests
 anthropic
 pillow
 pillow-heif
+sqlalchemy
+psycopg2-binary
