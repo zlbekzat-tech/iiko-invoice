@@ -93,7 +93,10 @@ class Iiko:
     def get(self, path, **params):
         r = requests.get(f"{self.url}{path}", params={"key": self.key, **params},
                          verify=self.verify, timeout=60)
-        r.raise_for_status()
+        if not r.ok:
+            # Never echo the full request URL: it contains the temporary iikoServer session key.
+            detail = (r.text or "").strip().replace(self.key or "", "[SESSION_KEY]")
+            raise RuntimeError(f"iikoServer HTTP {r.status_code} for {path}: {detail[:700] or 'no response body'}")
         return r
 
     def stores(self):
