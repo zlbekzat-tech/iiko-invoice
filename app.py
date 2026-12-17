@@ -401,11 +401,101 @@ MANAGER_PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8"><me
 
 
 FINANCE_PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ARNA · Финансы</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font:14px/1.5 Inter,system-ui,sans-serif}.wrap{max-width:1000px;margin:auto;padding:24px 18px 50px}.back{color:#315efb;text-decoration:none;font-weight:700}h1{font-size:32px;letter-spacing:-.04em;margin:24px 0 4px}.muted{color:#788294}.card{background:white;border:1px solid #e7eaf0;border-radius:16px;padding:18px;margin:14px 0}.card h2{font-size:16px;margin:0 0 14px}.table{overflow:auto}table{border-collapse:collapse;width:100%;min-width:450px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #edf0f4}th{font-size:11px;text-transform:uppercase;color:#788294}td{font-size:13px}.empty{color:#788294}.err{padding:12px;background:#fff1f0;color:#912018;border-radius:10px}
-</style></head><body><main class="wrap"><a class="back" href="/manager">← Кабинет</a><h1>Финансы</h1><p class="muted">Справочники финансового учёта iiko.</p>{% if error %}<div class="err">{{ error }}</div>{% endif %}
-<section class="card"><h2>Статьи движения денежных средств</h2>{% if categories %}<div class="table"><table><tr><th>Название</th><th>Тип</th><th>Статус</th></tr>{% for x in categories %}<tr><td>{{ x.name or x.title or x.id or "Без названия" }}</td><td>{{ x.type or x.categoryType or "—" }}</td><td>{{ "Удалена" if x.isDeleted else "Активна" }}</td></tr>{% endfor %}</table></div>{% else %}<p class="empty">Список пуст или нет доступа к справочнику.</p>{% endif %}</section>
-<section class="card"><h2>План счетов</h2>{% if chart %}<div class="table"><table><tr><th>Код</th><th>Название</th><th>Тип</th></tr>{% for x in chart %}<tr><td>{{ x.code or "—" }}</td><td>{{ x.name or x.title or x.id or "Без названия" }}</td><td>{{ x.type or "—" }}</td></tr>{% endfor %}</table></div>{% else %}<p class="empty">Нет данных.</p>{% endif %}</section>
-<section class="card"><h2>Финансовые счета</h2>{% if accounts %}<div class="table"><table><tr><th>Название</th><th>Тип</th><th>Баланс</th></tr>{% for x in accounts %}<tr><td>{{ x.name or x.title or x.id or "Без названия" }}</td><td>{{ x.type or "—" }}</td><td>{{ x.balance or x.startBalanceSum or "—" }}</td></tr>{% endfor %}</table></div>{% else %}<p class="empty">Нет счетов.</p>{% endif %}</section></main></body></html>"""
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font:14px/1.5 Inter,system-ui,sans-serif}.wrap{max-width:1120px;margin:auto;padding:22px 16px 55px}.back{color:#315efb;text-decoration:none;font-weight:700}h1{font-size:32px;letter-spacing:-.04em;margin:22px 0 3px}.muted{color:#788294}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}.metric,.card{background:white;border:1px solid #e7eaf0;border-radius:16px;padding:17px}.metric small{color:#788294}.metric strong{display:block;font-size:25px;letter-spacing:-.04em;margin-top:7px}.card{margin:14px 0}.card h2{font-size:16px;margin:0 0 14px}.row{display:flex;gap:9px;flex-wrap:wrap;align-items:end}.field{flex:1;min-width:130px}label{display:block;font-size:12px;color:#667085;margin:0 0 5px}input,select{width:100%;padding:10px;border:1px solid #dfe4ec;border-radius:9px;font:inherit;background:white}button{border:0;background:#315efb;color:white;padding:10px 14px;border-radius:9px;font-weight:700;cursor:pointer}.secondary{background:#eef2ff;color:#315efb}.danger{background:#fff1f0;color:#b42318}.table{overflow:auto}table{border-collapse:collapse;width:100%;min-width:650px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #edf0f4;vertical-align:middle}th{font-size:11px;text-transform:uppercase;color:#788294}td{font-size:13px}td input,td select{min-width:90px;padding:7px}.empty{color:#788294}.err{padding:12px;background:#fff1f0;color:#912018;border-radius:10px;margin:12px 0}.ok{padding:12px;background:#ecfdf3;color:#116044;border-radius:10px;margin:12px 0}.edit{display:flex;gap:6px;align-items:center}.edit input{min-width:100px}@media(max-width:650px){.grid{grid-template-columns:1fr}.wrap{padding:18px 12px}}
+</style></head><body><main class="wrap"><a class="back" href="/manager">← Кабинет</a><h1>Финансы</h1><p class="muted">Остатки, движения и справочники iiko.</p>{% if error %}<div class="err">{{ error }}</div>{% endif %}{% if message %}<div class="ok">{{ message }}</div>{% endif %}
+<form class="card row" method="get"><div class="field"><label>Начало периода</label><input type="date" name="from" value="{{ date_from }}"></div><div class="field"><label>Конец периода</label><input type="date" name="to" value="{{ date_to }}"></div><div class="field"><label>Остаток на дату</label><input type="date" name="balance_at" value="{{ balance_at }}"></div><button>Применить</button></form>
+<div class="grid"><div class="metric"><small>Входящий остаток за период</small><strong>{{ "%.2f"|format(opening) }} ₸</strong></div><div class="metric"><small>Изменение за период</small><strong>{{ "%.2f"|format(change) }} ₸</strong></div><div class="metric"><small>Остаток на {{ balance_at }}</small><strong>{{ "%.2f"|format(balance_total) }} ₸</strong></div></div>
+<section class="card"><h2>Движение по счетам</h2>{% if postings %}<div class="table"><table><tr><th>Счёт</th><th>Входящий остаток</th><th>Изменение</th><th>Операций</th></tr>{% for p in postings %}<tr><td>{{ p.accountName or p.accountId or "Счёт" }}</td><td>{{ "%.2f"|format(p.openingBalanceAmount or 0) }}</td><td>{{ "%.2f"|format(p.periodChangeAmount or 0) }}</td><td>{{ p.postings|length if p.postings else 0 }}</td></tr>{% endfor %}</table></div>{% else %}<p class="empty">Нет движений за выбранный период или API не вернул данные.</p>{% endif %}</section>
+<section class="card"><h2>Статьи движения денежных средств</h2><form method="post" action="/finance/category/save" class="row"><input type="hidden" name="id" value=""><div class="field"><label>Название новой статьи</label><input name="name" required></div><div class="field"><label>Код</label><input name="code" required></div><div class="field"><label>Тип</label><select name="type"><option>FINANCE</option><option>OPERATIONAL</option><option>INVESTMENT</option></select></div><button>Добавить статью</button></form>
+{% if categories %}<div class="table"><table><tr><th>Название / код</th><th>Тип</th><th>Действия</th></tr>{% for x in categories %}<tr><td><form class="edit" method="post" action="/finance/category/save"><input type="hidden" name="id" value="{{ x.id }}"><input name="name" value="{{ x.name }}" required><input name="code" value="{{ x.code or '' }}" required></td><td><select name="type"><option value="FINANCE" {% if x.type=="FINANCE" %}selected{% endif %}>FINANCE</option><option value="OPERATIONAL" {% if x.type=="OPERATIONAL" %}selected{% endif %}>OPERATIONAL</option><option value="INVESTMENT" {% if x.type=="INVESTMENT" %}selected{% endif %}>INVESTMENT</option></select></td><td><button class="secondary">Сохранить</button></form> <form method="post" action="/finance/category/delete" style="display:inline" onsubmit="return confirm('Удалить статью?')"><input type="hidden" name="id" value="{{ x.id }}"><button class="danger">Удалить</button></form></td></tr>{% endfor %}</table></div>{% else %}<p class="empty">Нет статей ДДС.</p>{% endif %}</section>
+<section class="card"><h2>Финансовые счета</h2><form method="post" action="/finance/account/save" class="row"><div class="field"><label>Название</label><input name="name" required></div><div class="field"><label>Тип счёта</label><input name="type" placeholder="cash" required></div><div class="field"><label>Начальный остаток</label><input name="startBalanceSum" type="number" step="0.01" value="0"></div><div class="field"><label>Дата остатка</label><input name="startBalanceDate" type="date" value="{{ balance_at }}"></div><div class="field"><label>Описание</label><input name="description"></div><button>Создать счёт</button></form>
+{% if accounts %}<div class="table"><table><tr><th>Название</th><th>Тип</th><th>Начальный остаток</th><th>Дата</th><th></th></tr>{% for x in accounts %}<tr><td><form class="edit" method="post" action="/finance/account/save"><input type="hidden" name="id" value="{{ x.id }}"><input name="name" value="{{ x.name }}" required></td><td><input name="type" value="{{ x.type }}" required></td><td><input name="startBalanceSum" type="number" step="0.01" value="{{ x.startBalanceSum or 0 }}"></td><td><input name="startBalanceDate" type="date" value="{{ x.startBalanceDate or balance_at }}"></td><td><input name="description" value="{{ x.description or '' }}"><button class="secondary">Сохранить</button></form></td></tr>{% endfor %}</table></div>{% else %}<p class="empty">Нет финансовых счетов.</p>{% endif %}</section>
+<section class="card"><h2>План счетов</h2>{% if chart %}<div class="table"><table><tr><th>Код</th><th>Название</th><th>Группа</th><th>Тип</th></tr>{% for x in chart %}<tr><td>{{ x.code or "—" }}</td><td>{{ x.name or "—" }}</td><td>{{ x.accountGroup or "—" }}</td><td>{{ x.accountType or "—" }}</td></tr>{% endfor %}</table></div>{% else %}<p class="empty">План счетов недоступен.</p>{% endif %}</section></main></body></html>"""
+
+
+@app.get("/manager")
+def manager():
+    return render_template_string(MANAGER_PAGE)
+
+
+@app.get("/finance")
+def finance():
+    from datetime import date
+    date_from = request.args.get("from") or date.today().replace(day=1).isoformat()
+    date_to = request.args.get("to") or date.today().isoformat()
+    balance_at = request.args.get("balance_at") or date_to
+    try:
+        orgs = iiko_cloud.organizations()
+        org_id = orgs[0].get("id") if orgs else None
+        if not org_id:
+            raise RuntimeError("iiko Cloud не вернул организацию.")
+        categories = iiko_cloud.finance_list("categories")
+        accounts = iiko_cloud.finance_list("accounts")
+        chart = iiko_cloud.finance_list("chart")
+        raw_postings = iiko_cloud.finance_report("postings", org_id, date_from, date_to)
+        balance = iiko_cloud.finance_report("balance", org_id, balance_at=balance_at)
+        postings = raw_postings if isinstance(raw_postings, list) else raw_postings.get("accounts", raw_postings.get("items", [])) if isinstance(raw_postings, dict) else []
+        if isinstance(balance, dict):
+            balances = balance.get("items", balance.get("accounts", balance.get("balanceSheet", [])))
+        else:
+            balances = balance if isinstance(balance, list) else []
+        opening = sum(float(x.get("openingBalanceAmount") or 0) for x in postings if isinstance(x, dict))
+        change = sum(float(x.get("periodChangeAmount") or 0) for x in postings if isinstance(x, dict))
+        balance_total = sum(float(x.get("balance") or x.get("balanceAmount") or x.get("amount") or 0) for x in balances if isinstance(x, dict))
+        return render_template_string(FINANCE_PAGE, categories=categories, accounts=accounts, chart=chart, postings=postings, opening=opening, change=change, balance_total=balance_total, date_from=date_from, date_to=date_to, balance_at=balance_at)
+    except Exception as e:
+        return render_template_string(FINANCE_PAGE, categories=[], accounts=[], chart=[], postings=[], opening=0, change=0, balance_total=0, date_from=date_from, date_to=date_to, balance_at=balance_at, error=f"Ошибка загрузки iiko: {e}")
+
+
+@app.post("/finance/category/save")
+def finance_category_save():
+    f = request.form
+    payload = {"name": f.get("name", "").strip(), "code": f.get("code", "").strip(), "type": f.get("type", "FINANCE")}
+    if f.get("id"):
+        payload["id"] = f.get("id")
+        action = "update"
+    else:
+        action = "create"
+    try:
+        iiko_cloud.finance_write("categories", action, payload)
+        return redirect("/finance")
+    except Exception as e:
+        return redirect("/finance?error=" + str(e))
+
+
+@app.post("/finance/category/delete")
+def finance_category_delete():
+    try:
+        iiko_cloud.finance_write("categories", "delete", {"id": request.form.get("id", "")})
+        return redirect("/finance")
+    except Exception as e:
+        return redirect("/finance?error=" + str(e))
+
+
+@app.post("/finance/account/save")
+def finance_account_save():
+    f = request.form
+    payload = {"name": f.get("name", "").strip(), "type": f.get("type", "").strip(), "description": f.get("description", "").strip(), "startBalanceDate": f.get("startBalanceDate"), "startBalanceSum": float(f.get("startBalanceSum") or 0)}
+    action = "create"
+    if f.get("id"):
+        payload["id"] = f.get("id")
+        action = "update"
+    try:
+        iiko_cloud.finance_write("accounts", action, payload)
+        return redirect("/finance")
+    except Exception as e:
+        return redirect("/finance?error=" + str(e))
+
+
+@app.get("/cash-shifts")
+def cash_shifts():
+    return render_template_string(MANAGER_PAGE)
+
+
+@app.get("/analytics")
+def analytics():
+    return render_template_string(MANAGER_PAGE)
+
 
 
 @app.get("/manager")
