@@ -1,0 +1,6 @@
+flask
+gunicorn
+requests
+anthropic
+pillow
+pillow-heif

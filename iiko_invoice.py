@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""
+Фото накладной -> распознавание (Claude vision) -> приходная накладная в iiko Office.
+
+Установка:   pip install anthropic requests
+Переменные:  ANTHROPIC_API_KEY, IIKO_URL (например https://my-server:443/resto),
+             IIKO_LOGIN, IIKO_PASSWORD, IIKO_STORE_ID (GUID склада),
+             CLAUDE_MODEL (по умолчанию claude-sonnet-5-5),
+             IIKO_VERIFY_SSL=0 (если у сервера самоподписанный сертификат)
+
+Использование:
+  python iiko_invoice.py --list-stores              # узнать GUID склада
+  python iiko_invoice.py foto1.jpg [foto2.jpg ...]  # проверка без отправки (dry-run)
+  python iiko_invoice.py foto1.jpg --send           # загрузить в iiko
+
+Несколько фото одной накладной (страницы) передавайте вместе одним запуском.
+"""
+import argparse
+import base64
+import difflib
+import hashlib
+import json
+import mimetypes
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from pathlib import Path
+
+import anthropic
+import requests
+
+BASE = Path(__file__).parent
+MAPPING_FILE = BASE / "mapping.json"      # соответствия "название у поставщика" -> id товара iiko
+PROCESSED_FILE = BASE / "processed.json"  # уже загруженные накладные (защита от дублей)
+AUTO_MATCH_RATIO = 0.92                   # порог автосопоставления по названию
+
+PROMPT = """Это фото приходной накладной (товарной накладной / УПД / ТОРГ-12) от поставщика.
+Верни ТОЛЬКО JSON без пояснений и без markdown:
+{
+  "supplier_name": "...", "supplier_inn": "ИНН продавца или null",
+  "number": "номер документа", "date": "YYYY-MM-DD",
+  "total": число или null,
+  "items": [{"name": "...", "unit": "...", "qty": число, "price": число, "sum": число}]
+}
+Правила: числа без пробелов и с точкой как разделителем; price и sum бери как в документе
+(с НДС или без, как указано в колонках); ничего не выдумывай, нечитаемое ставь null."""
+
+
+# ---------- распознавание ----------
+def recognize(photos):
+    content = []
+    for p in photos:
+        mime = mimetypes.guess_type(p)[0] or "image/jpeg"
+        if mime not in ("image/jpeg", "image/png", "image/webp", "image/gif"):
+            sys.exit(f"Формат {p} не поддерживается, сохраните как JPG/PNG")
+        data = base64.standard_b64encode(Path(p).read_bytes()).decode()
+        content.append({"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}})
+    content.append({"type": "text", "text": PROMPT})
+    client = anthropic.Anthropic()
+    resp = client.messages.create(
+        model=os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5"),
+        max_tokens=4000,
+        messages=[{"role": "user", "content": content}],
+    )
+    text = "".join(b.text for b in resp.content if b.type == "text")
+    text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
+    return json.loads(text)
+
+
+# ---------- iiko ----------
+class Iiko:
+    def __init__(self):
+        self.url = os.environ["IIKO_URL"].rstrip("/")
+        self.verify = os.getenv("IIKO_VERIFY_SSL", "1") != "0"
+        self.key = None
+
+    def __enter__(self):
+        pwd = hashlib.sha1(os.environ["IIKO_PASSWORD"].encode()).hexdigest()
+        r = requests.get(f"{self.url}/api/auth",
+                         params={"login": os.environ["IIKO_LOGIN"], "pass": pwd},
+                         verify=self.verify, timeout=30)
+        r.raise_for_status()
+        self.key = r.text.strip()
+        return self
+
+    def __exit__(self, *a):  # обязательно освобождаем лицензию
+        if self.key:
+            requests.get(f"{self.url}/api/logout", params={"key": self.key},
+                         verify=self.verify, timeout=30)
+
+    def get(self, path, **params):
+        r = requests.get(f"{self.url}{path}", params={"key": self.key, **params},
+                         verify=self.verify, timeout=60)
+        r.raise_for_status()
+        return r
+
+    def stores(self):
+        root = ET.fromstring(self.get("/api/corporation/stores").content)
+        return [(i.findtext("id"), i.findtext("name")) for i in root.iter("corporateItemDto")]
+
+    def suppliers(self):
+        root = ET.fromstring(self.get("/api/suppliers").content)
+        return [{"id": e.findtext("id"), "name": e.findtext("name") or "",
+                 "inn": e.findtext("taxpayerIdNumber") or ""} for e in root.iter("employee")]
+
+    def products(self):
+        items = self.get("/api/v2/entities/products/list", includeDeleted="false").json()
+        return [{"id": p["id"], "name": p["name"], "code": p.get("code") or p.get("num")}
+                for p in items if p.get("type") == "GOODS"]
+
+    def import_invoice(self, xml_bytes):
+        r = requests.post(f"{self.url}/api/documents/import/incomingInvoice",
+                          params={"key": self.key}, data=xml_bytes,
+                          headers={"Content-Type": "application/xml"},
+                          verify=self.verify, timeout=60)
+        return r
+
+
+# ---------- сопоставление ----------
+def norm(s):
+    s = (s or "").lower().replace("ё", "е")
+    return re.sub(r"\s+", " ", re.sub(r"[^0-9a-zа-я ]+", " ", s)).strip()
+
+
+def load_json(path, default):
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
+
+
+def save_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def find_supplier(inv, suppliers):
+    inn = (inv.get("supplier_inn") or "").strip()
+    if inn:
+        for s in suppliers:
+            if s["inn"] == inn:
+                return s
+    names = {norm(s["name"]): s for s in suppliers}
+    hit = difflib.get_close_matches(norm(inv.get("supplier_name")), names, n=1, cutoff=0.8)
+    return names[hit[0]] if hit else None
+
+
+def match_items(inv, products, supplier_key, mapping):
+    by_id = {p["id"]: p for p in products}
+    by_name = {norm(p["name"]): p for p in products}
+    result, unmatched = [], False
+    for it in inv["items"]:
+        key = f"{supplier_key}|{norm(it['name'])}"
+        pid = mapping.get(key)
+        if pid and pid not in by_id:
+            pid = None
+        if not pid:
+            hit = difflib.get_close_matches(norm(it["name"]), by_name, n=1, cutoff=AUTO_MATCH_RATIO)
+            if hit:
+                pid = by_name[hit[0]]["id"]
+                mapping[key] = pid
+        if not pid:
+            unmatched = True
+            mapping.setdefault(key, "")  # заготовка: впишите сюда id товара iiko
+            cands = difflib.get_close_matches(norm(it["name"]), by_name, n=3, cutoff=0.4)
+            print(f"  ? не найден: {it['name']}")
+            for c in cands:
+                print(f"      кандидат: {by_name[c]['name']}  [{by_name[c]['id']}]")
+        result.append((it, pid))
+    return result, unmatched
+
+
+# ---------- XML ----------
+def build_xml(inv, matched, supplier_id, store_id):
+    d = ET.Element("document")
+    ET.SubElement(d, "documentNumber").text = str(inv["number"])
+    ET.SubElement(d, "incomingDocumentNumber").text = str(inv["number"])
+    date = datetime.strptime(inv["date"], "%Y-%m-%d")
+    ET.SubElement(d, "dateIncoming").text = date.strftime("%d.%m.%Y")
+    ET.SubElement(d, "incomingDate").text = date.strftime("%d.%m.%Y")
+    ET.SubElement(d, "useDefaultDocumentTime").text = "true"
+    ET.SubElement(d, "defaultStore").text = store_id
+    ET.SubElement(d, "supplier").text = supplier_id
+    items = ET.SubElement(d, "items")
+    for n, (it, pid) in enumerate(matched, 1):
+        i = ET.SubElement(items, "item")
+        ET.SubElement(i, "num").text = str(n)
+        ET.SubElement(i, "product").text = pid
+        ET.SubElement(i, "amount").text = str(it["qty"])
+        ET.SubElement(i, "price").text = str(it["price"])
+        ET.SubElement(i, "sum").text = str(it["sum"])
+    return ET.tostring(d, encoding="utf-8", xml_declaration=True)
+
+
+# ---------- main ----------
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("photos", nargs="*")
+    ap.add_argument("--send", action="store_true", help="реально загрузить в iiko")
+    ap.add_argument("--list-stores", action="store_true")
+    args = ap.parse_args()
+
+    if args.list_stores:
+        with Iiko() as iiko:
+            for sid, name in iiko.stores():
+                print(f"{sid}  {name}")
+        return
+    if not args.photos:
+        ap.error("укажите фото накладной")
+
+    inv = recognize(args.photos)
+    draft = Path(args.photos[0]).with_suffix(".draft.json")
+    save_json(draft, inv)
+    print(f"Распознано: №{inv['number']} от {inv['date']}, {inv['supplier_name']}, "
+          f"позиций: {len(inv['items'])}. Черновик: {draft}")
+
+    calc = round(sum(i["sum"] or 0 for i in inv["items"]), 2)
+    if inv.get("total") and abs(calc - inv["total"]) > 0.05:
+        print(f"  ! Сумма позиций {calc} не равна итогу {inv['total']} - проверьте распознавание")
+    bad = [i["name"] for i in inv["items"] if None in (i["qty"], i["price"], i["sum"])]
+    if bad:
+        sys.exit(f"Не прочитаны количество/цена/сумма у позиций: {bad}. Поправьте {draft} или переснимите.")
+
+    with Iiko() as iiko:
+        supplier = find_supplier(inv, iiko.suppliers())
+        if not supplier:
+            sys.exit("Поставщик не найден в iiko (по ИНН и названию). Создайте его в iiko Office.")
+        print(f"Поставщик в iiko: {supplier['name']}")
+
+        processed = load_json(PROCESSED_FILE, {})
+        dup_key = f"{supplier['id']}|{inv['number']}|{inv['date']}"
+        if dup_key in processed:
+            sys.exit("Эта накладная уже была загружена, пропускаю.")
+
+        mapping = load_json(MAPPING_FILE, {})
+        matched, unmatched = match_items(inv, iiko.products(), supplier["id"], mapping)
+        save_json(MAPPING_FILE, mapping)
+
+        if unmatched:
+            sys.exit(f"Есть несопоставленные позиции. Впишите id товара в {MAPPING_FILE} и запустите снова.")
+        store_id = os.environ["IIKO_STORE_ID"]
+        xml = build_xml(inv, matched, supplier["id"], store_id)
+
+        if not args.send:
+            print("Dry-run: все позиции сопоставлены. Добавьте --send для загрузки.")
+            return
+        r = iiko.import_invoice(xml)
+        print(f"HTTP {r.status_code}")
+        try:
+            res = ET.fromstring(r.content)
+            valid = (res.findtext("valid") or "").lower() == "true"
+            print("Результат:", "OK" if valid else "ОШИБКА", res.findtext("errorMessage") or "",
+                  res.findtext("additionalInfo") or "")
+        except ET.ParseError:
+            valid = False
+            print(r.text)
+        if r.ok and valid:
+            processed[dup_key] = datetime.now().isoformat()
+            save_json(PROCESSED_FILE, processed)
+
+
+if __name__ == "__main__":
+    main()
