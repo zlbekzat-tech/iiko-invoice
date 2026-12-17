@@ -432,9 +432,23 @@ def finance():
         categories = iiko_cloud.finance_list("categories")
         accounts = iiko_cloud.finance_list("accounts")
         chart = iiko_cloud.finance_list("chart")
-        raw_postings = iiko_cloud.finance_report("postings", org_id, date_from, date_to)
+        # iiko account-posting endpoint requires a valid account UUID.
+        # Query each account separately instead of sending an empty accountId.
+        postings = []
+        for account in accounts:
+            account_id = account.get("id") if isinstance(account, dict) else None
+            if not account_id:
+                continue
+            raw = iiko_cloud.finance_report("postings", org_id, date_from, date_to, account_id=account_id)
+            rows = raw if isinstance(raw, list) else raw.get("items", raw.get("postings", [])) if isinstance(raw, dict) else []
+            if isinstance(raw, dict) and ("openingBalanceAmount" in raw or "periodChangeAmount" in raw):
+                rows = [{**raw, "accountName": account.get("name") or "Счёт", "accountId": account_id}]
+            for row in rows:
+                if isinstance(row, dict):
+                    row.setdefault("accountName", account.get("name") or "Счёт")
+                    row.setdefault("accountId", account_id)
+                    postings.append(row)
         balance = iiko_cloud.finance_report("balance", org_id, balance_at=balance_at)
-        postings = raw_postings if isinstance(raw_postings, list) else raw_postings.get("accounts", raw_postings.get("items", [])) if isinstance(raw_postings, dict) else []
         if isinstance(balance, dict):
             balances = balance.get("items", balance.get("accounts", balance.get("balanceSheet", [])))
         else:
