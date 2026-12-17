@@ -168,73 +168,86 @@ def to_num(s):
 
 
 # ---------- страницы ----------
-PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
+PAGE = """<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1a6fd4">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111827">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Накладные">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>Накладные → iiko</title>
+<title>ARNA · Накладные</title>
 <style>
-body{font-family:system-ui,sans-serif;max-width:1000px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));color:#222}
-h1{font-size:1.4rem} label{display:block;margin:10px 0 4px;font-weight:600}
-input,select,button{font:inherit;padding:8px;border:1px solid #bbb;border-radius:6px;max-width:100%}
-button{background:#1a6fd4;color:#fff;border:0;padding:10px 18px;cursor:pointer;margin-top:14px}
-table{border-collapse:collapse;width:100%;margin-top:14px} td,th{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top}
-td input{width:100%;box-sizing:border-box} .num{width:90px}
-.err{background:#ffe3e3;padding:10px;border-radius:6px}
-.ok{background:#dff5df;padding:10px;border-radius:6px}
-.warn{background:#fff4cc;padding:10px;border-radius:6px}
-input.guess{background:#fff4cc} input.none{background:#ffd9d9}
-.wrap{overflow-x:auto}
-</style></head><body>
-<h1>Накладные → iiko</h1>
-{% if error %}<p class="err">{{ error }}</p>{% endif %}
-{% if message %}<p class="ok">{{ message }}</p>{% endif %}
-{% for w in warnings or [] %}<p class="warn">{{ w }}</p>{% endfor %}
-
+:root{color-scheme:light;--ink:#172033;--muted:#697386;--line:#e5e9f0;--paper:#f4f6fa;--white:#fff;--blue:#315efb;--blue2:#2448d8;--green:#16845b;--red:#b42318;--amber:#9a6700;--shadow:0 12px 36px rgba(24,39,75,.07)}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.shell{max-width:1120px;margin:0 auto;padding:32px 28px 48px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px}
+.brand{display:flex;align-items:center;gap:12px}.logo{width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#426bff,#2347d9);display:grid;place-items:center;color:#fff;font-weight:800;font-size:20px;box-shadow:0 7px 18px #315efb44}
+.brand-title{font-weight:750;letter-spacing:-.03em;font-size:18px}.brand-sub{font-size:12px;color:var(--muted)}
+.nav{display:flex;gap:8px;flex-wrap:wrap}.nav a{color:#566176;text-decoration:none;font-size:13px;padding:8px 11px;border-radius:9px}.nav a:hover{background:#e9edf5;color:var(--ink)}
+.hero{margin:0 0 20px}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--blue);font-weight:800}.hero h1{font-size:clamp(25px,4vw,34px);line-height:1.15;letter-spacing:-.045em;margin:7px 0}.hero p{color:var(--muted);margin:0}
+.card{background:var(--white);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:var(--shadow);margin:18px 0}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}.card h2{font-size:17px;letter-spacing:-.02em;margin:0}.sub{font-size:13px;color:var(--muted);margin-top:4px}
+label{display:block;font-weight:650;font-size:13px;margin:15px 0 6px;color:#344054}
+input,select{font:inherit;color:var(--ink);background:#fff;border:1px solid #d7dce5;border-radius:10px;padding:11px 12px;min-height:44px;width:100%;outline:none;transition:border .15s,box-shadow .15s}
+input:focus,select:focus{border-color:var(--blue);box-shadow:0 0 0 3px #315efb1c}
+input[type=file]{padding:10px;background:#f9fafc;border-style:dashed}
+button{font:inherit;font-weight:700;border:0;border-radius:11px;background:var(--blue);color:#fff;padding:12px 18px;min-height:46px;cursor:pointer;box-shadow:0 5px 12px #315efb2b;transition:background .15s,transform .15s}
+button:hover{background:var(--blue2);transform:translateY(-1px)}button:active{transform:translateY(0)}
+.primary-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:20px}
+.hint{font-size:12px;color:var(--muted)}
+.notice{padding:13px 15px;border-radius:12px;margin:14px 0;font-size:14px;border:1px solid transparent}
+.err{background:#fff1f0;border-color:#ffd6d2;color:#912018}.ok{background:#ecfdf3;border-color:#b7ebcd;color:#116044}.warn{background:#fffaeb;border-color:#f5df9b;color:#805b00}
+.upload-box{border:1px dashed #cbd3e1;background:#f9fbff;border-radius:14px;padding:22px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
+.field-wide{grid-column:1/-1}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:separate;border-spacing:0;width:100%;min-width:820px;font-size:13px}
+th{background:#f7f8fb;color:#667085;font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:750}
+td,th{padding:11px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}tbody tr:hover{background:#fafbff}
+td input{min-width:84px;min-height:39px;padding:8px 9px;border-radius:8px}
+td input[name=product]{min-width:190px}.num{width:92px}.item-name{font-weight:650}.item-unit{display:block;color:var(--muted);font-size:11px}
+input.guess{background:#fff9e8;border-color:#f1d48a}input.none{background:#fff1f0;border-color:#f2b8b5}
+input[type=checkbox]{width:18px;min-height:18px;accent-color:var(--blue);cursor:pointer}
+.status-key{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:12px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:#e6b94f}.dot.red{background:#e87972}
+.footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#8992a3;font-size:12px;margin-top:26px}.footer a{color:#667085;text-decoration:none}.footer a:hover{color:var(--blue)}
+@media(max-width:700px){.shell{padding:18px 14px 32px}.topbar{align-items:flex-start;margin-bottom:22px}.nav{justify-content:flex-end}.nav a{padding:7px;font-size:12px}.card{padding:17px;border-radius:15px}.grid{grid-template-columns:1fr}.field-wide{grid-column:auto}.hero h1{font-size:27px}.primary-row button{width:100%}.upload-box{padding:15px}.brand-sub{display:none}}
+</style></head><body><main class="shell">
+<header class="topbar"><div class="brand"><div class="logo">A</div><div><div class="brand-title">ARNA</div><div class="brand-sub">Управление накладными · iiko</div></div></div>
+<nav class="nav"><a href="/check">Проверить iiko</a><a href="/logout">Выйти</a></nav></header>
+<section class="hero"><div class="eyebrow">Документы и склад</div><h1>{% if inv %}Проверьте накладную{% else %}Новая накладная{% endif %}</h1><p>{% if inv %}Сверьте распознанные данные и сопоставьте позиции со справочником iiko.{% else %}Загрузите фото документа. Данные распознаются и подготавливаются к проверке.{% endif %}</p></section>
+{% if error %}<div class="notice err">{{ error }}</div>{% endif %}
+{% if message %}<div class="notice ok">{{ message }}</div>{% endif %}
+{% for w in warnings or [] %}<div class="notice warn">{{ w }}</div>{% endfor %}
 {% if inv %}
 <form method="post" action="/send">
-  <label>Поставщик</label>
-  <select name="supplier" required>
-    {% if not supplier_id %}<option value="">— выберите поставщика (распознано: {{ inv.supplier_name }}) —</option>{% endif %}
-    {% for s in suppliers %}<option value="{{ s.id }}" {% if s.id == supplier_id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
-  </select>
-  <label>Номер накладной</label><input name="number" value="{{ inv.number or '' }}" required>
-  <label>Дата</label><input type="date" name="date" value="{{ inv.date or '' }}" required>
-  <label>Склад</label>
-  <select name="store" required>
-    {% for sid, sname in stores %}<option value="{{ sid }}" {% if sid == store_id %}selected{% endif %}>{{ sname }}</option>{% endfor %}
-  </select>
-  <div class="wrap"><table>
-    <tr><th>В накладной</th><th>Кол-во</th><th>Цена</th><th>Сумма</th><th>Товар в iiko</th><th>Пропустить</th></tr>
-    {% for r in rows %}
-    <tr>
-      <td>{{ r.name }} <small>{{ r.unit or '' }}</small><input type="hidden" name="orig" value="{{ r.name }}"></td>
-      <td><input class="num" inputmode="decimal" name="qty" value="{{ r.qty if r.qty is not none else '' }}"></td>
-      <td><input class="num" inputmode="decimal" name="price" value="{{ r.price if r.price is not none else '' }}"></td>
-      <td><input class="num" inputmode="decimal" name="sum" value="{{ r.sum if r.sum is not none else '' }}"></td>
-      <td><input name="product" list="prod" value="{{ r.product }}" class="{{ r.status }}" placeholder="начните вводить название"></td>
-      <td><input type="checkbox" name="skip" value="{{ loop.index0 }}" style="width:auto"></td>
-    </tr>
-    {% endfor %}
-  </table></div>
-  <datalist id="prod">{% for p in products %}<option value="{{ p.name }}">{% endfor %}</datalist>
-  <p><small>Жёлтое поле — товар подобран приблизительно, проверьте. Красное — не найден, выберите вручную.</small></p>
-  <button type="submit">Загрузить в iiko</button>
-</form>
+<section class="card"><div class="card-head"><div><h2>Реквизиты документа</h2><div class="sub">Основная информация о поставке</div></div></div>
+<div class="grid">
+<div><label>Поставщик</label><select name="supplier" required>{% if not supplier_id %}<option value="">Выберите поставщика · распознано: {{ inv.supplier_name }}</option>{% endif %}{% for s in suppliers %}<option value="{{ s.id }}" {% if s.id == supplier_id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div>
+<div><label>Склад</label><select name="store" required>{% for sid, sname in stores %}<option value="{{ sid }}" {% if sid == store_id %}selected{% endif %}>{{ sname }}</option>{% endfor %}</select></div>
+<div><label>Номер накладной</label><input name="number" value="{{ inv.number or '' }}" required></div>
+<div><label>Дата документа</label><input type="date" name="date" value="{{ inv.date or '' }}" required></div>
+</div></section>
+<section class="card"><div class="card-head"><div><h2>Состав накладной</h2><div class="sub">Проверьте количество, цену и соответствие товара в iiko</div></div></div>
+<div class="table-wrap"><table><thead><tr><th>Позиция в документе</th><th>Кол-во</th><th>Цена</th><th>Сумма</th><th>Номенклатура iiko</th><th>Пропустить</th></tr></thead><tbody>
+{% for r in rows %}<tr>
+<td><span class="item-name">{{ r.name }}</span><span class="item-unit">{{ r.unit or '' }}</span><input type="hidden" name="orig" value="{{ r.name }}"></td>
+<td><input class="num" inputmode="decimal" name="qty" value="{{ r.qty if r.qty is not none else '' }}"></td>
+<td><input class="num" inputmode="decimal" name="price" value="{{ r.price if r.price is not none else '' }}"></td>
+<td><input class="num" inputmode="decimal" name="sum" value="{{ r.sum if r.sum is not none else '' }}"></td>
+<td><input name="product" list="prod" value="{{ r.product }}" class="{{ r.status }}" placeholder="Выберите товар"></td>
+<td><input type="checkbox" name="skip" value="{{ loop.index0 }}" aria-label="Пропустить позицию"></td>
+</tr>{% endfor %}</tbody></table></div>
+<datalist id="prod">{% for p in products %}<option value="{{ p.name }}">{% endfor %}</datalist>
+<div class="status-key"><span><i class="dot"></i>Приблизительное совпадение</span><span><i class="dot red"></i>Не найдено, выберите вручную</span><span>Отметьте чекбокс, чтобы исключить строку</span></div>
+<div class="primary-row"><button type="submit">Загрузить накладную в iiko</button><span class="hint">Перед отправкой ещё раз проверьте реквизиты и позиции.</span></div>
+</section></form>
 {% else %}
-<form method="post" action="/recognize" enctype="multipart/form-data">
-  <label>Фото накладной (если страниц несколько, выберите все сразу)</label>
-  <input type="file" name="photos" accept="image/*" multiple required>
-  <br><button type="submit">Распознать</button>
-</form>
-{% endif %}
-<p><a href="/">← Новая накладная</a> &nbsp;|&nbsp; <a href="/check">Проверить подключение к iiko</a> &nbsp;|&nbsp; <a href="/logout">Выйти</a></p>
-</body></html>"""
+<section class="card"><div class="card-head"><div><h2>Загрузить документ</h2><div class="sub">Поддерживаются фото с телефона и несколько страниц одной накладной</div></div></div>
+<form method="post" action="/recognize" enctype="multipart/form-data"><div class="upload-box"><label for="photos">Фотографии накладной</label><input id="photos" type="file" name="photos" accept="image/*" multiple required><div class="hint" style="margin-top:9px">Можно выбрать сразу несколько изображений. Для точного распознавания снимайте документ целиком, без бликов.</div></div><div class="primary-row"><button type="submit">Распознать накладную</button><span class="hint">После распознавания данные можно будет отредактировать.</span></div></form>
+</section>{% endif %}
+<footer class="footer"><span>ARNA · Накладные для iiko</span><span><a href="/">Новая накладная</a> · <a href="/check">Статус подключения</a></span></footer>
+</main></body></html>"""
 
 HEAD = PAGE.split("<body>")[0] + "<body>"
 LOGIN = HEAD + """<h1>Накладные → iiko</h1>
