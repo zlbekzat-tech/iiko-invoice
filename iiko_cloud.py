@@ -115,17 +115,18 @@ def finance_write(kind, action, payload):
         raise IikoCloudError('Недопустимая операция финансового справочника')
     return post(path, payload)
 
-def finance_report(kind, organization_id, date_from=None, date_to=None, balance_at=None):
+def finance_report(kind, organization_id, date_from=None, date_to=None, balance_at=None, account_id=None):
     if kind == 'balance':
         return post('/api/finance/v1/balance-sheet/list', {'organizationIds': [organization_id], 'balanceAt': balance_at})
     if kind == 'postings':
-        # Official API contract: accountId is optional. Omitting it returns
-        # postings for the selected organizations and period.
-        return post('/api/finance/v1/account-posting/list', {
+        payload = {
             'organizationIds': [organization_id],
             'from': date_from,
             'to': date_to,
-        })
+        }
+        if account_id:
+            payload['accountId'] = account_id
+        return post('/api/finance/v1/account-posting/list', payload)
     raise IikoCloudError('Неизвестный финансовый отчёт')
 
 def olap_columns(report_type="SALES"):
