@@ -498,34 +498,6 @@ def analytics():
 
 
 
-@app.get("/manager")
-def manager():
-    return render_template_string(MANAGER_PAGE)
-
-
-@app.get("/finance")
-def finance():
-    try:
-        orgs = iiko_cloud.organizations()
-        org_id = orgs[0].get("id") if orgs else None
-        categories = iiko_cloud.finance_list("categories", org_id)
-        chart = iiko_cloud.finance_list("chart", org_id)
-        accounts = iiko_cloud.finance_list("accounts", org_id)
-        return render_template_string(FINANCE_PAGE, categories=categories, chart=chart, accounts=accounts)
-    except Exception as e:
-        return render_template_string(FINANCE_PAGE, categories=[], chart=[], accounts=[], error=f"Ошибка загрузки финансов iiko: {e}")
-
-
-@app.get("/cash-shifts")
-def cash_shifts():
-    return render_template_string(MANAGER_PAGE)
-
-
-@app.get("/analytics")
-def analytics():
-    return render_template_string(MANAGER_PAGE)
-
-
 @app.get("/cloud-check")
 def cloud_check():
     try:
