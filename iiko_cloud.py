@@ -97,3 +97,25 @@ def finance_list(kind, organization_id=None):
             if isinstance(data.get(key), list):
                 return data[key]
     return []
+
+
+def finance_write(kind, action, payload):
+    paths = {
+        ('categories', 'create'): '/api/finance/v1/cash-flow-category/create',
+        ('categories', 'update'): '/api/finance/v1/cash-flow-category/update',
+        ('categories', 'delete'): '/api/finance/v1/cash-flow-category/delete',
+        ('accounts', 'create'): '/api/finance/v1/account/create',
+        ('accounts', 'update'): '/api/finance/v1/account/update',
+        ('accounts', 'delete'): '/api/finance/v1/account/delete',
+    }
+    path = paths.get((kind, action))
+    if not path:
+        raise IikoCloudError('Недопустимая операция финансового справочника')
+    return post(path, payload)
+
+def finance_report(kind, organization_id, date_from=None, date_to=None, balance_at=None):
+    if kind == 'balance':
+        return post('/api/finance/v1/balance-sheet/list', {'organizationIds': [organization_id], 'balanceAt': balance_at})
+    if kind == 'postings':
+        return post('/api/finance/v1/account-posting/list', {'organizationIds': [organization_id], 'from': date_from, 'to': date_to})
+    raise IikoCloudError('Неизвестный финансовый отчёт')
