@@ -1,4 +1,4 @@
-"""Единое оформление COSTERA и общие помощники интерфейса."""
+"""Единое оформление COSTERA и общие помощники интерфейса (телефон — основной сценарий)."""
 import re
 import secrets
 
@@ -9,46 +9,109 @@ from markupsafe import Markup
 LOGO = ('<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 55 18 32 32 9 18Z" fill="#F7FAFC"/>'
         '<path d="m9 24 23 14 23-14v12L32 50 9 36Z" fill="#16B6A7"/><path d="m9 42 23 14 23-14v9L32 64 9 51Z" fill="#F7FAFC"/></svg>')
 
-NAV = [("desk", "/desk", "Рабочий стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
-       ("finance", "/finance", "Финансы"), ("refs", "/refs", "Справочники"), ("audit", "/audit", "Журнал"),
-       ("diag", "/diagnostics", "Диагностика")]
+ICONS = {
+    "desk": '<path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/>',
+    "shifts": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "invoices": '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+    "finance": '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
+    "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
+}
+TABS = [("desk", "/desk", "Стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
+        ("finance", "/finance", "Финансы"), ("menu", "/menu", "Меню")]
+DNAV = [("desk", "/desk", "Рабочий стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
+        ("finance", "/finance", "Финансы"), ("refs", "/refs", "Справочники"), ("audit", "/audit", "Журнал"),
+        ("diag", "/diagnostics", "Диагностика")]
 
 BASE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#102536"><link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png"><title>{{ title or 'COSTERA' }} · COSTERA</title>
+<meta name="theme-color" content="#102536"><meta name="color-scheme" content="light dark">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="COSTERA"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>{{ title or 'COSTERA' }} · COSTERA</title>
 <style>
-:root{--bg:#f3f6f8;--card:#fff;--text:#142b43;--muted:#6b7c90;--line:#e3eaf0;--brand:#0e9e95;--navy:#102536;--ok:#1b7f45;--okbg:#e2f4ea;--warn:#8a5a00;--warnbg:#fff2d2;--bad:#b3261e;--badbg:#fde7e5}
-@media(prefers-color-scheme:dark){:root{--bg:#0e141b;--card:#17202a;--text:#e6ecf2;--muted:#96a3b3;--line:#273341;--brand:#27c2b8;--ok:#5cd08a;--okbg:#14301f;--warn:#f0c15a;--warnbg:#3a2f12;--bad:#ff8a80;--badbg:#3b1b19}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;padding-top:env(safe-area-inset-top)}
-.wrap{max-width:1100px;margin:0 auto;padding:10px 16px calc(40px + env(safe-area-inset-bottom))}
-.head{display:flex;align-items:center;gap:14px;background:var(--navy);color:#fff;border-radius:16px;padding:10px 14px;margin:6px 0 16px}
-.logo{display:flex;align-items:center;gap:9px;font-weight:850;letter-spacing:.07em;color:#fff;text-decoration:none}.logo span{width:32px;height:32px;display:grid;place-items:center}
-.head nav{display:flex;gap:4px;overflow-x:auto;flex:1;scrollbar-width:none}.head nav a{color:#c9d6e2;text-decoration:none;padding:7px 11px;border-radius:9px;font-size:14px;font-weight:600;white-space:nowrap}
-.head nav a.on{background:#ffffff22;color:#fff}.out{color:#9fb3c6;font-size:13px;text-decoration:none}
-h1{font-size:26px;margin:6px 0 12px;letter-spacing:-.02em}h2{font-size:17px;margin:0 0 10px}.muted{color:var(--muted)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
-.metric small{color:var(--muted);display:block}.metric b{font-size:23px;letter-spacing:-.02em}
-label{display:block;font-size:12px;color:var(--muted);font-weight:600}
-input,select,textarea{display:block;width:100%;margin-top:4px;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
-.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.filters>label{flex:1;min-width:140px}.filters .chk{display:flex;gap:8px;align-items:center;flex:none;min-width:0}.filters .chk input{width:20px;min-height:0;margin:0}
-.btn,button{display:inline-flex;align-items:center;justify-content:center;border:0;background:var(--brand);color:#fff;font:inherit;font-weight:700;border-radius:11px;padding:0 18px;min-height:44px;cursor:pointer;text-decoration:none}
-.btn.sec{background:transparent;color:var(--brand);border:1px solid var(--line)}.btn.bad{background:var(--badbg);color:var(--bad)}.btn.sm{min-height:34px;padding:0 12px;font-size:13px}
-.table{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:640px}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:11px;text-transform:uppercase;color:var(--muted)}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;background:var(--line);color:var(--muted)}
+:root{--bg:#eef2f6;--card:#fff;--text:#13293d;--muted:#66788c;--line:#e1e8ef;--brand:#0e9e95;--brand2:#0b7f78;--navy:#102536;--field:#f7f9fb;
+--ok:#14783f;--okbg:#e0f4e8;--warn:#8a5a00;--warnbg:#fff1cf;--bad:#b3261e;--badbg:#fde7e5;--shadow:0 1px 2px #10253610,0 4px 14px #10253608}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1118;--card:#151e28;--text:#e8eef4;--muted:#93a1b2;--line:#243140;--brand:#27c2b8;--brand2:#1fa89f;--field:#0f1720;
+--ok:#5cd08a;--okbg:#12301f;--warn:#f0c15a;--warnbg:#392f12;--bad:#ff8a80;--badbg:#3a1a18;--shadow:none}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif}
+a,button,summary,label{touch-action:manipulation}a{color:var(--brand)}
+.top{background:var(--navy);padding-top:env(safe-area-inset-top);position:sticky;top:0;z-index:30}
+.top-in{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:18px;padding:10px 16px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:850;letter-spacing:.08em;color:#fff;text-decoration:none;font-size:16px}
+.logo span{width:30px;height:30px;display:block}.dnav{display:flex;gap:2px;flex:1;overflow-x:auto;scrollbar-width:none}
+.dnav a{color:#c4d2df;text-decoration:none;padding:8px 12px;border-radius:10px;font-weight:600;font-size:14px;white-space:nowrap}
+.dnav a.on{background:#ffffff22;color:#fff}.out{color:#9fb3c6;font-size:14px;text-decoration:none}
+.wrap{max-width:1100px;margin:0 auto;padding:16px 16px 40px}
+.ph{margin:4px 0 16px}.ph h1{font-size:28px;margin:0;letter-spacing:-.025em;line-height:1.15}.ph p{margin:4px 0 0;color:var(--muted)}
+h1{font-size:26px;margin:4px 0 14px;letter-spacing:-.025em;line-height:1.15}h2{font-size:17px;margin:0 0 10px}.muted{color:var(--muted)}small{font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}.grid .card{margin:0}
+.metric small{display:block;color:var(--muted);font-weight:600}.metric b{font-size:22px;letter-spacing:-.02em;display:block;margin-top:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.two>.card{margin:0}
+label{display:block;font-size:12.5px;color:var(--muted);font-weight:650}
+input,select,textarea{display:block;width:100%;margin-top:5px;font:inherit;font-size:16px;color:var(--text);background:var(--field);border:1px solid var(--line);
+border-radius:12px;padding:11px 13px;min-height:48px;-webkit-appearance:none;appearance:none}
+select{padding-right:36px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+background-position:calc(100% - 20px) 21px,calc(100% - 14px) 21px;background-size:6px 6px;background-repeat:no-repeat}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--brand);border-color:transparent}
+.btn,button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:var(--brand);color:#fff;font:inherit;font-weight:700;
+border-radius:13px;padding:0 20px;min-height:48px;cursor:pointer;text-decoration:none}.btn:active,button:active{background:var(--brand2)}
+.btn.sec{background:transparent;color:var(--brand);border:1px solid var(--line)}.btn.bad{background:var(--badbg);color:var(--bad)}.btn.sm{min-height:36px;padding:0 13px;font-size:14px}
+.btn.full{width:100%}button[disabled]{opacity:.45}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.row>*{flex:1;min-width:140px}.row>button{flex:none}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.chip{display:inline-flex;align-items:center;min-height:38px;padding:0 15px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--text);
+text-decoration:none;font-weight:650;font-size:14px}.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;background:var(--line);color:var(--muted);white-space:nowrap}
 .pill.ok{background:var(--okbg);color:var(--ok)}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.bad{background:var(--badbg);color:var(--bad)}
-.note{border-radius:12px;padding:11px 14px;margin-bottom:14px}.note.ok{background:var(--okbg);color:var(--ok)}.note.warn{background:var(--warnbg);color:var(--warn)}.note.err{background:var(--badbg);color:var(--bad)}
-a{color:var(--brand)}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.row>*{flex:1;min-width:130px}.row>button{flex:none}
+.note{border-radius:14px;padding:12px 14px;margin-bottom:14px}.note.ok{background:var(--okbg);color:var(--ok)}.note.warn{background:var(--warnbg);color:var(--warn)}.note.err{background:var(--badbg);color:var(--bad)}
+.table{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:560px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}.cards .card{margin:0}
+.scard{display:block;color:inherit;text-decoration:none}.scard:active{transform:scale(.99)}
+.sh{display:flex;justify-content:space-between;align-items:center;gap:8px}.sh b{font-size:18px}
+.sn{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 4px}.sn small{display:block;color:var(--muted)}.sn b{font-size:16px;font-variant-numeric:tabular-nums}
+.flags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.list a,.list div.li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 4px;border-bottom:1px solid var(--line);color:var(--text);text-decoration:none;font-weight:600;min-height:54px}
+.list a:last-child{border-bottom:0}.list a span.arr{color:var(--muted)}
+.check{display:flex;gap:10px;align-items:flex-start;padding:7px 0}.check i{font-style:normal;width:22px;text-align:center}
+.empty{text-align:center;padding:30px 12px;color:var(--muted)}.empty b{display:block;color:var(--text);font-size:17px;margin-bottom:4px}
+.kv{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:15px}.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right;font-weight:650}
 .bar{height:10px;background:var(--line);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--brand)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:760px){.two{grid-template-columns:1fr}.head{flex-wrap:wrap}}
-</style></head><body><div class="wrap">
-<div class="head"><a class="logo" href="/desk"><span>{{ logo|safe }}</span>COSTERA</a>
-<nav>{% for k,u,l in nav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="out" href="/logout">Выйти</a></div>
-{% for kind,text in flashes() %}<div class="note {{ kind }}">{{ text }}</div>{% endfor %}
-{% block content %}{% endblock %}
-</div></body></html>"""
+details.card summary{cursor:pointer;font-weight:700}
+.actionbar{position:sticky;bottom:12px;z-index:20;display:flex;align-items:center;gap:14px;background:var(--card);border:1px solid var(--line);
+border-radius:18px;padding:12px 14px;box-shadow:0 6px 24px #10253630;margin-top:10px}
+.actionbar .tot{flex:1;min-width:0}.actionbar .tot b{font-size:20px;display:block;line-height:1.1}.actionbar .tot span{font-size:12.5px;color:var(--muted)}.actionbar .tot span.bad{color:var(--bad);font-weight:700}
+.busy{position:fixed;inset:0;z-index:2000;background:#0a1018d9;display:none;align-items:center;justify-content:center;flex-direction:column;color:#fff;text-align:center;padding:24px;font-size:18px}
+.busy.on{display:flex}.spin{width:46px;height:46px;border:5px solid #ffffff4d;border-top-color:#fff;border-radius:50%;animation:sp 1s linear infinite;margin-bottom:16px}@keyframes sp{to{transform:rotate(360deg)}}
+.tabs{display:none}
+@media(max-width:820px){
+ .dnav,.out{display:none}.top-in{justify-content:center;padding:9px 16px}
+ .wrap{padding:14px 14px calc(100px + env(safe-area-inset-bottom))}.ph h1{font-size:26px}
+ .two{grid-template-columns:1fr}.cards{grid-template-columns:1fr}
+ .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:1000;background:var(--navy);border-top:1px solid #ffffff1f;
+  padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+ .tabs a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;padding:6px 2px;border-radius:13px;
+  color:#9fb3c6;text-decoration:none;font-size:11px;font-weight:650}
+ .tabs svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+ .tabs a.on{color:#fff;background:#ffffff1c}.tabs a.on svg{stroke:#27c2b8}
+ .actionbar{bottom:calc(72px + env(safe-area-inset-bottom))}
+}
+body.bare .wrap{max-width:420px;padding-top:12vh}
+</style></head><body class="{{ 'bare' if bare }}">
+{% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk"><span>{{ logo|safe }}</span>COSTERA</a>
+<nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
+<main class="wrap">{% for kind,text in flashes() %}<div class="note {{ kind }}">{{ text }}</div>{% endfor %}
+{% block content %}{% endblock %}</main>
+{% if not bare %}<nav class="tabs">{% for k,u,l in tabs %}<a href="{{ u }}" class="{{ 'on' if k==tab }}"><svg viewBox="0 0 24 24">{{ icons[k]|safe }}</svg><span>{{ l }}</span></a>{% endfor %}</nav>{% endif %}
+<div class="busy" id="busy"><div class="spin"></div><div id="busyText"></div></div>
+<script>
+(function(){var b=document.getElementById('busy');
+document.querySelectorAll('form[data-busy]').forEach(function(f){f.addEventListener('submit',function(){document.getElementById('busyText').innerHTML=f.dataset.busy;b.classList.add('on');});});
+window.addEventListener('pageshow',function(){b.classList.remove('on');});})();
+</script></body></html>"""
 
 
 def scrub(msg):
@@ -59,7 +122,14 @@ def scrub(msg):
 def money(v):
     try:
         return f"{float(v):,.2f}".replace(",", " ")
-    except Exception:  # None, пусто, отсутствующее поле в ответе iiko
+    except Exception:
+        return "—"
+
+
+def money0(v):
+    try:
+        return f"{float(v):,.0f}".replace(",", " ")
+    except Exception:
         return "—"
 
 
@@ -89,54 +159,11 @@ def flashes():
 
 
 env = Environment(loader=DictLoader({"base.html": BASE}), autoescape=True)
-env.filters.update(money=money, when=when)
-env.globals.update(csrf=csrf, flashes=flashes, nav=NAV, logo=LOGO)
+env.filters.update(money=money, money0=money0, when=when)
+env.globals.update(csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, icons=ICONS)
 
 
-def render(body, active="", title="", **ctx):
+def render(body, active="", title="", bare=False, **ctx):
+    tab = active if active in {t[0] for t in TABS} else "menu"
     tpl = env.from_string("{% extends 'base.html' %}{% block content %}" + body + "{% endblock %}")
-    return tpl.render(active=active, title=title, **ctx)
-
-
-ICONS = {
-    "desk": '<path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/>',
-    "shifts": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    "invoices": '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
-    "finance": '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6v2M12 16v2"/>',
-    "more": '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
-}
-TABS = [("desk", "/desk", "Стол", ("/desk",)), ("shifts", "/shifts", "Смены", ("/shifts", "/cash-shifts")),
-        ("invoices", "/invoices", "Накладные", ("/invoices", "/recognize", "/send", "/check")),
-        ("finance", "/finance", "Финансы", ("/finance",))]
-MORE = [("/refs", "Справочники"), ("/audit", "Журнал действий"), ("/diagnostics", "Диагностика"), ("/logout", "Выйти")]
-
-TAB_CSS = """<style>
-.tb,.tbsheet{display:none}
-@media(max-width:820px){
- body{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
- .head nav{display:none!important}
- .tb{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;background:#102536;border-top:1px solid #ffffff1f;
-  padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
- .tb a,.tb button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;color:#9fb3c6;
-  font:600 11px/1.1 -apple-system,system-ui,sans-serif;text-decoration:none;padding:6px 2px;min-height:48px;border-radius:12px;cursor:pointer}
- .tb svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
- .tb .on{color:#fff;background:#ffffff1c}.tb .on svg{stroke:#27c2b8}
- .tbsheet.open{display:block;position:fixed;inset:0;z-index:60;background:#0008}
- .tbsheet .box{position:absolute;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));background:#17202a;border:1px solid #ffffff22;
-  border-radius:16px;padding:6px;box-shadow:0 8px 30px #0008}
- .tbsheet a{display:block;color:#e6ecf2;text-decoration:none;padding:14px 16px;border-radius:10px;font:600 16px -apple-system,system-ui,sans-serif}
- .tbsheet a:active{background:#ffffff1c}
-}</style>"""
-TAB_JS = """<script>(function(){var b=document.getElementById('tbmore'),s=document.getElementById('tbsheet');
-if(!b)return;b.onclick=function(){s.classList.toggle('open')};s.onclick=function(e){if(e.target===s)s.classList.remove('open')};})();</script>"""
-
-
-def tabbar(path):
-    items = []
-    for key, url, label, prefixes in TABS:
-        on = "on" if any(path == p or path.startswith(p + "/") for p in prefixes) else ""
-        items.append(f'<a href="{url}" class="{on}"><svg viewBox="0 0 24 24">{ICONS[key]}</svg>{label}</a>')
-    items.append(f'<button id="tbmore" type="button"><svg viewBox="0 0 24 24">{ICONS["more"]}</svg>Ещё</button>')
-    sheet = "".join(f'<a href="{u}">{l}</a>' for u, l in MORE)
-    return (TAB_CSS + '<nav class="tb" data-tabbar>' + "".join(items) + '</nav><div class="tbsheet" id="tbsheet"><div class="box">'
-            + sheet + "</div></div>" + TAB_JS)
+    return tpl.render(active=active, tab=tab, title=title, bare=bare, **ctx)

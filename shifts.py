@@ -60,28 +60,23 @@ def pay_table(pays):
     return cols, rows
 
 
-LIST = """<h1>Кассовые смены</h1>
-<p class="muted">Данные из iikoServer. Статус «Проверка» ведётся в COSTERA и не меняет учёт в iiko.</p>
-<form class="card filters" method="get">
-<label>С даты<input type="date" name="from" value="{{ d1 }}"></label><label>По дату<input type="date" name="to" value="{{ d2 }}"></label>
-<label>Статус в iiko<select name="status">{% for v,l in [('ANY','Все'),('OPEN','Открытые'),('CLOSED','Закрытые')] %}<option value="{{ v }}" {{ 'selected' if v==status }}>{{ l }}</option>{% endfor %}</select></label>
-<label class="chk"><input type="checkbox" name="problems" value="1" {{ 'checked' if problems }}>Только требующие внимания</label>
-<button>Показать</button></form>
+LIST = """<div class="ph"><h1>Кассовые смены</h1><p>Данные из iiko. Статус проверки ведётся в COSTERA и не меняет учёт в iiko.</p></div>
+<div class="chips">{% for d,l in [(7,'7 дней'),(14,'14 дней'),(30,'30 дней')] %}<a class="chip {{ 'on' if days==d }}" href="/shifts?days={{ d }}{{ '&problems=1' if problems }}">{{ l }}</a>{% endfor %}
+<a class="chip {{ 'on' if problems }}" href="/shifts?days={{ days }}{{ '' if problems else '&problems=1' }}">Требуют внимания</a></div>
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
-<div class="card table"><table><tr><th>Смена</th><th>Открыта</th><th>Закрыта</th><th class="num">Наличные</th><th class="num">Карта</th><th class="num">Кредит</th><th class="num">Остаток</th><th class="num">Разница</th><th class="num">Не разнесено</th><th>iiko</th><th>Проверка</th></tr>
-{% for s in rows %}<tr><td><a href="/shifts/{{ s._id }}"><b>№{{ s.sessionNumber or '—' }}</b></a><br><small class="muted">касса {{ s.cashRegNumber or '—' }}</small></td>
-<td>{{ s.openDate|when }}</td><td>{{ s.closeDate|when if s.closeDate else 'открыта' }}</td>
-<td class="num">{{ s.salesCash|money }}</td><td class="num">{{ s.salesCard|money }}</td><td class="num">{{ s.salesCredit|money }}</td><td class="num">{{ s.cashRemain|money }}</td>
-<td class="num">{% if s._diff %}<span class="pill bad">{{ s._diff|money }}</span>{% else %}0{% endif %}</td>
-<td class="num">{% if s._unalloc %}<span class="pill warn">{{ s._unalloc|money }}</span>{% else %}—{% endif %}</td>
-<td>{% set st = iiko_status.get(s.sessionStatus) %}{% if st %}<span class="pill {{ st[1] }}">{{ st[0] }}</span>{% else %}{{ s.sessionStatus or '—' }}{% endif %}</td>
-<td><span class="pill {{ {'approved':'ok','rejected':'bad','review':'warn'}.get(s._review,'') }}">{{ review[s._review] }}</span></td></tr>
-{% else %}<tr><td colspan="11" class="muted">Смен за выбранный период нет.</td></tr>{% endfor %}</table></div>{% endif %}"""
+<div class="cards">{% for s in rows %}{% set st = ('Открыта', '') if not s.closeDate else iiko_status.get(s.sessionStatus, (s.sessionStatus or '—', '')) %}
+<a class="card scard" href="/shifts/{{ s._id }}"><div class="sh"><b>Смена №{{ s.sessionNumber or '—' }}</b><span class="pill {{ st[1] }}">{{ st[0] }}</span></div>
+<small class="muted">{{ s.openDate|when }} → {{ s.closeDate|when if s.closeDate else 'открыта' }} · касса {{ s.cashRegNumber or '—' }}</small>
+<div class="sn"><div><small>Наличные</small><b>{{ s.salesCash|money0 }}</b></div><div><small>Карта</small><b>{{ s.salesCard|money0 }}</b></div><div><small>Кредит</small><b>{{ s.salesCredit|money0 }}</b></div></div>
+<div class="flags">{% if s._diff %}<span class="pill bad">Расхождение {{ s._diff|money0 }}</span>{% endif %}{% if s._unalloc %}<span class="pill warn">Не разнесено {{ s._unalloc|money0 }}</span>{% endif %}
+<span class="pill {{ {'approved':'ok','rejected':'bad','review':'warn'}.get(s._review,'') }}">{{ review[s._review] }}</span></div></a>
+{% else %}<div class="card empty"><b>Смен нет</b>За выбранный период ничего не найдено.</div>{% endfor %}</div>{% endif %}"""
 
-DETAIL = """<p><a href="/shifts?from={{ back.from }}&to={{ back.to }}">← К списку смен</a></p>
+DETAIL = """<p><a href="/shifts">← К списку смен</a></p>
 <h1>Смена №{{ s.sessionNumber or '—' }}</h1>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 <div class="grid">{% for l,v in fields %}<div class="card metric"><small>{{ l }}</small><b>{{ v if v is string else (v|money) }}</b></div>{% endfor %}</div>
+<div class="card"><h2>Готовность к приёму</h2>{% for ok,t in checks %}<div class="check"><i>{{ '✅' if ok else '⚠️' }}</i><span>{{ t }}</span></div>{% endfor %}<p class="muted" style="margin:8px 0 0"><small>Принять смену нужно в iiko Office (Розничные продажи → Кассовые смены): метод приёма в API пока не найден.</small></p></div>
 <div class="two">
 <div class="card"><h2>Проверка в COSTERA</h2>
 <form method="post" action="/shifts/{{ sid }}/review">{{ csrf() }}
@@ -127,18 +122,18 @@ def register(app, core):
 
     @app.get("/shifts")
     def shifts_list():
-        d2 = request.args.get("to") or date.today().isoformat()
-        d1 = request.args.get("from") or (date.today() - timedelta(days=7)).isoformat()
-        status, problems, err, rows = request.args.get("status") or "ANY", bool(request.args.get("problems")), None, []
+        days = request.args.get("days", type=int) or 7
+        days = days if days in (7, 14, 30) else 7
+        d2, d1 = date.today().isoformat(), (date.today() - timedelta(days=days)).isoformat()
+        problems, err, rows = bool(request.args.get("problems")), None, []
         try:
-            rows = enrich(load_list(core, d1, d2, status))
+            rows = enrich(load_list(core, d1, d2))
             rows.sort(key=lambda r: str(r.get("openDate")), reverse=True)
             if problems:
                 rows = [r for r in rows if r["_attention"]]
         except Exception as e:
             err = "Не удалось получить смены из iikoServer: " + ui.scrub(e)
-        return ui.render(LIST, "shifts", "Смены", d1=d1, d2=d2, status=status, problems=problems, err=err, rows=rows,
-                         review=REVIEW, iiko_status=IIKO_STATUS)
+        return ui.render(LIST, "shifts", "Смены", days=days, problems=problems, err=err, rows=rows, review=REVIEW, iiko_status=IIKO_STATUS)
 
     @app.get("/shifts/<sid>")
     def shift_detail(sid):
@@ -161,12 +156,16 @@ def register(app, core):
                   ("Продажи наличными", num(s, "salesCash")), ("Продажи картой", num(s, "salesCard")), ("Продажи в кредит", num(s, "salesCredit")),
                   ("Внесения", num(s, "payIn")), ("Изъятия", payout), ("Остаток кассы", num(s, "cashRemain")), ("Расхождение", num(s, "cashDiff")),
                   ("Статус в iiko", IIKO_STATUS.get(s.get("sessionStatus"), (str(s.get("sessionStatus") or "—"),))[0])]
+        diff, unalloc = num(s, "cashDiff"), max(payout - allocated, 0.0)
+        checks = [(abs(diff) < 0.005, "Расхождения по кассе нет" if abs(diff) < 0.005 else f"Расхождение по кассе: {ui.money(diff)}"),
+                  (unalloc < 0.005, "Изъятия разнесены по статьям" if unalloc < 0.005 else f"Не разнесено изъятий: {ui.money(unalloc)}"),
+                  (meta["review"] == "approved", "Проверка в COSTERA завершена" if meta["review"] == "approved" else "Проверка в COSTERA не завершена")]
         cols, prow = pay_table(pays)
         return ui.render(DETAIL, "shifts", "Смена", s=s, sid=sid, err=err, fields=fields, meta=meta, review=REVIEW,
                          notes=db.q("SELECT * FROM shift_notes WHERE session_id=:s ORDER BY ts DESC", s=sid),
                          expenses=db.q("SELECT * FROM shift_expenses WHERE session_id=:s ORDER BY ts", s=sid),
                          articles=refs("article"), accounts=refs("account"), cparties=refs("counterparty"),
-                         payout=payout, allocated=allocated, unalloc=max(payout - allocated, 0.0), pay_cols=cols, pay_rows=prow, perr=perr,
+                         checks=checks, payout=payout, allocated=allocated, unalloc=max(payout - allocated, 0.0), pay_cols=cols, pay_rows=prow, perr=perr,
                          raw_fields=[(k, v) for k, v in s.items() if not isinstance(v, (dict, list))],
                          history=db.q("SELECT * FROM audit WHERE entity='shift' AND entity_id=:s ORDER BY ts DESC LIMIT 30", s=sid),
                          back={"from": request.args.get("from", ""), "to": request.args.get("to", "")})

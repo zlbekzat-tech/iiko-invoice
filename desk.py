@@ -9,18 +9,17 @@ import db
 import shifts
 import ui
 
-DESK = """<h1>Рабочий стол</h1>
-<form class="card filters" method="get"><label>Период<select name="days">{% for d,l in [(7,'7 дней'),(14,'14 дней'),(30,'30 дней')] %}<option value="{{ d }}" {{ 'selected' if d==days }}>{{ l }}</option>{% endfor %}</select></label>
-<button>Показать</button><a class="btn sec" href="/invoices">+ Накладная</a></form>
-{% if not persistent %}<div class="note warn">База данных не подключена: комментарии, разнесение расходов и журнал хранятся во временном файле и пропадут при перезапуске сервиса. Подключите Postgres (переменная DATABASE_URL).</div>{% endif %}
+DESK = """<div class="ph"><h1>Рабочий стол</h1><p>Что требует внимания и как идут продажи.</p></div>
+<div class="chips">{% for d,l in [(7,'7 дней'),(14,'14 дней'),(30,'30 дней')] %}<a class="chip {{ 'on' if d==days }}" href="/desk?days={{ d }}">{{ l }}</a>{% endfor %}<a class="chip" href="/invoices">+ Накладная</a></div>
+{% if not persistent %}<div class="note warn">База данных не подключена: комментарии, разнесение расходов и журнал пропадут при перезапуске сервиса (нужна переменная DATABASE_URL).</div>{% endif %}
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
-<div class="grid"><div class="card metric"><small>Выручка за период</small><b>{{ total|money }}</b></div><div class="card metric"><small>Наличные</small><b>{{ cash|money }}</b></div>
-<div class="card metric"><small>Карта</small><b>{{ card|money }}</b></div><div class="card metric"><small>Кредит</small><b>{{ credit|money }}</b></div><div class="card metric"><small>Смен</small><b>{{ count }}</b></div></div>
+<div class="grid"><div class="card metric"><small>Выручка</small><b>{{ total|money0 }}</b></div><div class="card metric"><small>Наличные</small><b>{{ cash|money0 }}</b></div>
+<div class="card metric"><small>Карта</small><b>{{ card|money0 }}</b></div><div class="card metric"><small>Кредит</small><b>{{ credit|money0 }}</b></div><div class="card metric"><small>Смен</small><b>{{ count }}</b></div></div>
 <div class="two"><div class="card"><h2>Задачи ({{ tasks|length }})</h2>
-{% for t in tasks %}<p style="margin:8px 0"><span class="pill {{ t.kind }}">{{ t.label }}</span> <a href="/shifts/{{ t.id }}">Смена №{{ t.num }}</a> <small class="muted">{{ t.when|when }}</small> {{ t.text }}</p>
-{% else %}<p class="muted">Всё в порядке: непринятых смен, расхождений и неразнесённых расходов нет.</p>{% endfor %}</div>
-<div class="card"><h2>Выручка по дням</h2>{% for d,v,w in days_rows %}<div style="display:grid;grid-template-columns:70px 1fr 100px;gap:8px;align-items:center;margin:7px 0"><span>{{ d[8:10] }}.{{ d[5:7] }}</span><div class="bar"><i style="width:{{ w }}%"></i></div><span class="num">{{ v|money }}</span></div>
-{% else %}<p class="muted">Нет данных.</p>{% endfor %}<p class="muted" style="margin-top:10px">Сумма продаж по кассовым сменам (наличные + карта + кредит).</p></div></div>{% endif %}"""
+{% for t in tasks %}<a class="check" style="color:inherit;text-decoration:none" href="/shifts/{{ t.id }}"><i>{{ '🔴' if t.kind == 'bad' else '🟡' }}</i><div style="flex:1"><b>Смена №{{ t.num }}</b> · {{ t.label }}<br><small class="muted">{{ t.when|when }} · {{ t.text }}</small></div><span class="muted">›</span></a>
+{% else %}<div class="empty"><b>Всё в порядке</b>Непринятых смен, расхождений и неразнесённых расходов нет.</div>{% endfor %}</div>
+<div class="card"><h2>Выручка по дням</h2>{% for d,v,w in days_rows %}<div style="display:grid;grid-template-columns:48px 1fr 92px;gap:8px;align-items:center;margin:9px 0"><span>{{ d[8:10] }}.{{ d[5:7] }}</span><div class="bar"><i style="width:{{ w }}%"></i></div><span class="num">{{ v|money0 }}</span></div>
+{% else %}<div class="empty">Нет данных за период.</div>{% endfor %}<p class="muted" style="margin:10px 0 0"><small>Продажи по кассовым сменам: наличные + карта + кредит.</small></p></div></div>{% endif %}"""
 
 DIAG = """<h1>Диагностика подключения</h1><p class="muted">Проверка идёт только на чтение. Если метод недоступен, функция, которая на него опирается, работать не будет, и мы увидим это сразу, а не по неверным данным.</p>
 <div class="card table"><table><tr><th>Проверка</th><th>Результат</th><th>Подробности</th></tr>

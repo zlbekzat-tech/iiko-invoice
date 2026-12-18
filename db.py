@@ -24,6 +24,9 @@ SCHEMA = [
     "CREATE TABLE IF NOT EXISTS shift_expenses (id TEXT PRIMARY KEY, session_id TEXT, article TEXT, account TEXT, counterparty TEXT, "
     "amount NUMERIC(14,2), comment TEXT, usr TEXT, ts TEXT)",
     "CREATE TABLE IF NOT EXISTS refs (id TEXT PRIMARY KEY, kind TEXT, name TEXT, archived INTEGER DEFAULT 0)",
+    "CREATE TABLE IF NOT EXISTS mapping (k TEXT PRIMARY KEY, product_id TEXT)",
+    "CREATE TABLE IF NOT EXISTS invoices_log (id TEXT PRIMARY KEY, ts TEXT, usr TEXT, supplier_id TEXT, supplier_name TEXT, number TEXT, inv_date TEXT, total NUMERIC(14,2), status TEXT, message TEXT)",
+    "CREATE TABLE IF NOT EXISTS price_history (id TEXT PRIMARY KEY, product_id TEXT, supplier_id TEXT, ts TEXT, price NUMERIC(14,4))",
 ]
 
 

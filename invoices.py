@@ -1,0 +1,244 @@
+"""Накладные: фото -> распознавание Claude -> проверка -> приходная накладная в iiko."""
+import difflib
+import os
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from pathlib import Path
+
+from flask import request
+from PIL import Image, ImageOps
+
+try:  # фото с iPhone (HEIC)
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:
+    pass
+
+import db
+import ui
+
+core = None
+USER = os.getenv("APP_USER", "admin")
+_cache = {"t": 0.0}
+PRICE_ALERT = 10.0  # % изменения цены, после которого показываем предупреждение
+
+UPLOAD = """<div class="ph"><h1>Накладные</h1><p>Сфотографируйте накладную поставщика, COSTERA прочитает её и подготовит приход.</p></div>
+{% if error %}<div class="note err">{{ error }}</div>{% endif %}
+<form method="post" action="/recognize" enctype="multipart/form-data" data-busy="Читаю накладную…<br><small>обычно 10–30 секунд</small>">
+<div class="card"><label for="photos" style="display:block;text-align:center;border:2px dashed var(--brand);border-radius:16px;padding:30px 16px;cursor:pointer;color:var(--text);font-size:16px">
+<span style="font-size:46px;display:block">📷</span><b style="font-size:18px;display:block;margin-top:6px">Сфотографировать накладную</b>
+<span class="muted" style="font-weight:400">или выбрать фото из галереи. Страниц может быть несколько.</span></label>
+<input id="photos" type="file" name="photos" accept="image/*" multiple hidden>
+<div id="thumbs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin:12px 0"></div>
+<button id="go" class="btn full" type="submit" disabled>Распознать</button></div></form>
+<p class="muted" style="margin:0 4px 16px"><small>Снимайте накладную целиком, при хорошем свете, без бликов: текст должен читаться.</small></p>
+<div class="card"><h2>Последние загрузки</h2>
+{% for r in recent %}<div class="check"><i>{{ '✅' if r.status == 'ok' else '⚠️' }}</i><div style="flex:1"><b>№{{ r.number }}</b> · {{ r.supplier_name }}<br>
+<small class="muted">{{ r.ts|when }} · {{ r.total|money }}{% if r.status != 'ok' %} · {{ r.message }}{% endif %}</small></div></div>
+{% else %}<div class="empty"><b>Пока пусто</b>Здесь появятся загруженные накладные.</div>{% endfor %}</div>
+<script>(function(){var p=document.getElementById('photos');p.addEventListener('change',function(){var t=document.getElementById('thumbs');t.innerHTML='';
+Array.prototype.forEach.call(p.files,function(f){var i=new Image();i.src=URL.createObjectURL(f);i.style.cssText='width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px';t.appendChild(i);});
+document.getElementById('go').disabled=!p.files.length;});})();</script>"""
+
+REVIEW = """<div class="ph"><h1>Проверьте накладную</h1><p>Исправьте, если что-то прочиталось неверно, и выберите товар iiko для каждой позиции.</p></div>
+{% if dup %}<div class="note err">Накладная №{{ inv.number }} от этого поставщика уже загружалась. Повторная загрузка будет заблокирована.</div>{% endif %}
+{% for w in warnings %}<div class="note warn">⚠️ {{ w }}</div>{% endfor %}
+<form method="post" action="/send" data-busy="Загружаю накладную в iiko…">{{ csrf() }}
+<div class="card"><label>Поставщик<select name="supplier" required>{% if not supplier_id %}<option value="">Выберите (в накладной: {{ inv.supplier_name }})</option>{% endif %}
+{% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if s.id == supplier_id }}>{{ s.name }}</option>{% endfor %}</select></label>
+<div class="row" style="margin-top:12px"><label>Номер<input name="number" value="{{ inv.number or '' }}" required></label>
+<label>Дата<input type="date" name="date" value="{{ inv.date or '' }}" required></label></div>
+<label style="margin-top:12px">Склад<select name="store" required>{% for sid, sname in stores %}<option value="{{ sid }}" {{ 'selected' if sid == store_id }}>{{ sname }}</option>{% endfor %}</select></label></div>
+<h2 style="margin:18px 2px 10px">Позиции ({{ rows|length }})</h2>
+{% for r in rows %}<div class="card item"><div class="sh"><b style="font-size:16px">{{ r.name }}</b>
+<span class="pill chip-s {{ {'ok':'ok','guess':'warn','none':'bad'}[r.status] }}">{{ {'ok':'найден','guess':'проверьте','none':'выберите'}[r.status] }}</span></div>
+{% if r.delta is not none and (r.delta >= alert or r.delta <= -alert) %}<div style="margin-top:6px"><span class="pill warn">Цена {{ '+' if r.delta > 0 }}{{ r.delta|round(1) }}% к прошлой закупке ({{ r.last|money }})</span></div>{% endif %}
+<div style="display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;margin:12px 0">
+<label>Кол-во{% if r.unit %}, {{ r.unit }}{% endif %}<input inputmode="decimal" name="qty" value="{{ r.qty if r.qty is not none else '' }}"></label>
+<label>Цена<input inputmode="decimal" name="price" value="{{ r.price if r.price is not none else '' }}"></label>
+<label>Сумма<input inputmode="decimal" name="sum" value="{{ r.sum if r.sum is not none else '' }}"></label></div>
+<label>Товар в iiko<input name="product" list="prod" value="{{ r.product }}" placeholder="начните вводить название" autocomplete="off"></label>
+<label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:500"><input type="checkbox" name="skip" value="{{ loop.index0 }}" style="width:22px;height:22px;min-height:0;margin:0">Не загружать эту строку</label>
+<input type="hidden" name="orig" value="{{ r.name }}"></div>{% endfor %}
+<datalist id="prod">{% for p in products %}<option value="{{ p.name }}">{% endfor %}</datalist>
+<div class="actionbar"><div class="tot"><b id="tot">—</b><span id="hint" data-total="{{ inv.total if inv.total is not none else '' }}">Итого по позициям</span></div>
+<button class="btn" type="submit">Загрузить в iiko</button></div></form>
+<script>(function(){var names=new Set(Array.prototype.map.call(document.querySelectorAll('#prod option'),function(o){return o.value}));
+function num(v){v=parseFloat(String(v||'').replace(/\\s/g,'').replace(',','.'));return isNaN(v)?0:v}
+function recalc(){var t=0;document.querySelectorAll('.item').forEach(function(c){var off=c.querySelector('[name=skip]').checked;c.style.opacity=off?.45:1;
+if(!off)t+=num(c.querySelector('[name=sum]').value);});document.getElementById('tot').textContent=t.toFixed(2);
+var h=document.getElementById('hint'),inv=parseFloat(h.dataset.total);
+if(!isNaN(inv)&&Math.abs(inv-t)>0.05){h.textContent='В накладной: '+inv.toFixed(2)+' — не сходится';h.className='bad';}
+else{h.textContent=isNaN(inv)?'Итого по позициям':'Итого сходится с накладной';h.className='';}}
+document.querySelectorAll('.item').forEach(function(c){c.addEventListener('input',function(e){if(e.target.name==='product'){var ch=c.querySelector('.chip-s'),ok=names.has(e.target.value);
+ch.className='pill chip-s '+(ok?'ok':'bad');ch.textContent=ok?'найден':'выберите';}recalc();});});recalc();})();</script>"""
+
+RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:54px;line-height:1">{{ '✅' if ok else '⚠️' }}</div>
+<h2 style="margin-top:12px;font-size:21px">{{ 'Готово' if ok else 'Не получилось' }}</h2><p>{{ message }}</p>
+<div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="/invoices">{{ 'Следующая накладная' if ok else 'К накладным' }}</a>
+{% if not ok %}<a class="btn sec" href="javascript:history.back()">Назад и исправить</a>{% endif %}</div></div>"""
+
+
+def lookups(force=False):
+    if force or time.time() - _cache["t"] > 600:
+        with core.Iiko() as iiko:
+            suppliers = sorted(iiko.suppliers(), key=lambda s: s["name"].lower())
+            products = sorted(iiko.products(), key=lambda p: p["name"].lower())
+            stores = sorted(iiko.stores(), key=lambda s: (s[1] or "").lower())
+        _cache.update(suppliers=suppliers, products=products, stores=stores, t=time.time())
+    return _cache
+
+
+def suggest(name, supplier_id, products, mapping):
+    """Подбор товара iiko: (товар или None, статус ok / guess / none)."""
+    by_id = {p["id"]: p for p in products}
+    pid = mapping.get(f"{supplier_id}|{core.norm(name)}")
+    if pid in by_id:
+        return by_id[pid], "ok"
+    by_norm = {core.norm(p["name"]): p for p in products}
+    for cutoff, status in ((0.92, "ok"), (0.6, "guess")):
+        hit = difflib.get_close_matches(core.norm(name), by_norm, n=1, cutoff=cutoff)
+        if hit:
+            return by_norm[hit[0]], status
+    return None, "none"
+
+
+def to_num(s):
+    return float(str(s).replace(" ", "").replace("\u00a0", "").replace(",", "."))
+
+
+def finish(supplier, number, date_, store_id, matched, learned, prices, total):
+    """Отправка накладной в iiko. Возвращает (успех, текст). История и запоминание пишутся в базу."""
+    sid, sname = supplier["id"], supplier["name"]
+    if db.q("SELECT 1 FROM invoices_log WHERE supplier_id=:s AND number=:n AND inv_date=:d AND status='ok'", s=sid, n=number, d=date_):
+        return False, f"Накладная №{number} от {date_} уже загружалась."
+
+    def log(status, message):
+        db.ex("INSERT INTO invoices_log (id, ts, usr, supplier_id, supplier_name, number, inv_date, total, status, message) "
+              "VALUES (:i,:t,:u,:s,:sn,:n,:d,:tt,:st,:m)", i=db.uid(), t=db.now(), u=USER, s=sid, sn=sname, n=number, d=date_, tt=total, st=status, m=message[:300])
+
+    try:
+        xml = core.build_xml({"number": number, "date": date_}, matched, sid, store_id)
+        with core.Iiko() as iiko:
+            r = iiko.import_invoice(xml)
+    except Exception as e:
+        msg = "Ошибка связи с iiko: " + ui.scrub(e)
+        log("error", msg)
+        return False, msg
+    try:
+        res = ET.fromstring(r.content)
+        valid = (res.findtext("valid") or "").lower() == "true"
+        detail = " ".join(filter(None, [res.findtext("errorMessage"), res.findtext("additionalInfo")]))
+    except ET.ParseError:
+        valid, detail = False, r.text[:300]
+    if r.ok and valid:
+        log("ok", detail)
+        for k, pid in learned.items():
+            db.ex("DELETE FROM mapping WHERE k=:k", k=f"{sid}|{k}")
+            db.ex("INSERT INTO mapping (k, product_id) VALUES (:k,:p)", k=f"{sid}|{k}", p=pid)
+        for pid, price in prices:
+            db.ex("INSERT INTO price_history (id, product_id, supplier_id, ts, price) VALUES (:i,:p,:s,:t,:pr)", i=db.uid(), p=pid, s=sid, t=db.now(), pr=price)
+        db.audit(USER, "Загружена приходная накладная", "invoice", number, {"поставщик": sname, "сумма": total})
+        return True, f"Накладная №{number} загружена в iiko. Откройте её в iiko Office, проверьте и проведите. {detail}"
+    msg = f"iiko не принял накладную (HTTP {r.status_code}). {detail}"
+    log("error", msg)
+    return False, msg
+
+
+def register(app, core_mod):
+    global core
+    core = core_mod
+
+    def upload_page(error=None):
+        recent = db.q("SELECT * FROM invoices_log ORDER BY ts DESC LIMIT 8")
+        return ui.render(UPLOAD, "invoices", "Накладные", error=error, recent=recent)
+
+    @app.get("/invoices")
+    def invoices_page():
+        return upload_page()
+
+    @app.post("/recognize")
+    def recognize():
+        files = [f for f in request.files.getlist("photos") if f.filename]
+        if not files:
+            return upload_page("Выберите хотя бы одно фото.")
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                paths = []
+                for i, f in enumerate(files):
+                    p = Path(td) / f"{i}.jpg"
+                    img = ImageOps.exif_transpose(Image.open(f.stream)).convert("RGB")
+                    img.thumbnail((2200, 2200))
+                    img.save(p, "JPEG", quality=85)
+                    paths.append(str(p))
+                inv = core.recognize(paths)
+            c = lookups()
+        except Exception as e:
+            text = ui.scrub(e)
+            if any(w in text.lower() for w in ("api_key", "api key", "authentication", "credit", "balance")):
+                text = "Распознавание недоступно: проверьте ключ Claude (ANTHROPIC_API_KEY) и баланс на console.anthropic.com. " + text[:120]
+            return upload_page("Не удалось обработать фото: " + text[:300])
+        items = inv.get("items") or []
+        supplier = core.find_supplier(inv, c["suppliers"])
+        sid = supplier["id"] if supplier else ""
+        mapping = {m["k"]: m["product_id"] for m in db.q("SELECT k, product_id FROM mapping WHERE k LIKE :p", p=sid + "|%")} if sid else {}
+        rows = []
+        for it in items:
+            p, status = suggest(it.get("name", ""), sid, c["products"], mapping)
+            last = delta = None
+            if p:
+                prev = db.q("SELECT price FROM price_history WHERE product_id=:p ORDER BY ts DESC LIMIT 1", p=p["id"])
+                if prev and it.get("price") and float(prev[0]["price"]) > 0:
+                    last = float(prev[0]["price"])
+                    delta = (float(it["price"]) - last) / last * 100
+            rows.append({**it, "product": p["name"] if p else "", "status": status, "last": last, "delta": delta})
+        warnings = []
+        calc = round(sum(i.get("sum") or 0 for i in items), 2)
+        if inv.get("total") and abs(calc - inv["total"]) > 0.05:
+            warnings.append(f"Сумма позиций {calc} не равна итогу накладной {inv['total']}. Сверьте с оригиналом.")
+        if any(None in (i.get("qty"), i.get("price"), i.get("sum")) for i in items):
+            warnings.append("У некоторых позиций не прочитано количество, цена или сумма. Заполните вручную.")
+        if not supplier:
+            warnings.append("Поставщик не найден в iiko автоматически. Выберите его из списка.")
+        dup = bool(supplier and db.q("SELECT 1 FROM invoices_log WHERE supplier_id=:s AND number=:n AND inv_date=:d AND status='ok'",
+                                     s=sid, n=str(inv.get("number")), d=str(inv.get("date"))))
+        return ui.render(REVIEW, "invoices", "Проверка накладной", inv=inv, rows=rows, warnings=warnings, dup=dup, alert=PRICE_ALERT,
+                         suppliers=c["suppliers"], supplier_id=sid, products=c["products"], stores=c["stores"], store_id=os.getenv("IIKO_STORE_ID", ""))
+
+    @app.post("/send")
+    def send():
+        ui.check_csrf()
+        f, c = request.form, lookups()
+        by_name = {p["name"]: p for p in c["products"]}
+        by_norm = {core.norm(p["name"]): p for p in c["products"]}
+        supplier = next((s for s in c["suppliers"] if s["id"] == f.get("supplier")), None)
+        skip, matched, learned, prices, errors, total = set(f.getlist("skip")), [], {}, [], [], 0.0
+        if not supplier:
+            errors.append("Выберите поставщика.")
+        cols = zip(f.getlist("orig"), f.getlist("qty"), f.getlist("price"), f.getlist("sum"), f.getlist("product"))
+        for i, (orig, qty, price, sm, pname) in enumerate(cols):
+            if str(i) in skip:
+                continue
+            p = by_name.get(pname.strip()) or by_norm.get(core.norm(pname))
+            if not p:
+                errors.append(f"«{orig}»: товар iiko не выбран.")
+                continue
+            try:
+                it = {"qty": to_num(qty), "price": to_num(price), "sum": to_num(sm)}
+            except ValueError:
+                errors.append(f"«{orig}»: проверьте количество, цену и сумму.")
+                continue
+            matched.append((it, p["id"]))
+            learned[core.norm(orig)] = p["id"]
+            prices.append((p["id"], it["price"]))
+            total += it["sum"]
+        if not matched and not errors:
+            errors.append("Нет ни одной позиции для загрузки.")
+        if errors:
+            return ui.render(RESULT, "invoices", "Накладная", ok=False, message=" ".join(errors))
+        ok, msg = finish(supplier, f["number"].strip(), f["date"], f["store"], matched, learned, prices, round(total, 2))
+        return ui.render(RESULT, "invoices", "Накладная", ok=ok, message=msg)
+
+    app.add_url_rule("/check", "old_check", lambda: __import__("flask").redirect("/diagnostics"))
