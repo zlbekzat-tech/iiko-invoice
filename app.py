@@ -94,5 +94,5 @@ shifts.register(app, core)
 desk.register(app, core)
 invoices.register(app, core)
 finance.register(app)
-if os.getenv("COSTERA_PROBE", "1") == "1":
+if os.getenv("COSTERA_PROBE", "0") == "1":
     threading.Thread(target=probe.run, args=(core,), daemon=True).start()
