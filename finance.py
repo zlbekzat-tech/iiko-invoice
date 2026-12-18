@@ -15,7 +15,7 @@ PAGE = """<div class="ph"><h1>Финансы</h1><p>Данные из iiko Cloud
 <form method="get" class="card"><input type="hidden" name="tab" value="{{ cur }}"><label>Поиск<input name="q" value="{{ q }}" placeholder="Название или код" type="search"></label></form>
 {% if groups %}<div class="chips">{% for g,n in groups %}<span class="pill">{{ g }}: {{ n }}</span>{% endfor %}</div>{% endif %}
 <div class="card list">{% for r in rows %}<div class="li"><div style="min-width:0"><b>{{ r.name }}</b><br><small class="muted">{{ r.code }}{% if r.code and r.parent %} · {% endif %}{{ r.parent }}</small></div>
-{% if r.type %}<span class="pill">{{ r.type }}</span>{% endif %}</div>
+{% if r.group %}<span class="pill">{{ r.group }}</span> {% endif %}{% if r.type %}<span class="pill">{{ r.type }}</span>{% endif %}</div>
 {% else %}<div class="empty"><b>Ничего не найдено</b>Измените запрос.</div>{% endfor %}</div>
 <details class="card"><summary>Данные iiko для проверки</summary><pre style="overflow:auto;font-size:12px;white-space:pre-wrap">{{ raw }}</pre></details>{% endif %}"""
 
@@ -51,8 +51,9 @@ def register(app):
             items = load(tab)
             names = {pick(i, ("id",)): pick(i, ("name", "title")) for i in items}
             rows = [{"name": pick(i, ("name", "title")) or "(без названия)", "code": pick(i, ("code", "number", "num")),
-                     "type": pick(i, ("type", "accountType", "kind", "category")),
-                     "parent": names.get(pick(i, ("parentId", "parent", "groupId")), "")} for i in items]
+                     "type": pick(i, ("accountType", "type", "kind", "category")),
+                     "group": pick(i, ("accountGroup",)),
+                     "parent": names.get(pick(i, ("parentId", "parentAccountId", "parent", "groupId")), "")} for i in items]
             counts = {}
             for r in rows:
                 if r["type"]:

@@ -52,12 +52,18 @@ def refs(kind):
     return db.q("SELECT * FROM refs WHERE kind=:k ORDER BY archived, name", k=kind)
 
 
-def pay_table(pays):
-    rows = rows_of(pays) if not isinstance(pays, list) else [p for p in pays if isinstance(p, dict)]
-    if not rows:
-        return [], []
-    cols = [k for k, v in rows[0].items() if not isinstance(v, (dict, list))][:8]
-    return cols, rows
+def pay_groups(pays):
+    """Ответ iiko: {payOutsRecords, payInRecords, cashlessRecords}. Возвращает [(заголовок, колонки, строки)]."""
+    out = []
+    if isinstance(pays, dict):
+        for key, title in (("payOutsRecords", "Изъятия"), ("payInRecords", "Внесения"), ("cashlessRecords", "Безналичные платежи")):
+            rows = [r for r in (pays.get(key) or []) if isinstance(r, dict)]
+            if rows:
+                cols = []
+                for r in rows[:5]:
+                    cols += [k for k, v in r.items() if not isinstance(v, (dict, list)) and k not in cols]
+                out.append((title, cols[:8], rows))
+    return out
 
 
 LIST = """<div class="ph"><h1>Кассовые смены</h1><p>Данные из iiko. Статус проверки ведётся в COSTERA и не меняет учёт в iiko.</p></div>
@@ -99,9 +105,9 @@ DETAIL = """<p><a href="/shifts">← К списку смен</a></p>
 {% if expenses %}<div class="table" style="margin-top:12px"><table><tr><th>Статья</th><th>Счёт</th><th>Контрагент</th><th class="num">Сумма</th><th>Комментарий</th><th></th></tr>
 {% for e in expenses %}<tr><td>{{ e.article }}</td><td>{{ e.account }}</td><td>{{ e.counterparty or '—' }}</td><td class="num">{{ e.amount|money }}</td><td>{{ e.comment or '' }}</td>
 <td><form method="post" action="/shifts/{{ sid }}/expense/{{ e.id }}/delete">{{ csrf() }}<button class="btn bad sm" onclick="return confirm('Удалить строку?')">Удалить</button></form></td></tr>{% endfor %}</table></div>{% endif %}</div>
-{% if perr %}<div class="note err">Платежи по смене не загрузились: {{ perr }}</div>{% elif not pay_rows %}<div class="note warn">iiko не вернул платежей (внесений и изъятий) по этой смене.</div>{% endif %}
-{% if pay_rows %}<div class="card"><h2>Платежи, внесения и изъятия (из iiko)</h2><div class="table"><table><tr>{% for c in pay_cols %}<th>{{ c }}</th>{% endfor %}</tr>
-{% for r in pay_rows %}<tr>{% for c in pay_cols %}<td>{{ r.get(c, '') }}</td>{% endfor %}</tr>{% endfor %}</table></div></div>{% endif %}
+{% if perr %}<div class="note err">Платежи по смене не загрузились: {{ perr }}</div>{% elif not pay_groups %}<div class="note warn">iiko не вернул ни изъятий, ни внесений, ни безналичных платежей по этой смене.</div>{% endif %}
+{% for title, cols, rows in pay_groups %}<div class="card"><h2>{{ title }} из iiko ({{ rows|length }})</h2><div class="table"><table><tr>{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr>
+{% for r in rows %}<tr>{% for c in cols %}<td>{{ r.get(c, '') }}</td>{% endfor %}</tr>{% endfor %}</table></div></div>{% endfor %}
 <details class="card"><summary><b>Все поля смены из iiko</b> <span class="muted">(для проверки)</span></summary><div class="table"><table>{% for k,v in raw_fields %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table></div></details>
 <div class="card"><h2>История действий</h2>{% for a in history %}<p style="margin:4px 0"><small class="muted">{{ a.ts|when }} · {{ a.usr }}</small> {{ a.action }} {{ a.details or '' }}</p>{% else %}<p class="muted">Пока нет записей.</p>{% endfor %}</div>"""
 
@@ -156,16 +162,18 @@ def register(app, core):
                   ("Продажи наличными", num(s, "salesCash")), ("Продажи картой", num(s, "salesCard")), ("Продажи в кредит", num(s, "salesCredit")),
                   ("Внесения", num(s, "payIn")), ("Изъятия", payout), ("Остаток кассы", num(s, "cashRemain")), ("Расхождение", num(s, "cashDiff")),
                   ("Статус в iiko", IIKO_STATUS.get(s.get("sessionStatus"), (str(s.get("sessionStatus") or "—"),))[0])]
+        if s.get("acceptDate"):
+            fields.append(("Принята в iiko", ui.when(s.get("acceptDate"))))
         diff, unalloc = num(s, "cashDiff"), max(payout - allocated, 0.0)
         checks = [(abs(diff) < 0.005, "Расхождения по кассе нет" if abs(diff) < 0.005 else f"Расхождение по кассе: {ui.money(diff)}"),
                   (unalloc < 0.005, "Изъятия разнесены по статьям" if unalloc < 0.005 else f"Не разнесено изъятий: {ui.money(unalloc)}"),
                   (meta["review"] == "approved", "Проверка в COSTERA завершена" if meta["review"] == "approved" else "Проверка в COSTERA не завершена")]
-        cols, prow = pay_table(pays)
+        groups = pay_groups(pays)
         return ui.render(DETAIL, "shifts", "Смена", s=s, sid=sid, err=err, fields=fields, meta=meta, review=REVIEW,
                          notes=db.q("SELECT * FROM shift_notes WHERE session_id=:s ORDER BY ts DESC", s=sid),
                          expenses=db.q("SELECT * FROM shift_expenses WHERE session_id=:s ORDER BY ts", s=sid),
                          articles=refs("article"), accounts=refs("account"), cparties=refs("counterparty"),
-                         checks=checks, payout=payout, allocated=allocated, unalloc=max(payout - allocated, 0.0), pay_cols=cols, pay_rows=prow, perr=perr,
+                         checks=checks, payout=payout, allocated=allocated, unalloc=max(payout - allocated, 0.0), pay_groups=groups, perr=perr,
                          raw_fields=[(k, v) for k, v in s.items() if not isinstance(v, (dict, list))],
                          history=db.q("SELECT * FROM audit WHERE entity='shift' AND entity_id=:s ORDER BY ts DESC LIMIT 30", s=sid),
                          back={"from": request.args.get("from", ""), "to": request.args.get("to", "")})

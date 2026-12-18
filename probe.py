@@ -25,13 +25,26 @@ def run(core):
             rows = rows if isinstance(rows, list) else []
             log("shifts за 30 дней:", len(rows))
             closed = [r for r in rows if r.get("closeDate")]
-            if closed:
-                s = closed[0]
-                log("shift sample", json.dumps(s, ensure_ascii=False)[:2500])
-                sid = s.get("id")
-                for params in ({"hideAccepted": "false"}, {"hideAccepted": "true"}, {}):
-                    r = requests.get(f"{iiko.url}/api/v2/cashshifts/payments/list/{sid}", params={"key": iiko.key, **params},
-                                     verify=iiko.verify, timeout=60)
-                    log("payments", params, r.status_code, r.text[:1500])
+            shown = 0
+            for s in closed[:40]:
+                if not (s.get("payOut") or s.get("payIn")):
+                    continue
+                r = requests.get(f"{iiko.url}/api/v2/cashshifts/payments/list/{s.get('id')}", params={"key": iiko.key, "hideAccepted": "false"},
+                                 verify=iiko.verify, timeout=60)
+                data = r.json() if r.ok else {}
+                log("shift", s.get("sessionNumber"), "payOut", s.get("payOut"), "payIn", s.get("payIn"), "status", s.get("sessionStatus"),
+                    "кол-во записей:", {k: len(v) for k, v in data.items() if isinstance(v, list)})
+                for k, v in data.items():
+                    if isinstance(v, list) and v:
+                        log("records", k, json.dumps(v[:3], ensure_ascii=False)[:1800])
+                shown += 1
+                if shown >= 2:
+                    break
+            for t in ("TRANSACTIONS",):
+                try:
+                    cols = iiko.get("/api/v2/reports/olap/columns", reportType=t).json()
+                    log("olap", t, "полей:", len(cols), [k for k in cols if k.startswith("Account.")][:12])
+                except Exception as e:
+                    log("olap", t, "ошибка", str(e).split("key=")[0][:200])
     except Exception as e:
         log("server error", str(e).split("key=")[0][:300])
