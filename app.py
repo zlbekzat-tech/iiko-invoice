@@ -504,10 +504,22 @@ def finance_account_save():
 import db
 import desk
 import shifts
+import ui
 
 db.init()
 shifts.register(app, core)
 desk.register(app, core)
+
+
+@app.after_request
+def add_tabbar(resp):
+    """Нижняя панель навигации для телефона на всех страницах (в том числе старых)."""
+    if (resp.mimetype == "text/html" and session.get("ok") and not request.path.startswith(("/login", "/telegram"))
+            and not resp.direct_passthrough):
+        body = resp.get_data(as_text=True)
+        if "data-tabbar" not in body and "</body>" in body:
+            resp.set_data(body.replace("</body>", ui.tabbar(request.path) + "</body>", 1))
+    return resp
 
 
 

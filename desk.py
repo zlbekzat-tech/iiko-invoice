@@ -75,7 +75,15 @@ def register(app, core):
             results.append(("Вход в iikoServer", False, ui.scrub(e)[:300]))
         if all(os.getenv(k) for k in ("IIKO_CLOUD_APP_ID", "IIKO_CLOUD_CLIENT_SECRET", "IIKO_CLOUD_API_KEY")):
             import iiko_cloud
-            run("iiko Cloud: организации", lambda: f"найдено: {len(iiko_cloud.organizations())}")
+            orgs = []
+            try:
+                orgs = iiko_cloud.organizations()
+                results.append(("iiko Cloud: организации", True, f"найдено: {len(orgs)}"))
+            except Exception as e:
+                results.append(("iiko Cloud: организации", False, ui.scrub(e)[:300]))
+            org = orgs[0].get("id") if orgs and isinstance(orgs[0], dict) else None
+            for kind, label in (("chart", "План счетов"), ("accounts", "Финансовые счета"), ("categories", "Статьи движения денег")):
+                run(f"iiko Cloud: {label}", lambda k=kind: f"найдено (первые 100): {len(iiko_cloud.finance_list(k, org))}")
         else:
             results.append(("iiko Cloud API", None, "ключи IIKO_CLOUD_* не заданы (не обязательно)"))
         return ui.render(DIAG, "diag", "Диагностика", results=results, persistent=db.PERSISTENT)

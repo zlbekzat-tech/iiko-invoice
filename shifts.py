@@ -23,7 +23,7 @@ def num(s, key):
 
 def rows_of(raw):
     if isinstance(raw, dict):
-        raw = next((raw[k] for k in ("cashShifts", "items", "data") if isinstance(raw.get(k), list)), [])
+        raw = next((raw[k] for k in ("cashShifts", "payments", "items", "data") if isinstance(raw.get(k), list)), [])
     return [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
 
 
@@ -104,8 +104,10 @@ DETAIL = """<p><a href="/shifts?from={{ back.from }}&to={{ back.to }}">← К с
 {% if expenses %}<div class="table" style="margin-top:12px"><table><tr><th>Статья</th><th>Счёт</th><th>Контрагент</th><th class="num">Сумма</th><th>Комментарий</th><th></th></tr>
 {% for e in expenses %}<tr><td>{{ e.article }}</td><td>{{ e.account }}</td><td>{{ e.counterparty or '—' }}</td><td class="num">{{ e.amount|money }}</td><td>{{ e.comment or '' }}</td>
 <td><form method="post" action="/shifts/{{ sid }}/expense/{{ e.id }}/delete">{{ csrf() }}<button class="btn bad sm" onclick="return confirm('Удалить строку?')">Удалить</button></form></td></tr>{% endfor %}</table></div>{% endif %}</div>
+{% if perr %}<div class="note err">Платежи по смене не загрузились: {{ perr }}</div>{% elif not pay_rows %}<div class="note warn">iiko не вернул платежей (внесений и изъятий) по этой смене.</div>{% endif %}
 {% if pay_rows %}<div class="card"><h2>Платежи, внесения и изъятия (из iiko)</h2><div class="table"><table><tr>{% for c in pay_cols %}<th>{{ c }}</th>{% endfor %}</tr>
 {% for r in pay_rows %}<tr>{% for c in pay_cols %}<td>{{ r.get(c, '') }}</td>{% endfor %}</tr>{% endfor %}</table></div></div>{% endif %}
+<details class="card"><summary><b>Все поля смены из iiko</b> <span class="muted">(для проверки)</span></summary><div class="table"><table>{% for k,v in raw_fields %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table></div></details>
 <div class="card"><h2>История действий</h2>{% for a in history %}<p style="margin:4px 0"><small class="muted">{{ a.ts|when }} · {{ a.usr }}</small> {{ a.action }} {{ a.details or '' }}</p>{% else %}<p class="muted">Пока нет записей.</p>{% endfor %}</div>"""
 
 REFS = """<h1>Справочники</h1><p class="muted">Статьи расходов, финансовые счета и контрагенты, которые используются при разнесении расходов по сменам.</p>
@@ -140,14 +142,14 @@ def register(app, core):
 
     @app.get("/shifts/<sid>")
     def shift_detail(sid):
-        s, pays, err = {}, [], None
+        s, pays, err, perr = {}, [], None, None
         try:
             with core.Iiko() as iiko:
                 s = iiko.get(f"/api/v2/cashshifts/byId/{sid}").json()
                 try:
                     pays = iiko.get(f"/api/v2/cashshifts/payments/list/{sid}", hideAccepted="false").json()
-                except Exception:
-                    pays = []
+                except Exception as e:
+                    pays, perr = [], ui.scrub(e)[:250]
         except Exception as e:
             err = "Не удалось загрузить смену: " + ui.scrub(e)
         s = s if isinstance(s, dict) else {}
@@ -164,7 +166,8 @@ def register(app, core):
                          notes=db.q("SELECT * FROM shift_notes WHERE session_id=:s ORDER BY ts DESC", s=sid),
                          expenses=db.q("SELECT * FROM shift_expenses WHERE session_id=:s ORDER BY ts", s=sid),
                          articles=refs("article"), accounts=refs("account"), cparties=refs("counterparty"),
-                         payout=payout, allocated=allocated, unalloc=max(payout - allocated, 0.0), pay_cols=cols, pay_rows=prow,
+                         payout=payout, allocated=allocated, unalloc=max(payout - allocated, 0.0), pay_cols=cols, pay_rows=prow, perr=perr,
+                         raw_fields=[(k, v) for k, v in s.items() if not isinstance(v, (dict, list))],
                          history=db.q("SELECT * FROM audit WHERE entity='shift' AND entity_id=:s ORDER BY ts DESC LIMIT 30", s=sid),
                          back={"from": request.args.get("from", ""), "to": request.args.get("to", "")})
 

@@ -96,3 +96,47 @@ env.globals.update(csrf=csrf, flashes=flashes, nav=NAV, logo=LOGO)
 def render(body, active="", title="", **ctx):
     tpl = env.from_string("{% extends 'base.html' %}{% block content %}" + body + "{% endblock %}")
     return tpl.render(active=active, title=title, **ctx)
+
+
+ICONS = {
+    "desk": '<path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/>',
+    "shifts": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "invoices": '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+    "finance": '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6v2M12 16v2"/>',
+    "more": '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+}
+TABS = [("desk", "/desk", "Стол", ("/desk",)), ("shifts", "/shifts", "Смены", ("/shifts", "/cash-shifts")),
+        ("invoices", "/invoices", "Накладные", ("/invoices", "/recognize", "/send", "/check")),
+        ("finance", "/finance", "Финансы", ("/finance",))]
+MORE = [("/refs", "Справочники"), ("/audit", "Журнал действий"), ("/diagnostics", "Диагностика"), ("/logout", "Выйти")]
+
+TAB_CSS = """<style>
+.tb,.tbsheet{display:none}
+@media(max-width:820px){
+ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
+ .head nav{display:none!important}
+ .tb{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;background:#102536;border-top:1px solid #ffffff1f;
+  padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+ .tb a,.tb button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;color:#9fb3c6;
+  font:600 11px/1.1 -apple-system,system-ui,sans-serif;text-decoration:none;padding:6px 2px;min-height:48px;border-radius:12px;cursor:pointer}
+ .tb svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+ .tb .on{color:#fff;background:#ffffff1c}.tb .on svg{stroke:#27c2b8}
+ .tbsheet.open{display:block;position:fixed;inset:0;z-index:60;background:#0008}
+ .tbsheet .box{position:absolute;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));background:#17202a;border:1px solid #ffffff22;
+  border-radius:16px;padding:6px;box-shadow:0 8px 30px #0008}
+ .tbsheet a{display:block;color:#e6ecf2;text-decoration:none;padding:14px 16px;border-radius:10px;font:600 16px -apple-system,system-ui,sans-serif}
+ .tbsheet a:active{background:#ffffff1c}
+}</style>"""
+TAB_JS = """<script>(function(){var b=document.getElementById('tbmore'),s=document.getElementById('tbsheet');
+if(!b)return;b.onclick=function(){s.classList.toggle('open')};s.onclick=function(e){if(e.target===s)s.classList.remove('open')};})();</script>"""
+
+
+def tabbar(path):
+    items = []
+    for key, url, label, prefixes in TABS:
+        on = "on" if any(path == p or path.startswith(p + "/") for p in prefixes) else ""
+        items.append(f'<a href="{url}" class="{on}"><svg viewBox="0 0 24 24">{ICONS[key]}</svg>{label}</a>')
+    items.append(f'<button id="tbmore" type="button"><svg viewBox="0 0 24 24">{ICONS["more"]}</svg>Ещё</button>')
+    sheet = "".join(f'<a href="{u}">{l}</a>' for u, l in MORE)
+    return (TAB_CSS + '<nav class="tb" data-tabbar>' + "".join(items) + '</nav><div class="tbsheet" id="tbsheet"><div class="box">'
+            + sheet + "</div></div>" + TAB_JS)
