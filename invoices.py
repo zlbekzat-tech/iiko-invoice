@@ -24,7 +24,8 @@ USER = os.getenv("APP_USER", "admin")
 _cache = {"t": 0.0}
 PRICE_ALERT = 10.0  # % изменения цены, после которого показываем предупреждение
 
-UPLOAD = """<div class="ph"><h1>Накладные</h1><p>Сфотографируйте накладную поставщика, COSTERA прочитает её и подготовит приход.</p></div>
+UPLOAD = """<div class="ph"><h1>Накладные</h1><p>Загрузите фото для распознавания или создайте накладную вручную.</p></div>
+<div class="row" style="margin-bottom:14px"><a class="btn full" href="/manual">＋ Ввести накладную вручную</a></div>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
 <form method="post" action="/recognize" enctype="multipart/form-data" data-busy="Читаю накладную…<br><small>обычно 10–30 секунд</small>">
 <div class="card"><label for="photos" style="display:block;text-align:center;border:2px dashed var(--brand);border-radius:16px;padding:30px 16px;cursor:pointer;color:var(--text);font-size:16px">
@@ -158,6 +159,45 @@ def register(app, core_mod):
     @app.get("/invoices")
     def invoices_page():
         return upload_page()
+
+
+    MANUAL = """<div class="ph"><h1>Новая накладная</h1><p>Ручной ввод без фотографий и платного распознавания.</p></div>
+{% if error %}<div class="note err">{{ error }}</div>{% endif %}
+<form method="post" action="/send" data-busy="Отправляю накладную в iiko…">{{ csrf() }}
+<div class="card">
+<label>Поставщик<select name="supplier" required><option value="">Выберите поставщика</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>
+<div class="row" style="margin-top:12px"><label>Номер накладной<input name="number" required maxlength="100" placeholder="Например, 125"></label>
+<label>Дата документа<input type="date" name="date" value="{{ today }}" required></label></div>
+<label style="margin-top:12px">Склад<select name="store" required><option value="">Выберите склад</option>{% for sid, sname in stores %}<option value="{{ sid }}" {{ 'selected' if sid == default_store }}>{{ sname }}</option>{% endfor %}</select></label>
+</div>
+<div class="sh" style="margin:18px 2px 10px"><h2 style="margin:0">Товары</h2><span class="muted" id="row-count">0 позиций</span></div>
+<div id="manual-rows"></div>
+<template id="manual-row-template"><div class="card item manual-item">
+<label>Номенклатура iiko<select name="product" required><option value="">Выберите товар</option>{% for p in products %}<option value="{{ p.name }}">{{ p.name }}</option>{% endfor %}</select></label>
+<input type="hidden" name="orig" value="">
+<div class="row" style="margin-top:10px"><label>Количество<input name="qty" type="number" inputmode="decimal" min="0.0001" step="any" required placeholder="0"></label>
+<label>Цена за единицу<input name="price" type="number" inputmode="decimal" min="0" step="any" required placeholder="0"></label>
+<label>Сумма<input name="sum" type="number" inputmode="decimal" min="0" step="any" required placeholder="0"></label></div>
+<div class="sh" style="margin-top:10px"><small class="muted line-total">Сумма: 0.00 ₸</small><button type="button" class="btn sec sm remove-row">Удалить</button></div>
+</div></template>
+<button type="button" class="btn sec full" id="add-row">＋ Добавить товар</button>
+<div class="actionbar"><div class="tot"><b id="manual-total">0.00 ₸</b><span>Итого по накладной</span></div><button class="btn" type="submit">Загрузить в iiko</button></div>
+</form>
+<script>(function(){
+var host=document.getElementById('manual-rows'),tpl=document.getElementById('manual-row-template'),count=document.getElementById('row-count'),total=document.getElementById('manual-total');
+function num(v){var n=parseFloat(String(v||'').replace(',','.'));return Number.isFinite(n)?n:0}
+function recalc(){var sum=0,items=host.querySelectorAll('.manual-item');items.forEach(function(row){var q=num(row.querySelector('[name=qty]').value),p=num(row.querySelector('[name=price]').value),v=row.querySelector('[name=sum]');if(document.activeElement!==v&&q&&p)v.value=(q*p).toFixed(2);var n=num(v.value);sum+=n;row.querySelector('.line-total').textContent='Сумма: '+n.toFixed(2)+' ₸';});count.textContent=items.length+' поз.';total.textContent=sum.toFixed(2)+' ₸';}
+function add(){var row=tpl.content.firstElementChild.cloneNode(true);row.querySelector('.remove-row').addEventListener('click',function(){row.remove();recalc();});row.addEventListener('input',recalc);row.querySelector('[name=product]').addEventListener('change',function(){row.querySelector('[name=orig]').value=this.options[this.selectedIndex].text;});host.appendChild(row);recalc();}
+document.getElementById('add-row').addEventListener('click',add);add();
+})();</script>"""
+    
+    @app.get("/manual")
+    def manual_invoice():
+        c = lookups()
+        return ui.render(MANUAL, "invoices", "Новая накладная", suppliers=c["suppliers"],
+                         products=c["products"], stores=c["stores"],
+                         default_store=os.getenv("IIKO_STORE_ID", ""),
+                         today=datetime.now().strftime("%Y-%m-%d"))
 
     @app.post("/recognize")
     def recognize():
