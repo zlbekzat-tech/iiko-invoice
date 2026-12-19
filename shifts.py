@@ -112,7 +112,7 @@ DETAIL = """<p><a href="/shifts">← К списку смен</a></p>
 <h1>Смена №{{ s.sessionNumber or '—' }}</h1>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 <div class="grid">{% for l,v in fields %}<div class="card metric"><small>{{ l }}</small><b>{{ v if v is string else (v|money) }}</b></div>{% endfor %}</div>
-<div class="card"><h2>Готовность к приёму</h2>{% for ok,t in checks %}<div class="check"><i>{{ '✅' if ok else '⚠️' }}</i><span>{{ t }}</span></div>{% endfor %}<p class="muted" style="margin:8px 0 0"><small>Принять смену нужно в iiko Office (Розничные продажи → Кассовые смены): метод приёма в API пока не найден.</small></p></div>
+<div class="card"><h2>Готовность к приёму</h2>{% for ok,t in checks %}<div class="check"><i>{{ '✅' if ok else '⚠️' }}</i><span>{{ t }}</span></div>{% endfor %}{% if s.closeDate %}<a class="btn full" style="margin-top:10px" href="/shifts/{{ sid }}/accept">{{ 'Открыть приём смены' if s.sessionStatus != 'ACCEPTED' else 'Посмотреть документ приёма' }}</a>{% endif %}</div>
 <div class="two">
 <div class="card"><h2>Проверка в COSTERA</h2>
 <form method="post" action="/shifts/{{ sid }}/review">{{ csrf() }}

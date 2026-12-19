@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from flask import Flask, redirect, request, session
 
+import accept
 import db
 import desk
 import finance
@@ -91,6 +92,7 @@ def menu():
 db.init()
 pwa.register(app)
 shifts.register(app, core)
+accept.register(app, core)
 desk.register(app, core)
 invoices.register(app, core)
 finance.register(app)
