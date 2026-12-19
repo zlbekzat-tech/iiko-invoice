@@ -172,8 +172,9 @@ def register(app, core_mod):
 </div>
 <div class="sh" style="margin:18px 2px 10px"><h2 style="margin:0">Товары</h2><span class="muted" id="row-count">0 позиций</span></div>
 <div id="manual-rows"></div>
+<datalist id="manual-products">{% for p in products %}<option value="{{ p.name }}"></option>{% endfor %}</datalist>
 <template id="manual-row-template"><div class="card item manual-item">
-<label>Номенклатура iiko<select name="product" required><option value="">Выберите товар</option>{% for p in products %}<option value="{{ p.name }}">{{ p.name }}</option>{% endfor %}</select></label>
+<label>Номенклатура iiko<input name="product" list="manual-products" required autocomplete="off" placeholder="Начните вводить название товара"></label>
 <input type="hidden" name="orig" value="">
 <div class="row" style="margin-top:10px"><label>Количество<input name="qty" type="number" inputmode="decimal" min="0.0001" step="any" required placeholder="0"></label>
 <label>Цена за единицу<input name="price" type="number" inputmode="decimal" min="0" step="any" required placeholder="0"></label>
@@ -187,7 +188,7 @@ def register(app, core_mod):
 var host=document.getElementById('manual-rows'),tpl=document.getElementById('manual-row-template'),count=document.getElementById('row-count'),total=document.getElementById('manual-total');
 function num(v){var n=parseFloat(String(v||'').replace(',','.'));return Number.isFinite(n)?n:0}
 function recalc(){var sum=0,items=host.querySelectorAll('.manual-item');items.forEach(function(row){var q=num(row.querySelector('[name=qty]').value),p=num(row.querySelector('[name=price]').value),v=row.querySelector('[name=sum]');if(document.activeElement!==v&&q&&p)v.value=(q*p).toFixed(2);var n=num(v.value);sum+=n;row.querySelector('.line-total').textContent='Сумма: '+n.toFixed(2)+' ₸';});count.textContent=items.length+' поз.';total.textContent=sum.toFixed(2)+' ₸';}
-function add(){var row=tpl.content.firstElementChild.cloneNode(true);row.querySelector('.remove-row').addEventListener('click',function(){row.remove();recalc();});row.addEventListener('input',recalc);row.querySelector('[name=product]').addEventListener('change',function(){row.querySelector('[name=orig]').value=this.options[this.selectedIndex].text;});host.appendChild(row);recalc();}
+function add(){var row=tpl.content.firstElementChild.cloneNode(true);row.querySelector('.remove-row').addEventListener('click',function(){row.remove();recalc();});row.addEventListener('input',recalc);row.querySelector('[name=product]').addEventListener('change',function(){row.querySelector('[name=orig]').value=this.value;});host.appendChild(row);recalc();}
 document.getElementById('add-row').addEventListener('click',add);add();
 })();</script>"""
     
