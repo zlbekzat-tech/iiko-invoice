@@ -257,6 +257,15 @@ document.getElementById('add-row').addEventListener('click',add);add();
         skip, matched, learned, prices, errors, total = set(f.getlist("skip")), [], {}, [], [], 0.0
         if not supplier:
             errors.append("Выберите поставщика.")
+        number = f.get("number", "").strip()
+        date_ = f.get("date", "").strip()
+        store_id = f.get("store", "").strip()
+        if not number:
+            errors.append("Укажите номер накладной.")
+        if not date_:
+            errors.append("Укажите дату накладной.")
+        if not any(sid == store_id for sid, _ in c["stores"]):
+            errors.append("Выберите склад из списка iiko.")
         cols = zip(f.getlist("orig"), f.getlist("qty"), f.getlist("price"), f.getlist("sum"), f.getlist("product"))
         for i, (orig, qty, price, sm, pname) in enumerate(cols):
             if str(i) in skip:
@@ -270,6 +279,9 @@ document.getElementById('add-row').addEventListener('click',add);add();
             except ValueError:
                 errors.append(f"«{orig}»: проверьте количество, цену и сумму.")
                 continue
+            if it["qty"] <= 0 or it["price"] < 0 or it["sum"] < 0:
+                errors.append(f"«{orig}»: количество должно быть больше нуля, цена и сумма не могут быть отрицательными.")
+                continue
             matched.append((it, p["id"]))
             learned[core.norm(orig)] = p["id"]
             prices.append((p["id"], it["price"]))
@@ -278,7 +290,7 @@ document.getElementById('add-row').addEventListener('click',add);add();
             errors.append("Нет ни одной позиции для загрузки.")
         if errors:
             return ui.render(RESULT, "invoices", "Накладная", ok=False, message=" ".join(errors))
-        ok, msg = finish(supplier, f["number"].strip(), f["date"], f["store"], matched, learned, prices, round(total, 2))
+        ok, msg = finish(supplier, number, date_, store_id, matched, learned, prices, round(total, 2))
         return ui.render(RESULT, "invoices", "Накладная", ok=ok, message=msg)
 
     app.add_url_rule("/check", "old_check", lambda: __import__("flask").redirect("/diagnostics"))
