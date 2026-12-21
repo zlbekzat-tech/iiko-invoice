@@ -98,5 +98,7 @@ invoices.register(app, core)
 finance.register(app)
 if os.getenv("COSTERA_PROBE", "0") == "1":
     threading.Thread(target=probe.run, args=(core,), daemon=True).start()
+if os.getenv("COSTERA_PROBE_PNL", "1") == "1":
+    threading.Thread(target=probe.run_pnl, args=(core,), daemon=True).start()
 if os.getenv("COSTERA_PROBE_ACCEPT", "0") == "1":
     threading.Thread(target=probe.run_accept, args=(core,), daemon=True).start()
