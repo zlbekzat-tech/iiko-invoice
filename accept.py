@@ -163,11 +163,11 @@ def build(doc, m, form, accounts, shift):
     items = []
     for e in m["entries"]:
         if e["kind"] == "cashless":
-            acc, st, ca, sm, cm = form.get("gacc_" + e["h"]) or e["acc"], form.get("gst_" + e["h"]) or e["status"], e["ca"], None, e["cm"]
+            acc, st, ca, sm, cm = form.get("gacc_" + e["h"]) or e["acc"], form.get("gst_" + e["h"]) or e["status"], e["ca"], e["actual"], e["cm"]
         else:
             t = e["tid"]
             acc, st, ca, cm = form.get("acc_" + t) or e["acc"], form.get("st_" + t) or e["status"], form.get("ca_" + t) or e["ca"], form.get("cm_" + t, e["cm"])
-            sm = None
+            sm = e["actual"]
             if e["kind"] == "payout":
                 try:
                     sm = float(str(form.get("sum_" + t, e["sum"])).replace(" ", "").replace(",", "."))
