@@ -43,6 +43,7 @@ def enrich(rows):
         r["_assignee"] = (meta.get(sid) or {}).get("assignee") or ""
         r["_closed"] = bool(r.get("closeDate"))
         r["_unaccepted"] = r["_closed"] and str(r.get("sessionStatus")) == "UNACCEPTED"
+        r["_acceptable"] = r["_closed"] and str(r.get("sessionStatus")) in ("UNACCEPTED", "HASWARNINGS")
         r["_diff"] = num(r, "cashDiff")
         r["_unalloc"] = 0.0  # точный расчёт делается в карточке смены по записям платежей
         r["_attention"] = r["_unaccepted"] or abs(r["_diff"]) > 0.005 or r["_unalloc"] > 0.005
@@ -100,19 +101,21 @@ LIST = """<div class="ph"><h1>Кассовые смены</h1><p>Данные и
 <div class="chips">{% for d,l in [(7,'7 дней'),(14,'14 дней'),(30,'30 дней')] %}<a class="chip {{ 'on' if days==d }}" href="/shifts?days={{ d }}{{ '&problems=1' if problems }}">{{ l }}</a>{% endfor %}
 <a class="chip {{ 'on' if problems }}" href="/shifts?days={{ days }}{{ '' if problems else '&problems=1' }}">Требуют внимания</a></div>
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
+{% if acceptable %}<form method="post" action="/shifts/accept-all" data-busy="Запускаю приём смен…"><input type="hidden" name="days" value="{{ days }}">{{ csrf() }}<button class="btn full" style="margin-bottom:14px" type="submit">Принять все непринятые ({{ acceptable }})</button></form>{% endif %}
 <div class="cards">{% for s in rows %}{% set st = ('Открыта', '') if not s.closeDate else iiko_status.get(s.sessionStatus, (s.sessionStatus or '—', '')) %}
-<a class="card scard" href="/shifts/{{ s._id }}"><div class="sh"><b>Смена №{{ s.sessionNumber or '—' }}</b><span class="pill {{ st[1] }}">{{ st[0] }}</span></div>
+<div class="card"><a class="scard" href="/shifts/{{ s._id }}"><div class="sh"><b>Смена №{{ s.sessionNumber or '—' }}</b><span class="pill {{ st[1] }}">{{ st[0] }}</span></div>
 <small class="muted">{{ s.openDate|when }} → {{ s.closeDate|when if s.closeDate else 'открыта' }} · касса {{ s.cashRegNumber or '—' }}</small>
 <div class="sn"><div><small>Наличные</small><b>{{ s.salesCash|money0 }}</b></div><div><small>Карта</small><b>{{ s.salesCard|money0 }}</b></div><div><small>Кредит</small><b>{{ s.salesCredit|money0 }}</b></div></div>
 <div class="flags">{% if s._diff %}<span class="pill bad">Расхождение {{ s._diff|money0 }}</span>{% endif %}{% if s._unalloc %}<span class="pill warn">Не разнесено {{ s._unalloc|money0 }}</span>{% endif %}
-<span class="pill {{ {'approved':'ok','rejected':'bad','review':'warn'}.get(s._review,'') }}">{{ review[s._review] }}</span></div></a>
+<span class="pill {{ {'approved':'ok','rejected':'bad','review':'warn'}.get(s._review,'') }}">{{ review[s._review] }}</span></div></a>{% if s._acceptable %}<form method="post" action="/shifts/{{ s._id }}/accept/auto" data-busy="Принимаю смену…<br><small>несколько секунд</small>" style="margin-top:12px">{{ csrf() }}<button class="btn full" type="submit">Принять смену</button></form>{% endif %}</div>
 {% else %}<div class="card empty"><b>Смен нет</b>За выбранный период ничего не найдено.</div>{% endfor %}</div>{% endif %}"""
 
 DETAIL = """<p><a href="/shifts">← К списку смен</a></p>
 <h1>Смена №{{ s.sessionNumber or '—' }}</h1>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 <div class="grid">{% for l,v in fields %}<div class="card metric"><small>{{ l }}</small><b>{{ v if v is string else (v|money) }}</b></div>{% endfor %}</div>
-<div class="card"><h2>Готовность к приёму</h2>{% for ok,t in checks %}<div class="check"><i>{{ '✅' if ok else '⚠️' }}</i><span>{{ t }}</span></div>{% endfor %}{% if s.closeDate %}<a class="btn full" style="margin-top:10px" href="/shifts/{{ sid }}/accept">{{ 'Открыть приём смены' if s.sessionStatus != 'ACCEPTED' else 'Посмотреть документ приёма' }}</a>{% endif %}</div>
+<div class="card"><h2>Готовность к приёму</h2>{% for ok,t in checks %}<div class="check"><i>{{ '✅' if ok else '⚠️' }}</i><span>{{ t }}</span></div>{% endfor %}{% if s.closeDate and s.sessionStatus in ('UNACCEPTED', 'HASWARNINGS') %}<form method="post" action="/shifts/{{ sid }}/accept/auto" data-busy="Принимаю смену…<br><small>несколько секунд</small>" style="margin-top:12px">{{ csrf() }}<button class="btn full" type="submit">Принять смену</button></form>
+<a class="btn sec full" style="margin-top:8px" href="/shifts/{{ sid }}/accept">Настроить вручную</a>{% elif s.closeDate %}<a class="btn sec full" style="margin-top:10px" href="/shifts/{{ sid }}/accept">Посмотреть документ приёма</a>{% endif %}</div>
 <div class="two">
 <div class="card"><h2>Проверка в COSTERA</h2>
 <form method="post" action="/shifts/{{ sid }}/review">{{ csrf() }}
@@ -174,7 +177,7 @@ def register(app, core):
                 rows = [r for r in rows if r["_attention"]]
         except Exception as e:
             err = "Не удалось получить смены из iikoServer: " + ui.scrub(e)
-        return ui.render(LIST, "shifts", "Смены", days=days, problems=problems, err=err, rows=rows, review=REVIEW, iiko_status=IIKO_STATUS)
+        return ui.render(LIST, "shifts", "Смены", days=days, problems=problems, err=err, rows=rows, acceptable=sum(1 for r in rows if r['_acceptable']), review=REVIEW, iiko_status=IIKO_STATUS)
 
     @app.get("/shifts/<sid>")
     def shift_detail(sid):

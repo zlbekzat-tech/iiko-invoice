@@ -4,12 +4,13 @@
 import hashlib
 import json
 import os
+import threading
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
 import requests
-from flask import request
+from flask import redirect, request
 
 import db
 import shifts
@@ -165,7 +166,7 @@ def build(doc, m, form, accounts, shift):
             acc, st, ca, sm, cm = form.get("gacc_" + e["h"]) or e["acc"], form.get("gst_" + e["h"]) or e["status"], e["ca"], None, e["cm"]
         else:
             t = e["tid"]
-            acc, st, ca, cm = form.get("acc_" + t) or e["acc"], form.get("st_" + t) or e["status"], form.get("ca_" + t) or "", form.get("cm_" + t, e["cm"])
+            acc, st, ca, cm = form.get("acc_" + t) or e["acc"], form.get("st_" + t) or e["status"], form.get("ca_" + t) or e["ca"], form.get("cm_" + t, e["cm"])
             sm = None
             if e["kind"] == "payout":
                 try:
@@ -196,13 +197,93 @@ def build(doc, m, form, accounts, shift):
     return payload, errors, top
 
 
+def save(iiko, payload):
+    """POST cashshifts/save. Возвращает (успех, статус документа, список ошибок по-русски)."""
+    r = requests.post(f"{iiko.url}/api/v2/cashshifts/save", params={"key": iiko.key}, json=payload, verify=iiko.verify, timeout=90)
+    res = r.json()
+    errs = res.get("errors") or {}
+    lines = [f"{ERR.get(x.get('code'), x.get('code'))}: {x.get('value')}" for x in errs.get("documentError") or []]
+    for ie in errs.get("itemError") or []:
+        lines += [f"строка {ie.get('identifier')}: {ERR.get(x.get('code'), x.get('code'))}" for x in ie.get("error") or []]
+    return res.get("importResult") == "SUCCESS", res.get("status"), lines or ([] if res.get("importResult") == "SUCCESS" else [f"HTTP {r.status_code}"])
+
+
+def shared_context(iiko):
+    """Общее для всех смен: план счетов, подсказки из принятых смен и счета недостачи и излишка из последнего принятого документа."""
+    from finance import load as load_fin
+    learned, dd = defaultdict(Counter), {}
+    try:
+        d2, d1 = date.today().isoformat(), (date.today() - timedelta(days=90)).isoformat()
+        done = shifts.rows_of(iiko.get("/api/v2/cashshifts/list", openDateFrom=d1, openDateTo=d2, status="ACCEPTED").json())
+        done.sort(key=lambda r: str(r.get("openDate")), reverse=True)
+        for s in done[:3]:
+            for kind, recs in groups_of(iiko.get(f"/api/v2/cashshifts/payments/list/{s['id']}", hideAccepted="false").json()):
+                for r in recs:
+                    if isinstance(r, dict) and r.get("editedPayAccountId"):
+                        learned[dkey(kind, r)][r["editedPayAccountId"]] += 1
+        for s in done[:3]:
+            d = iiko.get(f"/api/v2/cashshifts/closedSessionDocument/{s['id']}").json()
+            if isinstance(d, dict) and d.get("accountShortageId") and d.get("accountSurplusId"):
+                dd = {"acc_short": d.get("accountShortageId"), "ca_short": d.get("counteragentShortageId"),
+                      "acc_surplus": d.get("accountSurplusId"), "ca_surplus": d.get("counteragentSurplusId")}
+                break
+    except Exception:
+        pass
+    accounts = sorted([x for x in load_fin("chart") if not x.get("isDeleted")], key=lambda x: str(x.get("code")))
+    for k in ("acc_short", "ca_short", "acc_surplus", "ca_surplus"):
+        dd.setdefault(k, kv_get(k))
+    return {"learned": learned, "accounts": accounts, "dd": dd}
+
+
+def accept_one(iiko, sid, ctx):
+    """Принять одну смену без вопросов. Возвращает (успех, текст)."""
+    doc = iiko.get(f"/api/v2/cashshifts/closedSessionDocument/{sid}").json()
+    pays = iiko.get(f"/api/v2/cashshifts/payments/list/{sid}", hideAccepted="false").json()
+    shift = iiko.get(f"/api/v2/cashshifts/byId/{sid}").json()
+    doc, shift = (doc if isinstance(doc, dict) else {}), (shift if isinstance(shift, dict) else {})
+    accounts, dd = ctx["accounts"], ctx["dd"]
+    types = {x["id"]: x.get("accountType") for x in accounts}
+    who = shift.get("responsibleUserId") or shift.get("responsibleUser") or shift.get("managerId") or ""
+    m = model(doc, pays, ctx["learned"], accounts)
+    for e in m["entries"]:
+        if types.get(e["acc"]) in NEEDS_CA and not e["ca"]:
+            e["ca"] = who
+    debt = next((x["id"] for x in accounts if x.get("accountType") == "DEBTS_OF_EMPLOYEES"), "")
+    form = {"acc_short": doc.get("accountShortageId") or dd.get("acc_short") or debt, "ca_short": doc.get("counteragentShortageId") or dd.get("ca_short") or who,
+            "acc_surplus": doc.get("accountSurplusId") or dd.get("acc_surplus") or debt, "ca_surplus": doc.get("counteragentSurplusId") or dd.get("ca_surplus") or who}
+    payload, errors, top = build(doc, m, form, accounts, shift)
+    if not payload["departmentId"]:
+        errors.append("не определено торговое предприятие")
+    if errors:
+        return False, "; ".join(errors[:2])
+    ok, status, lines = save(iiko, payload)
+    db.audit(USER, "Автоприём смены: " + ("SUCCESS" if ok else "ERROR"), "shift", sid, {"status": status, "errors": lines[:5], "items": len(payload["items"])})
+    if ok:
+        for k, f in (("acc_short", "accountShortageId"), ("ca_short", "counteragentShortageId"), ("acc_surplus", "accountSurplusId"), ("ca_surplus", "counteragentSurplusId")):
+            kv_set(k, payload.get(f) or "")
+        return True, f"принята, статус {status}"
+    return False, "; ".join(lines[:3])
+
+
+JOBS = {}
+
+JOB = """<div class="ph"><h1>Приём смен</h1><p>{{ 'Готово' if job.finished else 'Принимаю смены…' }}</p></div>
+<div class="card"><b>{{ job.done }} из {{ job.total }}</b><div class="bar" style="margin-top:8px"><i style="width:{{ pct }}%"></i></div>
+<p style="margin:10px 0 0">Принято: <b>{{ job.ok|length }}</b> · с ошибками: <b>{{ job.fail|length }}</b></p></div>
+{% if job.error %}<div class="note err">{{ job.error }}</div>{% endif %}
+{% if job.fail %}<div class="card"><h2>Не удалось принять</h2>{% for label, msg in job.fail %}<div class="check"><i>⚠️</i><div><b>{{ label }}</b><br><small class="muted">{{ msg }}</small></div></div>{% endfor %}</div>{% endif %}
+{% if job.ok %}<div class="card"><h2>Принято</h2>{% for label, msg in job.ok %}<div class="check"><i>✅</i><div><b>{{ label }}</b><br><small class="muted">{{ msg }}</small></div></div>{% endfor %}</div>{% endif %}
+<a class="btn full" href="/shifts">{{ 'К списку смен' if job.finished else 'Обновить' }}</a>
+{% if not job.finished %}<script>setTimeout(function(){location.reload()},3000)</script>{% endif %}"""
+
+
 def register(app, core):
     def defaults(doc):
         return {"acc_short": doc.get("accountShortageId") or kv_get("acc_short"), "ca_short": doc.get("counteragentShortageId") or kv_get("ca_short"),
                 "acc_surplus": doc.get("accountSurplusId") or kv_get("acc_surplus"), "ca_surplus": doc.get("counteragentSurplusId") or kv_get("ca_surplus")}
 
     def page(body, **ctx):
-        return ui.render(body, "shifts", "Приём смены", allow=os.getenv("COSTERA_ALLOW_ACCEPT") == "1", statuses=STATUS, **ctx)
+        return ui.render(body, "shifts", "Приём смены", allow=os.getenv("COSTERA_ALLOW_ACCEPT", "1") != "0", statuses=STATUS, **ctx)
 
     @app.route("/shifts/<sid>/accept", methods=["GET", "POST"])
     def accept(sid):
@@ -239,7 +320,7 @@ def register(app, core):
     @app.post("/shifts/<sid>/accept/send")
     def accept_send(sid):
         ui.check_csrf()
-        if os.getenv("COSTERA_ALLOW_ACCEPT") != "1":
+        if os.getenv("COSTERA_ALLOW_ACCEPT", "1") == "0":
             return page(RESULT, sid=sid, ok=False, heading="Запись выключена", lines=["Отправка приёма в iiko сейчас отключена в настройках сервиса."])
         if request.form.get("confirm") != "1":
             return page(RESULT, sid=sid, ok=False, heading="Нужно подтверждение", lines=["Отметьте, что вы проверили предпросмотр."])
@@ -266,3 +347,67 @@ def register(app, core):
                 kv_set(k, payload.get(f) or "")
             return page(RESULT, sid=sid, ok=True, heading="Смена принята в iiko", lines=[f"Статус документа: {res.get('status')}", "Откройте смену в iiko Office и сверьте проводки."])
         return page(RESULT, sid=sid, ok=False, heading="iiko не принял документ", lines=lines[:10] or [f"HTTP {r.status_code}"])
+
+    @app.post("/shifts/<sid>/accept/auto")
+    def accept_auto(sid):
+        ui.check_csrf()
+        if os.getenv("COSTERA_ALLOW_ACCEPT", "1") == "0":
+            ui.flash("err", "Приём смен отключён в настройках сервиса.")
+            return redirect("/shifts")
+        try:
+            with core.Iiko() as iiko:
+                ok, msg = accept_one(iiko, sid, shared_context(iiko))
+        except Exception as e:
+            ok, msg = False, ui.scrub(e)[:300]
+        ui.flash("ok" if ok else "err", ("Смена " + msg) if ok else ("Смена не принята: " + msg))
+        return redirect(f"/shifts/{sid}")
+
+    def run_job(jid, items):
+        job = JOBS[jid]
+        try:
+            with core.Iiko() as iiko:
+                ctx = shared_context(iiko)
+                for sid, label in items:
+                    try:
+                        ok, msg = accept_one(iiko, sid, ctx)
+                    except Exception as e:
+                        ok, msg = False, ui.scrub(e)[:200]
+                    job["done"] += 1
+                    job["ok" if ok else "fail"].append((label, msg))
+        except Exception as e:
+            job["error"] = "Сбой: " + ui.scrub(e)[:300]
+        job["finished"] = True
+
+    @app.post("/shifts/accept-all")
+    def accept_all():
+        ui.check_csrf()
+        if os.getenv("COSTERA_ALLOW_ACCEPT", "1") == "0":
+            ui.flash("err", "Приём смен отключён в настройках сервиса.")
+            return redirect("/shifts")
+        days = request.form.get("days", type=int) or 7
+        d2, d1 = date.today().isoformat(), (date.today() - timedelta(days=min(max(days, 1), 90))).isoformat()
+        try:
+            rows = [r for r in shifts.rows_of(core_list(core, d1, d2)) if r.get("closeDate") and str(r.get("sessionStatus")) in ("UNACCEPTED", "HASWARNINGS")]
+        except Exception as e:
+            ui.flash("err", "Не удалось получить смены: " + ui.scrub(e)[:200])
+            return redirect("/shifts")
+        rows.sort(key=lambda r: str(r.get("openDate")))
+        if not rows:
+            ui.flash("ok", "Непринятых смен нет.")
+            return redirect("/shifts")
+        jid = db.uid()[:10]
+        JOBS[jid] = {"total": len(rows), "done": 0, "ok": [], "fail": [], "finished": False, "error": None}
+        threading.Thread(target=run_job, args=(jid, [(r["id"], f"Смена №{r.get('sessionNumber')} от {ui.when(r.get('openDate'))[:5]}") for r in rows]), daemon=True).start()
+        return redirect(f"/shifts/accept-all/{jid}")
+
+    @app.get("/shifts/accept-all/<jid>")
+    def accept_job(jid):
+        job = JOBS.get(jid)
+        if not job:
+            return redirect("/shifts")
+        return ui.render(JOB, "shifts", "Приём смен", job=job, pct=round(job["done"] / max(job["total"], 1) * 100))
+
+
+def core_list(core, d1, d2):
+    with core.Iiko() as iiko:
+        return iiko.get("/api/v2/cashshifts/list", openDateFrom=d1, openDateTo=d2, status="ANY").json()
