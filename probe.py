@@ -48,3 +48,25 @@ def run(core):
                     log("olap", t, "ошибка", str(e).split("key=")[0][:200])
     except Exception as e:
         log("server error", str(e).split("key=")[0][:300])
+
+
+def run_accept(core):
+    def log(*a):
+        print("PROBE", *a, flush=True)
+
+    try:
+        with core.Iiko() as iiko:
+            d2, d1 = date.today().isoformat(), (date.today() - timedelta(days=30)).isoformat()
+            rows = iiko.get("/api/v2/cashshifts/list", openDateFrom=d1, openDateTo=d2, status="ANY").json()
+            rows = rows if isinstance(rows, list) else []
+            todo = [r for r in rows if r.get("closeDate") and r.get("sessionStatus") in ("UNACCEPTED", "HASWARNINGS")][:5]
+            done = [r for r in rows if r.get("sessionStatus") == "ACCEPTED"][:2]
+            log("accept: непринятых", len(todo), "принятых в выборке", len(done))
+            for s in todo + done:
+                for name, path, params in (("doc", f"/api/v2/cashshifts/closedSessionDocument/{s['id']}", {}),
+                                           ("pays", f"/api/v2/cashshifts/payments/list/{s['id']}", {"hideAccepted": "false"})):
+                    r = requests.get(f"{iiko.url}{path}", params={"key": iiko.key, **params}, verify=iiko.verify, timeout=60)
+                    log("accept", name, s.get("sessionNumber"), s.get("sessionStatus"), "HTTP", r.status_code, r.headers.get("Content-Type"),
+                        len(r.content), r.text[:420].replace("\n", " "))
+    except Exception as e:
+        log("accept error", str(e).split("key=")[0][:300])

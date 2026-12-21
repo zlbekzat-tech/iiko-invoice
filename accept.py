@@ -197,14 +197,32 @@ def build(doc, m, form, accounts, shift):
     return payload, errors, top
 
 
+def jget(iiko, path, step, **params):
+    """GET с разбором JSON; при пустом или не JSON ответе объясняет, что именно вернул iiko."""
+    r = requests.get(f"{iiko.url}{path}", params={"key": iiko.key, **params}, verify=iiko.verify, timeout=60)
+    try:
+        return r.json()
+    except ValueError:
+        msg = f"{step}: HTTP {r.status_code}, ответ не JSON ({len(r.content)} байт): {r.text[:140]!r}"
+        print("ACCEPTFAIL", msg, flush=True)
+        raise RuntimeError(msg)
+
+
 def save(iiko, payload):
     """POST cashshifts/save. Возвращает (успех, статус документа, список ошибок по-русски)."""
     r = requests.post(f"{iiko.url}/api/v2/cashshifts/save", params={"key": iiko.key}, json=payload, verify=iiko.verify, timeout=90)
-    res = r.json()
+    try:
+        res = r.json()
+    except ValueError:
+        msg = f"save: HTTP {r.status_code}, ответ не JSON: {r.text[:200]!r}"
+        print("ACCEPTFAIL", msg, flush=True)
+        return False, None, [msg]
     errs = res.get("errors") or {}
     lines = [f"{ERR.get(x.get('code'), x.get('code'))}: {x.get('value')}" for x in errs.get("documentError") or []]
     for ie in errs.get("itemError") or []:
         lines += [f"строка {ie.get('identifier')}: {ERR.get(x.get('code'), x.get('code'))}" for x in ie.get("error") or []]
+    if res.get("importResult") != "SUCCESS":
+        print("ACCEPTFAIL save", r.status_code, json.dumps(res, ensure_ascii=False)[:600], flush=True)
     return res.get("importResult") == "SUCCESS", res.get("status"), lines or ([] if res.get("importResult") == "SUCCESS" else [f"HTTP {r.status_code}"])
 
 
@@ -237,9 +255,9 @@ def shared_context(iiko):
 
 def accept_one(iiko, sid, ctx):
     """Принять одну смену без вопросов. Возвращает (успех, текст)."""
-    doc = iiko.get(f"/api/v2/cashshifts/closedSessionDocument/{sid}").json()
-    pays = iiko.get(f"/api/v2/cashshifts/payments/list/{sid}", hideAccepted="false").json()
-    shift = iiko.get(f"/api/v2/cashshifts/byId/{sid}").json()
+    doc = jget(iiko, f"/api/v2/cashshifts/closedSessionDocument/{sid}", "документ приёма")
+    pays = jget(iiko, f"/api/v2/cashshifts/payments/list/{sid}", "платежи смены", hideAccepted="false")
+    shift = jget(iiko, f"/api/v2/cashshifts/byId/{sid}", "данные смены")
     doc, shift = (doc if isinstance(doc, dict) else {}), (shift if isinstance(shift, dict) else {})
     accounts, dd = ctx["accounts"], ctx["dd"]
     types = {x["id"]: x.get("accountType") for x in accounts}
