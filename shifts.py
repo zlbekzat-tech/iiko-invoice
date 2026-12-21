@@ -123,7 +123,7 @@ DETAIL = """<p><a href="/shifts">← К списку смен</a></p>
 <div class="card"><h2>Комментарии</h2>
 <form method="post" action="/shifts/{{ sid }}/note">{{ csrf() }}<textarea name="body" rows="2" required placeholder="Комментарий к смене"></textarea><button style="margin-top:8px">Добавить</button></form>
 {% for n in notes %}<p style="margin:10px 0 0"><small class="muted">{{ n.ts|when }} · {{ n.usr }}</small><br>{{ n.body }}</p>{% endfor %}</div></div>
-<div class="card"><h2>Разнесение расходов</h2>
+{% if payout > 0.005 or expenses %}<div class="card"><h2>Разнесение расходов</h2>
 <p>Расходы к разнесению (изъятия кроме инкассации): <b>{{ payout|money }}</b> · разнесено: <b>{{ allocated|money }}</b> · не разнесено:
 <span class="pill {{ 'warn' if unalloc > 0.005 else 'ok' }}">{{ unalloc|money }}</span></p>
 {% if not (articles and accounts) %}<div class="note warn">Чтобы разносить расходы, добавьте статьи и счета в разделе <a href="/refs">«Справочники»</a>.</div>{% else %}
@@ -134,7 +134,7 @@ DETAIL = """<p><a href="/shifts">← К списку смен</a></p>
 <label>Сумма<input name="amount" inputmode="decimal" required></label><label>Комментарий<input name="comment"></label><button>Добавить строку</button></form>{% endif %}
 {% if expenses %}<div class="table" style="margin-top:12px"><table><tr><th>Статья</th><th>Счёт</th><th>Контрагент</th><th class="num">Сумма</th><th>Комментарий</th><th></th></tr>
 {% for e in expenses %}<tr><td>{{ e.article }}</td><td>{{ e.account }}</td><td>{{ e.counterparty or '—' }}</td><td class="num">{{ e.amount|money }}</td><td>{{ e.comment or '' }}</td>
-<td><form method="post" action="/shifts/{{ sid }}/expense/{{ e.id }}/delete">{{ csrf() }}<button class="btn bad sm" onclick="return confirm('Удалить строку?')">Удалить</button></form></td></tr>{% endfor %}</table></div>{% endif %}</div>
+<td><form method="post" action="/shifts/{{ sid }}/expense/{{ e.id }}/delete">{{ csrf() }}<button class="btn bad sm" onclick="return confirm('Удалить строку?')">Удалить</button></form></td></tr>{% endfor %}</table></div>{% endif %}</div>{% endif %}
 {% if perr %}<div class="note err">Платежи по смене не загрузились: {{ perr }}</div>
 {% elif not (view.payouts or view.payins or view.cashless) %}<div class="note warn">iiko не вернул платежей по этой смене.</div>{% endif %}
 {% for title, rows in [('Изъятия из кассы', view.payouts), ('Внесения в кассу', view.payins)] %}{% if rows %}<div class="card"><h2>{{ title }} ({{ rows|length }})</h2><div class="table"><table>

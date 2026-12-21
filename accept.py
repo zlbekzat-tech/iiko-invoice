@@ -135,7 +135,7 @@ def model(doc, pays, learned, accounts):
             common = learned.get(dkey(kind, r))
             acc = ex.get("accountOverrideId") or (common.most_common(1)[0][0] if common else None) or r.get("editedPayAccountId") or info.get("accountId")
             actual = float(r.get("actualSum") if r.get("actualSum") is not None else info.get("sum") or 0)
-            e = {"kind": kind, "tid": tid, "acc": acc, "ca": ex.get("counteragentOverrideId") or r.get("payAgentId") or "",
+            e = {"kind": kind, "tid": tid, "acc": acc, "ca": ex.get("counteragentOverrideId") or r.get("payAgentId") or info.get("counteragentId") or "",
                  "status": ex.get("status") or "ACCEPTED", "actual": actual, "sum": ex.get("sumReal") if ex.get("sumReal") is not None else actual,
                  "cm": ex.get("comment") or r.get("editableComment") or "", "comment": info.get("comment"), "when": info.get("creationDate") or info.get("date"),
                  "cash_out": "инкас" in (info.get("comment") or "").lower()}
@@ -156,12 +156,13 @@ def model(doc, pays, learned, accounts):
 def build(doc, m, form, accounts, shift):
     """Документ для cashshifts/save из значений формы. Возвращает (payload, ошибки)."""
     errors, types = [], {a["id"]: a.get("accountType") for a in accounts}
+    names_by_id = {a["id"]: a.get("name") for a in accounts}
     existing = {str(i.get("transactionId")): i for i in doc.get("items") or []}
     nxt = max([i.get("num", -1) for i in existing.values()] + [-1]) + 1
     items = []
     for e in m["entries"]:
         if e["kind"] == "cashless":
-            acc, st, ca, sm, cm = form.get("gacc_" + e["h"]) or e["acc"], form.get("gst_" + e["h"]) or e["status"], "", None, e["cm"]
+            acc, st, ca, sm, cm = form.get("gacc_" + e["h"]) or e["acc"], form.get("gst_" + e["h"]) or e["status"], e["ca"], None, e["cm"]
         else:
             t = e["tid"]
             acc, st, ca, cm = form.get("acc_" + t) or e["acc"], form.get("st_" + t) or e["status"], form.get("ca_" + t) or "", form.get("cm_" + t, e["cm"])
@@ -171,10 +172,13 @@ def build(doc, m, form, accounts, shift):
                     sm = float(str(form.get("sum_" + t, e["sum"])).replace(" ", "").replace(",", "."))
                 except ValueError:
                     errors.append(f"Изъятие «{e['comment'] or e['tid'][:8]}»: сумма не число.")
-        if not acc:
-            errors.append(f"Не выбран счёт: {e['comment'] or e['kind']}.")
+        what = e["comment"] or f"платёж {ui.money(e['actual'])}"
+        if not acc and f"Не выбран счёт: {what}." not in errors:
+            errors.append(f"Не выбран счёт: {what}.")
         if types.get(acc) in NEEDS_CA and not ca:
-            errors.append(f"Для счёта выбранного у «{e['comment'] or e['kind']}» нужен контрагент.")
+            msg = f"У записи «{what}» счёт «{names_by_id.get(acc, '?')}» требует контрагента (сотрудника или поставщика), а в записи его нет."
+            if msg not in errors:
+                errors.append(msg)
         if types.get(acc) not in NEEDS_CA:
             ca = ""
         base = existing.get(e["tid"])
@@ -208,6 +212,10 @@ def register(app, core):
             return page(FORM, sid=sid, err="Не удалось загрузить данные приёма: " + ui.scrub(e)[:300], shift={})
         m = model(doc, pays, learned, accounts)
         if request.method == "GET":
+            kinds = Counter(e["kind"] for e in m["entries"])
+            unknown = sorted({str(e["acc"])[:8] for e in m["entries"] if e["acc"] not in {x["id"] for x in accounts}})
+            print("ACCEPT", sid[:8], "doc_items", len(doc.get("items") or []), "records", dict(kinds), "groups", len(m["groups"]),
+                  "learned_keys", len(learned), "unknown_accounts", unknown, "defaults", {k: bool(v) for k, v in defaults(doc).items()}, flush=True)
             return page(FORM, sid=sid, err=None, shift=shift, groups=m["groups"], payouts=m["payouts"], payins=m["payins"], accounts=accounts, people=people, d=defaults(doc))
         ui.check_csrf()
         payload, errors, top = build(doc, m, request.form, accounts, shift)
