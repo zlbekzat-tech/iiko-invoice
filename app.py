@@ -110,8 +110,4 @@ if os.getenv("COSTERA_PROBE_SERVICE", "0") == "1":
     threading.Thread(target=probe.run_service, args=(core,), daemon=True).start()
 if os.getenv("COSTERA_PROBE_ACCEPT", "0") == "1":
     threading.Thread(target=probe.run_accept, args=(core,), daemon=True).start()
-_iikoweb_assets_probe_enabled = os.getenv("COSTERA_PROBE_IIKOWEB_ASSETS", "0") == "1"
-print("IIKOWEB_ASSET_PROBE startup_enabled", _iikoweb_assets_probe_enabled, flush=True)
-if _iikoweb_assets_probe_enabled:
-    print("IIKOWEB_ASSET_PROBE worker_starting", flush=True)
-    threading.Thread(target=probe.run_iikoweb_asset_probe, args=(core,), daemon=True).start()
+
