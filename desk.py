@@ -29,7 +29,7 @@ DESK = """<div class="ph desk-head">
 <div class="desk-shift-top"><div><b>№{{ s.num }}</b><span>{{ s.date }} · {{ s.time }}</span></div><strong>{{ s.total|money0 }} ₸</strong></div>
 <div class="desk-shift-bar"><i style="width:{{ s.width }}%"></i></div>
 <div class="desk-shift-pay"><span>Нал. <b>{{ s.cash|money0 }}</b></span><span>Карта <b>{{ s.card|money0 }}</b></span><span>Кредит <b>{{ s.credit|money0 }}</b></span></div>
-<div class="desk-shift-bottom"><span class="pill {{ s.status_class }}">{{ s.status }}</span>{% if s.diff %}<span class="desk-diff">Разница: {{ s.diff|money }}</span>{% endif %}<span class="desk-arrow">›</span></div>
+<div class="desk-shift-bottom"><span class="pill {{ s.status_class }}">{{ s.status }}</span>{% if s.diff|abs > 0.005 %}<span class="desk-diff">Разница {{ s.diff|money }}</span>{% endif %}<span class="desk-arrow">›</span></div>
 </a>
 {% else %}<div class="empty"><b>Нет кассовых смен</b>За выбранный период данные не найдены.</div>{% endfor %}
 </section>{% endif %}"""
@@ -73,7 +73,7 @@ def register(app, core):
                 "time": opened[11:16] if len(opened) >= 16 else "",
                 "total": total, "cash": sc, "card": sb, "credit": sk,
                 "status": status, "status_class": status_class,
-                "diff": abs(shifts.num(r, "cashDiff")) > 0.005,
+                "diff": shifts.num(r, "cashDiff"),
                 "width": 0, "_total": total
             })
         peak = max((s["_total"] for s in shift_rows), default=0)
