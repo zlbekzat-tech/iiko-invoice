@@ -30,7 +30,7 @@ BASE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Overpass+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="COSTERA"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="COSTERA"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>{{ title or 'COSTERA' }} · COSTERA</title>
 <style>
 :root{--bg:#eef2f6;--card:#fff;--text:#13293d;--muted:#66788c;--line:#e1e8ef;--brand:#0e9e95;--brand2:#0b7f78;--navy:#102536;--field:#f7f9fb;
@@ -196,6 +196,14 @@ th{font-size:10px}.list a,.list div.li{min-height:56px;font-weight:500}
  .tabs a.on svg{stroke:#fff}
  .tabs a[href="/invoices"] svg{width:31px;height:31px;stroke-width:1.9}
  .actionbar{bottom:calc(84px + env(safe-area-inset-bottom))}
+ .top{position:sticky;top:0;z-index:30;background:#fff!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;isolation:isolate}
+ .top-in{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:12px}
+ .logo,.logo *{filter:none!important;opacity:1!important;transform:none!important;backdrop-filter:none!important;-webkit-font-smoothing:antialiased;text-shadow:none!important}
+ .tabs{bottom:0!important;padding:7px 7px calc(7px + env(safe-area-inset-bottom))!important}
+ .desk-accordion>summary:after{content:none!important}
+ .desk-accordion-icon{display:flex;align-items:center;justify-content:center;width:28px;height:28px;color:#777;transition:transform .2s ease}
+ .desk-accordion-icon svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ .desk-accordion[open] .desk-accordion-icon{transform:rotate(180deg)}
  .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 body.bare .wrap{max-width:420px;padding-top:12vh}
