@@ -159,7 +159,9 @@ def run_iikoweb_asset_probe(core):
         scripts = re.findall(r"""<script[^>]+src=["']([^"']+)""", html, re.I)
         modules = re.findall(r"""<link[^>]+rel=["']modulepreload["'][^>]+href=["']([^"']+)""", html, re.I)
         assets = [u for u in dict.fromkeys(scripts + modules)
-                  if re.search(r"\.(?:js|mjs)(?:[?#]|$)", u, re.I)]
+                  if re.search(r"\.(?:js|mjs)(?:[?#]|$)", u, re.I)
+                  and "polyfills" not in u.lower()]
+        assets.sort(key=lambda u: (0 if "main-" in u.lower() else 1 if "chunk-" in u.lower() else 2))
         log("script_tags", scripts[:10], "modulepreload", modules[:10])
         log("page", page.status_code, "bytes", len(page.content),
             "path", urlparse(page.url).path, "assets", assets[:10])
@@ -174,13 +176,16 @@ def run_iikoweb_asset_probe(core):
                     "length", head.headers.get("Content-Length", ""),
                     "type", head.headers.get("Content-Type", ""),
                     "final", urlparse(head.url).path)
-                response = session.get(url, headers={"Range":"bytes=0-5000000","Accept-Encoding":"identity"},
-                    timeout=(10, 90), allow_redirects=True, stream=True)
+                response = session.get(url, headers={"Range":"bytes=0-1000000","Accept-Encoding":"identity"},
+                    timeout=(10, 25), allow_redirects=True, stream=True)
+                log("get_started", urlparse(url).path, response.status_code,
+                    "range", response.headers.get("Content-Range", ""),
+                    "length", response.headers.get("Content-Length", ""))
                 data = bytearray()
-                for chunk in response.iter_content(65536):
+                for chunk in response.iter_content(32768):
                     if chunk:
                         data.extend(chunk)
-                    if len(data) >= 5000000:
+                    if len(data) >= 1000000:
                         break
                 source = bytes(data).decode("utf-8", errors="ignore")
                 log("get", urlparse(url).path, response.status_code,
