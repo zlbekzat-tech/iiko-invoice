@@ -168,43 +168,64 @@ def run_finance_discovery(core):
                 except Exception as e:
                     log("metadata_error", path, type(e).__name__)
 
-            # Check the matching iikoWeb tenant hostname without sending credentials.
+            # Inspect the tenant web app using its documented session API.
             try:
                 slug = host.split(".")[0]
-                web_host = slug + ".iikoweb.ru"
-                wr = requests.get("https://" + web_host + "/", timeout=15,
-                                  allow_redirects=True)
-                title = re.search(r"<title[^>]*>(.*?)</title>", wr.text or "", re.I | re.S)
-                title_text = re.sub(r"\\s+", " ", title.group(1)).strip()[:120] if title else ""
-                forms = re.findall(r"<form[^>]*>", (wr.text or "")[:50000], re.I)
-                inputs = re.findall(r"<input[^>]*>", (wr.text or "")[:50000], re.I)
-                safe_inputs = []
-                for tag in inputs[:20]:
-                    nm = re.search(r"name=['\\\"]([^'\\\"]+)", tag, re.I)
-                    typ = re.search(r"type=['\\\"]([^'\\\"]+)", tag, re.I)
-                    safe_inputs.append((nm.group(1) if nm else "", typ.group(1) if typ else ""))
-                scripts = re.findall(r"<script[^>]+src=['\\\"]([^'\\\"]+)", wr.text or "", re.I)
-                links = re.findall(r"<link[^>]+href=['\\\"]([^'\\\"]+)", wr.text or "", re.I)
-                log("iikoweb_candidate", web_host, wr.status_code,
+                web_base = "https://" + slug + ".iikoweb.ru"
+                session = requests.Session()
+                session.headers.update({"Content-Type": "application/json", "Accept": "application/json, text/html"})
+                login = os.getenv("IIKO_LOGIN", "")
+                password = os.getenv("IIKO_PASSWORD", "")
+                if login and password:
+                    try:
+                        lr = session.post(web_base + "/api/auth/login",
+                                          json={"login": login, "password": password},
+                                          timeout=20, allow_redirects=False)
+                        log("iikoweb_login", lr.status_code,
+                            "cookies", sorted(session.cookies.keys()),
+                            "content_type", lr.headers.get("Content-Type", ""))
+                        ar = session.get(web_base + "/api/auth", timeout=15, allow_redirects=False)
+                        log("iikoweb_session", ar.status_code,
+                            "content_type", ar.headers.get("Content-Type", ""),
+                            "body_length", len(ar.content))
+                        if ar.status_code == 200:
+                            sr = session.get(web_base + "/api/stores/list", timeout=20)
+                            log("iikoweb_stores", sr.status_code,
+                                "content_type", sr.headers.get("Content-Type", ""),
+                                "body_length", len(sr.content))
+                    except Exception as e:
+                        log("iikoweb_auth_error", type(e).__name__, str(e)[:180])
+                wr = session.get(web_base + "/navigator/ru-RU/index.html",
+                                 timeout=20, allow_redirects=True)
+                html = wr.text or ""
+                scripts = re.findall(r"<script[^>]+src=['\\\"]([^'\\\"]+)", html, re.I)
+                links = re.findall(r"<link[^>]+href=['\\\"]([^'\\\"]+)", html, re.I)
+                preload = re.findall(r"<link[^>]+rel=['\\\"]modulepreload['\\\"][^>]+href=['\\\"]([^'\\\"]+)", html, re.I)
+                log("iikoweb_app", wr.status_code,
                     "final_host", urlparse(wr.url).netloc,
                     "final_path", urlparse(wr.url).path,
-                    "title", title_text, "forms", len(forms),
-                    "inputs", safe_inputs, "scripts", scripts[:20],
-                    "links", links[:20])
+                    "scripts", scripts[:10], "modulepreload", preload[:20],
+                    "links", links[:20], "html_bytes", len(wr.content))
                 from urllib.parse import urljoin
-                for src in scripts[:12]:
+                assets = list(dict.fromkeys(scripts + preload))[:4]
+                for src in assets:
                     try:
-                        sr = requests.get(urljoin(wr.url, src), timeout=20)
-                        js = sr.text[:800000] if sr.status_code == 200 else ""
+                        sr = session.get(urljoin(wr.url, src), timeout=(8, 12), stream=True)
+                        data = bytearray()
+                        for chunk in sr.iter_content(65536):
+                            data.extend(chunk)
+                            if len(data) >= 350000:
+                                break
+                        js = bytes(data).decode("utf-8", errors="ignore")
                         hits = sorted(set(re.findall(
                             r"(?i)(?:https?://[^'\\\"\\\\s]+)?/[^'\\\"\\\\s]*(?:api|account|finance|posting|transaction|ledger)[^'\\\"\\\\s]*",
                             js)))
-                        log("iikoweb_bundle", urlparse(sr.url).path, sr.status_code,
-                            "bytes", len(sr.content), "route_hits", hits[:120])
-                    except Exception as be:
-                        log("iikoweb_bundle_error", src[:100], type(be).__name__)
+                        log("iikoweb_asset", urlparse(sr.url).path, sr.status_code,
+                            "bytes_read", len(data), "route_hits", hits[:100])
+                    except Exception as ae:
+                        log("iikoweb_asset_error", src[:100], type(ae).__name__)
             except Exception as e:
-                log("iikoweb_candidate_error", type(e).__name__, str(e)[:180])
+                log("iikoweb_error", type(e).__name__, str(e)[:180])
 
             # Accounts are read-only here; report only whether manual transactions are enabled.
             try:
