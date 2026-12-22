@@ -70,13 +70,13 @@ def PAGE():
 <form method="post" action="/finance/expense/create">{{ csrf() }}
 <label>Дата документа<input type="date" name="date" value="{{ today }}" required></label>
 <label>Номер документа <span class="muted">(необязательно)</span><input name="number" maxlength="60"></label>
-<label>Контрагент · GUID из iiko<input name="counteragent" required></label>
-<label>Услуга / номенклатура · GUID из iiko<input name="product" required></label>
+<label>Контрагент<select name="counteragent" required><option value="">Выберите контрагента</option>{% for x in counteragents %}<option value="{{ x.id }}">{{ x.name }}{% if x.taxpayerIdNumber %} · БИН {{ x.taxpayerIdNumber }}{% endif %}</option>{% endfor %}</select></label>
+<label>Услуга / номенклатура<select name="product" required><option value="">Выберите услугу или номенклатуру</option>{% for x in products %}<option value="{{ x.id }}">{{ x.name }}{% if x.code %} · {{ x.code }}{% endif %}</option>{% endfor %}</select></label>
 <label>Статья расхода · только расходные счета<select name="revenueAccount" required><option value="">Выберите статью расхода</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
 <label>Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
 <label>Комментарий<input name="comment" maxlength="500"></label>
 <button class="btn full" style="margin-top:12px">Создать и провести расход в iiko</button></form></div>
-<div class="card"><p>Номер документа можно не заполнять. Контрагент и услуга обязательны для акта расхода услуг. Список статей ограничен счетами типа EXPENSES.</p><p>Выбор финансового счёта для немедленного списания не включён: акт расхода услуг сам по себе не является кассовой выплатой.</p></div>
+<div class="card"><p>Номер документа можно не заполнять. Контрагент и услуга выбираются из справочников iiko. Список статей ограничен счетами типа EXPENSES.</p><p>Выбор финансового счёта для немедленного списания не включён: акт расхода услуг сам по себе не является кассовой выплатой.</p></div>
 {% endif %}
 {% if cur == 'overview' %}
 <form method="get" class="card row"><input type="hidden" name="tab" value="overview"><label>Дата остатка<input type="date" name="at" value="{{ at }}"></label><label>С даты<input type="date" name="from" value="{{ dfrom }}"></label><label>По дату<input type="date" name="to" value="{{ dto }}"></label><button>Обновить</button></form>
@@ -106,6 +106,7 @@ def register(app):
         dto = request.args.get("to", today)
         err, rows, balance, postings, raw = None, [], [], [], ""
         chart_accounts = []
+        counteragents, products = [], []
         accounts = []
         selected_account = request.args.get("account", "")
         try:
@@ -113,6 +114,11 @@ def register(app):
                 accounts = load("accounts")
             if tab == "expenses":
                 chart_accounts = expense_accounts()
+                import iiko_cloud
+                counteragents = iiko_cloud.inventory_counteragents()
+                products = iiko_cloud.nomenclature_products()
+                counteragents = [{"id": pick(x, ("id", "counteragentId")), "name": pick(x, ("name", "company")) or "(без названия)", "taxpayerIdNumber": pick(x, ("taxpayerIdNumber",))} for x in counteragents if pick(x, ("id", "counteragentId")) and not x.get("isDeleted", False)]
+                products = [{"id": pick(x, ("productId", "id")), "name": pick(x, ("name", "productName")) or "(без названия)", "code": pick(x, ("code", "num"))} for x in products if pick(x, ("productId", "id")) and not x.get("isDeleted", False)]
             if tab == "overview":
                 import iiko_cloud
                 oid = org_id()
@@ -143,7 +149,8 @@ def register(app):
             err = "Ошибка iiko Cloud: " + ui.scrub(exc)[:500]
         return ui.render(PAGE(), "finance", "Финансы", ftabs=TABS, cur=tab, q=request.args.get("q", ""),
                          err=err, rows=rows, balance=balance, postings=postings, accounts=accounts,
-                         selected_account=selected_account, at=at, dfrom=dfrom, dto=dto, today=today, raw=raw, chart_accounts=chart_accounts)
+                         selected_account=selected_account, at=at, dfrom=dfrom, dto=dto, today=today, raw=raw, chart_accounts=chart_accounts,
+                         counteragents=counteragents, products=products)
 
     @app.post("/finance/account/create")
     def finance_account_create():
