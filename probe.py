@@ -447,6 +447,15 @@ def run_iikoweb_chart_discovery(core):
             log("session_check", auth_state.status_code,
                 "content_type", auth_state.headers.get("Content-Type", ""),
                 "response_shape", shape, "bytes", len(auth_state.content))
+            try:
+                auth_data = auth_state.json()
+                if isinstance(auth_data, dict):
+                    log("session_flags", "authorized", auth_data.get("authorized"),
+                        "appversion", auth_data.get("appversion"),
+                        "clientName", auth_data.get("clientName"),
+                        "contour", auth_data.get("contour"))
+            except Exception:
+                pass
         except Exception as exc:
             log("session_check_error", type(exc).__name__)
 
@@ -466,6 +475,17 @@ def run_iikoweb_chart_discovery(core):
                 "content_type", page.headers.get("Content-Type", ""),
                 "html_bytes", len(page.content), "script_count", len(scripts),
                 "modulepreload_count", len(modulepreload), "js_assets", assets[:35])
+            log("app_html_preview", html[:1400].replace("\\n", " ").replace("\\r", " "))
+            for root_path in ("/", "/navigator/ru-RU/", "/navigator/"):
+                try:
+                    root_response = session.get(web_base + root_path, timeout=(8, 20), allow_redirects=False)
+                    log("app_root_probe", root_path, root_response.status_code,
+                        "location", root_response.headers.get("Location", ""),
+                        "content_type", root_response.headers.get("Content-Type", ""),
+                        "bytes", len(root_response.content),
+                        "preview", (root_response.text or "")[:500].replace("\\n", " ").replace("\\r", " "))
+                except Exception as root_exc:
+                    log("app_root_probe_error", root_path, type(root_exc).__name__)
         except Exception as exc:
             log("app_page_error", type(exc).__name__)
             return
