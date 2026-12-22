@@ -188,6 +188,15 @@ def register(app):
             valid_expense_ids = {pick(item, ("id",)) for item in expense_accounts()}
             if amount <= 0 or not all((counteragent, product, revenue_account)):
                 raise ValueError("Заполните контрагента, услугу, статью и положительную сумму.")
+            import uuid
+            try:
+                counteragent = str(uuid.UUID(counteragent))
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError("Контрагент должен быть указан UUID из iiko, а не названием или кодом.")
+            try:
+                product = str(uuid.UUID(product))
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError("Услуга/номенклатура должна быть указана UUID из iiko, а не названием или кодом.")
             if revenue_account not in valid_expense_ids:
                 raise ValueError("Выберите статью, относящуюся к расходам (тип EXPENSES).")
             payload = {
