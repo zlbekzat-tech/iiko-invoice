@@ -308,5 +308,53 @@ def run_cloud_spec_discovery():
                 fields[field] = item
             models[name] = {"required": schema.get("required", []), "properties": fields}
         log("finance_schemas", json.dumps(models, ensure_ascii=False, separators=(",", ":"))[:18000])
+
+        related_ops = []
+        for path, methods in paths.items():
+            if not any(term in path.lower() for term in (
+                "chart-of-accounts", "accounting_categories", "accounting-category",
+                "expense-account", "cash-flow-category"
+            )):
+                continue
+            for method, operation in methods.items():
+                if method.lower() in ("get", "post", "put", "patch", "delete") and isinstance(operation, dict):
+                    related_ops.append({
+                        "method": method.upper(), "path": path,
+                        "summary": operation.get("summary", ""),
+                        "deprecated": bool(operation.get("deprecated", False))
+                    })
+        log("related_accounting_operations",
+            json.dumps(sorted(related_ops, key=lambda x: (x["path"], x["method"])),
+                       ensure_ascii=False, separators=(",", ":"))[:9000])
+
+        try:
+            import iiko_cloud
+            chart_rows = iiko_cloud.finance_list("chart")
+            selected = []
+            for row in chart_rows:
+                if not isinstance(row, dict):
+                    continue
+                selected.append({k: row.get(k) for k in (
+                    "id", "name", "code", "accountGroup", "accountType",
+                    "parentAccountId", "isCustomTransactionsAllowed", "isSystemAccount", "isDeleted"
+                ) if k in row})
+            log("live_chart_of_accounts", "count", len(selected),
+                json.dumps(selected, ensure_ascii=False, separators=(",", ":"))[:18000])
+        except Exception as exc:
+            log("live_chart_error", type(exc).__name__, str(exc)[:350])
+
+        try:
+            import iiko_cloud
+            token = iiko_cloud.get_token()
+            response = requests.post(
+                "https://api-ru.iiko.services/api/inventory/v1/accounting_categories/list",
+                json={"isDeleted": False, "limit": 100, "offset": 0},
+                headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+                timeout=30,
+            )
+            log("accounting_categories_catalog", "http", response.status_code,
+                (response.text or "")[:2200].replace("\\n", " "))
+        except Exception as exc:
+            log("accounting_categories_catalog_error", type(exc).__name__, str(exc)[:300])
     except Exception as exc:
         log("error", type(exc).__name__, str(exc)[:400])
