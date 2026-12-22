@@ -341,6 +341,29 @@ def run_cloud_spec_discovery():
                 ) if k in row})
             log("live_chart_of_accounts", "count", len(selected),
                 json.dumps(selected, ensure_ascii=False, separators=(",", ":"))[:18000])
+
+            try:
+                finance_accounts = iiko_cloud.finance_list("accounts")
+                account_rows = []
+                for row in finance_accounts:
+                    if not isinstance(row, dict):
+                        continue
+                    account_rows.append({k: row.get(k) for k in (
+                        "id", "name", "code", "type", "parentId",
+                        "startBalanceDate", "startBalanceSum",
+                        "isCustomTransactionsAllowed", "isSystemAccount", "isDeleted"
+                    ) if k in row})
+                log("live_finance_accounts", "count", len(account_rows),
+                    json.dumps(account_rows, ensure_ascii=False, separators=(",", ":"))[:14000])
+            except Exception as account_exc:
+                log("live_finance_accounts_error", type(account_exc).__name__, str(account_exc)[:300])
+
+            try:
+                account_types = iiko_cloud.post("/api/finance/v1/account-type/list", {})
+                log("live_finance_account_types",
+                    json.dumps(account_types, ensure_ascii=False, separators=(",", ":"))[:9000])
+            except Exception as type_exc:
+                log("live_finance_account_types_error", type(type_exc).__name__, str(type_exc)[:300])
         except Exception as exc:
             log("live_chart_error", type(exc).__name__, str(exc)[:350])
 
