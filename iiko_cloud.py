@@ -129,6 +129,53 @@ def finance_report(kind, organization_id, date_from=None, date_to=None, balance_
         return post('/api/finance/v1/account-posting/list', payload)
     raise IikoCloudError('Неизвестный финансовый отчёт')
 
+def finance_account_transactions(organization_id, account_id, date_from, date_to):
+    return post("/api/finance/v1/account_transactions/list", {
+        "organizationId": organization_id, "accountId": account_id,
+        "from": date_from, "to": date_to,
+    })
+
+
+def finance_balance(organization_id, balance_at):
+    return post("/api/finance/v1/balance-sheet/list", {
+        "organizationIds": [organization_id], "balanceAt": balance_at,
+    })
+
+
+def finance_postings(organization_id, date_from, date_to, account_id=None):
+    payload = {"organizationIds": [organization_id], "from": date_from, "to": date_to}
+    if account_id:
+        payload["accountId"] = account_id
+    return post("/api/finance/v1/account-posting/list", payload)
+
+
+def finance_list(kind, organization_id=None):
+    """Read every page of an iiko finance dictionary (Cloud API limit/offset)."""
+    paths = {
+        "accounts": "/api/finance/v1/account/list",
+        "categories": "/api/finance/v1/cash-flow-category/list",
+        "chart": "/api/finance/v1/chart-of-accounts/list",
+    }
+    if kind not in paths:
+        raise IikoCloudError("Неизвестный финансовый справочник")
+    result, offset, limit = [], 0, 100
+    while True:
+        payload = {"filters": [], "limit": limit, "offset": offset}
+        if organization_id:
+            payload["organizationId"] = organization_id
+        data = post(paths[kind], payload)
+        if isinstance(data, list):
+            page = data
+        elif isinstance(data, dict):
+            page = next((data[k] for k in ("items", "accounts", "categories", "cashFlowCategories", "chartOfAccounts", "data") if isinstance(data.get(k), list)), [])
+        else:
+            page = []
+        result.extend(page)
+        if len(page) < limit:
+            break
+        offset += limit
+    return result
+
 def olap_columns(report_type="SALES"):
     """Return current OLAP field metadata from the connected iiko server."""
     data = post("/api/reporting/v1/olap/columns/get", {"reportType": report_type})
