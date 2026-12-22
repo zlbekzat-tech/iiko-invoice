@@ -358,3 +358,119 @@ def run_cloud_spec_discovery():
             log("accounting_categories_catalog_error", type(exc).__name__, str(exc)[:300])
     except Exception as exc:
         log("error", type(exc).__name__, str(exc)[:400])
+
+def run_iikoweb_chart_discovery(core):
+    """Read-only inspection of authenticated iikoWeb frontend routes for chart-of-accounts UI."""
+    import re
+    from urllib.parse import urlparse, urljoin
+
+    def log(*parts):
+        print("IIKOWEB_CHART_DISCOVERY", *parts, flush=True)
+
+    try:
+        with core.Iiko() as iiko:
+            server_host = urlparse(iiko.url).hostname or ""
+        slug = server_host.split(".")[0]
+        if not slug:
+            log("error", "cannot_derive_tenant_host")
+            return
+
+        web_base = f"https://{slug}.iikoweb.ru"
+        login = os.getenv("IIKO_LOGIN", "").strip()
+        password = os.getenv("IIKO_PASSWORD", "")
+        session = requests.Session()
+        session.headers.update({
+            "Accept": "application/json, text/html, */*",
+            "Accept-Language": "ru-RU",
+            "Content-Type": "application/json",
+            "User-Agent": "Mozilla/5.0 COSTERA-read-only-discovery"
+        })
+        log("tenant", web_base, "login_configured", bool(login), "password_configured", bool(password))
+
+        if login and password:
+            try:
+                auth = session.post(
+                    web_base + "/api/auth/login",
+                    json={"login": login, "password": password},
+                    timeout=(8, 25),
+                    allow_redirects=False
+                )
+                log("login", "status", auth.status_code,
+                    "content_type", auth.headers.get("Content-Type", ""),
+                    "cookie_names", sorted(session.cookies.keys()),
+                    "set_cookie_names", sorted({
+                        item.split("=", 1)[0].strip()
+                        for item in auth.headers.get("Set-Cookie", "").split(",")
+                        if "=" in item
+                    }))
+                try:
+                    auth_body = auth.json()
+                    if isinstance(auth_body, dict):
+                        log("login_body_shape", "keys", sorted(auth_body.keys())[:20],
+                            "error_flag", auth_body.get("error") is True)
+                except Exception:
+                    log("login_body_shape", "not_json", "bytes", len(auth.content))
+            except Exception as exc:
+                log("login_error", type(exc).__name__)
+
+        try:
+            auth_state = session.get(web_base + "/api/auth", timeout=(8, 20), allow_redirects=False)
+            try:
+                auth_json = auth_state.json()
+                shape = sorted(auth_json.keys())[:30] if isinstance(auth_json, dict) else type(auth_json).__name__
+            except Exception:
+                shape = "non_json"
+            log("session_check", auth_state.status_code,
+                "content_type", auth_state.headers.get("Content-Type", ""),
+                "response_shape", shape, "bytes", len(auth_state.content))
+        except Exception as exc:
+            log("session_check_error", type(exc).__name__)
+
+        page_url = web_base + "/navigator/ru-RU/index.html"
+        try:
+            page = session.get(page_url, timeout=(8, 30), allow_redirects=True)
+            html = page.text or ""
+            scripts = re.findall(r"<script[^>]+src=['\\\"]([^'\\\"]+)", html, re.I)
+            modulepreload = re.findall(
+                r"<link[^>]+rel=['\\\"]modulepreload['\\\"][^>]+href=['\\\"]([^'\\\"]+)",
+                html, re.I
+            )
+            links = re.findall(r"<link[^>]+href=['\\\"]([^'\\\"]+)", html, re.I)
+            assets = list(dict.fromkeys(scripts + modulepreload + links))
+            assets = [u for u in assets if re.search(r"\\.(?:js|mjs)(?:[?#]|$)", u, re.I)]
+            log("app_page", page.status_code, "final_path", urlparse(page.url).path,
+                "content_type", page.headers.get("Content-Type", ""),
+                "html_bytes", len(page.content), "script_count", len(scripts),
+                "modulepreload_count", len(modulepreload), "js_assets", assets[:35])
+        except Exception as exc:
+            log("app_page_error", type(exc).__name__)
+            return
+
+        route_hits = set()
+        keyword_hits = set()
+        assets_read = 0
+        total_bytes = 0
+        for src in assets[:30]:
+            try:
+                response = session.get(urljoin(page.url, src), timeout=(8, 20), stream=True)
+                data = bytearray()
+                for chunk in response.iter_content(65536):
+                    if not chunk:
+                        continue
+                    data.extend(chunk)
+                    if len(data) >= 700000:
+                        break
+                total_bytes += len(data)
+                assets_read += 1
+                js = bytes(data).decode("utf-8", errors="ignore")
+                for hit in re.findall(r"['\\\"]((?:https?://[^'\\\"]+)?/api/[^'\\\"]{1,180})['\\\"]", js):
+                    route_hits.add(hit[:200])
+                for hit in re.findall(r"['\\\"]([^'\\\"]{0,160}(?:chart.?of.?accounts|account.?chart|finance.?account|account.?posting|custom.?transaction)[^'\\\"]{0,180})['\\\"]", js, re.I):
+                    keyword_hits.add(hit[:220])
+            except Exception as exc:
+                log("asset_error", str(src)[:100], type(exc).__name__)
+        log("assets_read", assets_read, "bytes_read", total_bytes)
+        log("api_route_hits", json.dumps(sorted(route_hits)[:180], ensure_ascii=False, separators=(",", ":"))[:15000])
+        log("chart_keyword_hits", json.dumps(sorted(keyword_hits)[:120], ensure_ascii=False, separators=(",", ":"))[:12000])
+    except Exception as exc:
+        log("fatal", type(exc).__name__, str(exc)[:250])
