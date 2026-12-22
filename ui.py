@@ -197,10 +197,15 @@ th{font-size:10px}.list a,.list div.li{min-height:56px;font-weight:500}
  .tabs a[href="/invoices"] svg{width:31px;height:31px;stroke-width:1.9}
  .actionbar{bottom:calc(84px + env(safe-area-inset-bottom))}
  .top{position:sticky;top:0;z-index:30;background:#fff!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;isolation:isolate}
- .top-in{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:12px}
+ .top{padding-top:env(safe-area-inset-top)!important;background:#fff!important}
+ .top-in{padding-top:10px!important;padding-bottom:10px!important}
  .logo{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;font-weight:800!important;letter-spacing:.18em!important;text-rendering:geometricPrecision!important;-webkit-font-smoothing:antialiased!important;transform:translateZ(0)}
  .logo,.logo *{filter:none!important;opacity:1!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;text-shadow:none!important;image-rendering:auto}
- .tabs{bottom:-48px!important;padding:7px 7px calc(7px + env(safe-area-inset-bottom))!important}
+ .tabs{left:5%!important;right:5%!important;width:90%!important;bottom:calc(12px + env(safe-area-inset-bottom))!important;height:64px!important;min-height:64px!important;padding:5px!important;display:flex!important;align-items:center!important;gap:2px!important;border:1px solid #e8e8e8!important;border-radius:999px!important;background:#fff!important;box-shadow:0 8px 30px #00000012!important}
+ .tabs a{min-height:52px!important;height:52px!important;flex:1!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:5px 2px!important;border-radius:999px!important;color:#171717!important;background:transparent!important}
+ .tabs a.on{background:#222!important;color:#fff!important}
+ .tabs a.on svg{stroke:#fff!important}
+ .tabs svg{width:25px!important;height:25px!important;stroke:currentColor!important}
  .desk-accordion>summary:after{content:none!important}
  .desk-accordion-icon{display:flex;align-items:center;justify-content:center;width:28px;height:28px;color:#777;transition:transform .2s ease}
  .desk-accordion-icon svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
