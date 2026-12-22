@@ -62,7 +62,7 @@ def PAGE():
 {% elif cur == 'accounts' %}
 <div class="card"><h2>Создать финансовый счёт</h2><form method="post" action="/finance/account/create">{{ csrf() }}
 <label>Название<input name="name" required maxlength="120"></label><label>Описание<input name="description" maxlength="250"></label>
-<label>Тип<select name="type" required><option value="cash">Наличные</option><option value="bank">Банковский</option><option value="other">Другой</option></select></label>
+<label>Тип счёта iiko<input name="type" required placeholder="Например, cash"></label>
 <label>Дата начального остатка<input type="date" name="startBalanceDate" value="{{ today }}" required></label><label>Начальный остаток<input name="startBalanceSum" type="number" step="0.01" value="0" required></label><button class="btn full">Создать счёт в iiko</button></form></div>
 {% endif %}
 {% if cur in ('chart','accounts','categories') %}<form method="get" class="card"><input type="hidden" name="tab" value="{{ cur }}"><label>Поиск<input name="q" value="{{ q }}" placeholder="Название или код" type="search"></label></form>
@@ -129,7 +129,7 @@ def register(app):
             kind = f.get("type", "")
             start_date = f.get("startBalanceDate", "")
             amount = float(f.get("startBalanceSum", ""))
-            if not name or kind not in ("cash", "bank", "other") or amount < 0:
+            if not name or not kind or amount < 0:
                 raise ValueError("Проверьте название, тип и начальный остаток.")
             date_type.fromisoformat(start_date)
             result = iiko_cloud.finance_write("accounts", "create", {
