@@ -90,6 +90,17 @@ def PAGE():
 <label>Тип счёта iiko<input name="type" required placeholder="Например, cash"></label>
 <label>Дата начального остатка<input type="date" name="startBalanceDate" value="{{ today }}" required></label><label>Начальный остаток<input name="startBalanceSum" type="number" step="0.01" value="0" required></label><button class="btn full">Создать счёт в iiko</button></form></div>
 {% endif %}
+{% if cur == 'chart' %}
+<div class="card"><h2>Добавить статью расходов в ОПиУ</h2>
+<p class="muted">Новая статья появится в плане счетов iiko в разделе «Расходы» отчёта о прибылях и убытках.</p>
+<form method="post" action="/finance/chart/create">{{ csrf() }}
+<label>Название статьи<input name="name" required maxlength="120" placeholder="Например, Реклама"></label>
+<label>Код счёта <span class="muted">(необязательно)</span><input name="code" maxlength="30" placeholder="Например, 6.07"></label>
+<label>Родительская статья <span class="muted">(необязательно)</span><select name="parent_id"><option value="">Без родительской статьи</option>{% for a in chart_parent_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
+<label>Описание <span class="muted">(необязательно)</span><input name="description" maxlength="250"></label>
+<label>Тип счёта<input value="Расходы · EXPENSES" readonly></label>
+<button class="btn full" style="margin-top:12px">Создать статью в iiko</button></form></div>
+{% endif %}
 {% if cur in ('chart','accounts','categories') %}<form method="get" class="card"><input type="hidden" name="tab" value="{{ cur }}"><label>Поиск<input name="q" value="{{ q }}" placeholder="Название или код" type="search"></label></form>
 <div class="card list">{% for r in rows %}<div class="li"><div style="min-width:0"><b>{{ r.name }}</b><br><small class="muted">{{ r.code }}{% if r.parent %} · {{ r.parent }}{% endif %}</small></div>{% if r.type %}<span class="pill">{{ r.type }}</span>{% endif %}</div>{% else %}<div class="empty">Ничего не найдено.</div>{% endfor %}</div>{% endif %}
 <details class="card"><summary>Ответ iiko API</summary><pre style="overflow:auto;font-size:12px;white-space:pre-wrap">{{ raw }}</pre></details>"""
