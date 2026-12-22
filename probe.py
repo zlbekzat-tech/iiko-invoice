@@ -168,6 +168,29 @@ def run_finance_discovery(core):
                 except Exception as e:
                     log("metadata_error", path, type(e).__name__)
 
+            # Check the matching iikoWeb tenant hostname without sending credentials.
+            try:
+                slug = host.split(".")[0]
+                web_host = slug + ".iikoweb.ru"
+                wr = requests.get("https://" + web_host + "/", timeout=15,
+                                  allow_redirects=True)
+                title = re.search(r"<title[^>]*>(.*?)</title>", wr.text or "", re.I | re.S)
+                title_text = re.sub(r"\\s+", " ", title.group(1)).strip()[:120] if title else ""
+                forms = re.findall(r"<form[^>]*>", (wr.text or "")[:50000], re.I)
+                inputs = re.findall(r"<input[^>]*>", (wr.text or "")[:50000], re.I)
+                safe_inputs = []
+                for tag in inputs[:20]:
+                    nm = re.search(r"name=['\\\"]([^'\\\"]+)", tag, re.I)
+                    typ = re.search(r"type=['\\\"]([^'\\\"]+)", tag, re.I)
+                    safe_inputs.append((nm.group(1) if nm else "", typ.group(1) if typ else ""))
+                log("iikoweb_candidate", web_host, wr.status_code,
+                    "final_host", urlparse(wr.url).netloc,
+                    "final_path", urlparse(wr.url).path,
+                    "title", title_text, "forms", len(forms),
+                    "inputs", safe_inputs)
+            except Exception as e:
+                log("iikoweb_candidate_error", type(e).__name__, str(e)[:180])
+
             # Accounts are read-only here; report only whether manual transactions are enabled.
             try:
                 r = iiko.get("/api/v2/entities/accounts/list", includeDeleted="false")
