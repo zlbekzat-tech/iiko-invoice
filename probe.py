@@ -95,3 +95,29 @@ def run_pnl(core):
                 log("pnl3", title, "HTTP", r.status_code, len(r.content), r.text[:2200].replace("\n", " "))
     except Exception as e:
         log("pnl3 error", str(e).split("key=")[0][:300])
+
+
+def run_service(core):
+    """Надбавка за обслуживание: на какие категории блюд она начислялась (только чтение, отчёт по продажам)."""
+    def log(*a):
+        print("PROBE", *a, flush=True)
+
+    try:
+        with core.Iiko() as iiko:
+            keys = sorted(iiko.get("/api/v2/reports/olap/columns", reportType="SALES").json())
+            log("svc поля надбавок:", [k for k in keys if any(w in k for w in ("Increase", "Surcharge", "Service", "Fee"))][:40])
+            log("svc поля блюд/сумм:", [k for k in keys if k.startswith(("Dish", "Discount", "fullSum", "Order.", "OrderType", "OrderIncrease"))][:60])
+            first = date.today().replace(day=1)
+            d1, d2 = (first - timedelta(days=1)).replace(day=1).isoformat(), first.isoformat()
+            flt = {"OpenDate.Typed": {"filterType": "DateRange", "periodType": "CUSTOM", "from": d1, "to": d2, "includeLow": "true", "includeHigh": "false"},
+                   "DeletedWithWriteoff": {"filterType": "IncludeValues", "values": ["NOT_DELETED"]},
+                   "OrderDeleted": {"filterType": "IncludeValues", "values": ["NOT_DELETED"]}}
+            tests = [("по типам надбавок", ["OrderIncrease.Type"], ["IncreaseSum", "DishDiscountSumInt"]),
+                     ("по категориям блюд", ["DishCategory"], ["IncreaseSum", "DishDiscountSumInt"]),
+                     ("по группам блюд", ["DishGroup"], ["IncreaseSum", "DishDiscountSumInt"])]
+            for title, group, agg in tests:
+                body = {"reportType": "SALES", "buildSummary": "false", "groupByRowFields": group, "groupByColFields": [], "aggregateFields": agg, "filters": flt}
+                r = requests.post(f"{iiko.url}/api/v2/reports/olap", params={"key": iiko.key}, json=body, verify=iiko.verify, timeout=180)
+                log("svc", title, "HTTP", r.status_code, len(r.content), r.text[:2400].replace("\n", " "))
+    except Exception as e:
+        log("svc error", str(e).split("key=")[0][:300])
