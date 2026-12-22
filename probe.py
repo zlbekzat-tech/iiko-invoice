@@ -73,7 +73,7 @@ def run_accept(core):
 
 
 def run_pnl(core):
-    """Проверка данных для отчёта о прибылях и убытках: поля отчёта по проводкам и пробный запрос (только чтение)."""
+    """Проверка данных для отчёта о прибылях и убытках: поля отчёта по проводкам и пробные запросы (только чтение)."""
     def log(*a):
         print("PROBE", *a, flush=True)
 
@@ -81,14 +81,15 @@ def run_pnl(core):
         with core.Iiko() as iiko:
             cols = iiko.get("/api/v2/reports/olap/columns", reportType="TRANSACTIONS").json()
             keys = sorted(cols) if isinstance(cols, dict) else []
-            log("pnl поля счетов:", [k for k in keys if k.startswith("Account") or "Contr" in k][:30])
-            log("pnl прочие поля:", [k for k in keys if k.startswith(("Sum", "Amount", "DateTime", "Date", "Type", "Transaction", "Session", "Department", "Product"))][:40])
-            d1, d2 = (date.today().replace(day=1) - timedelta(days=1)).replace(day=1).isoformat(), date.today().replace(day=1).isoformat()
-            for group in (["Account.Type", "Account.Name"], ["Account.AccountHierarchyTop", "Account.Type"]):
-                body = {"reportType": "TRANSACTIONS", "buildSummary": "false", "groupByRowFields": group, "groupByColFields": [], "aggregateFields": ["Sum"],
-                        "filters": {"DateTime.DateTyped": {"filterType": "DateRange", "periodType": "CUSTOM", "from": d1, "to": d2,
-                                                          "includeLow": "true", "includeHigh": "false"}}}
-                r = requests.post(f"{iiko.url}/api/v2/reports/olap", params={"key": iiko.key}, json=body, verify=iiko.verify, timeout=120)
-                log("pnl запрос", group, "HTTP", r.status_code, len(r.content), r.text[:1400].replace("\n", " "))
+            log("pnl2 суммы и документы:", [k for k in keys if k.startswith(("Sum", "Transaction", "Type", "Session", "Comment", "Document", "Counteragent", "Cash"))][:40])
+            log("pnl2 поля с Sum/Cost/Money:", [k for k in keys if any(w in k for w in ("Sum", "Cost", "Money", "Price"))][:30])
+            first = date.today().replace(day=1)
+            d1, d2 = (first - timedelta(days=1)).replace(day=1).isoformat(), first.isoformat()
+            flt = {"DateTime.DateTyped": {"filterType": "DateRange", "periodType": "CUSTOM", "from": d1, "to": d2, "includeLow": "true", "includeHigh": "false"}}
+            for agg in ("Amount", "Sum"):
+                for group in (["Account.Type", "Account.Group"], ["Account.AccountHierarchyTop", "Account.Type", "Account.Name"]):
+                    body = {"reportType": "TRANSACTIONS", "buildSummary": "false", "groupByRowFields": group, "groupByColFields": [], "aggregateFields": [agg], "filters": flt}
+                    r = requests.post(f"{iiko.url}/api/v2/reports/olap", params={"key": iiko.key}, json=body, verify=iiko.verify, timeout=120)
+                    log("pnl2 запрос", agg, group, "HTTP", r.status_code, len(r.content), r.text[:1500].replace("\n", " "))
     except Exception as e:
-        log("pnl error", str(e).split("key=")[0][:300])
+        log("pnl2 error", str(e).split("key=")[0][:300])
