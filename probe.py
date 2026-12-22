@@ -156,9 +156,11 @@ def run_iikoweb_asset_probe(core):
 
         page = session.get(base + "/navigator/index.html", timeout=(10, 45), allow_redirects=True)
         html = page.text or ""
-        assets = re.findall(r'src="([^"]+\\.js)"', html)
-        assets += re.findall(r'href="([^"]+\\.js)"', html)
-        assets = list(dict.fromkeys(assets))
+        scripts = re.findall(r"""<script[^>]+src=["']([^"']+)""", html, re.I)
+        modules = re.findall(r"""<link[^>]+rel=["']modulepreload["'][^>]+href=["']([^"']+)""", html, re.I)
+        assets = [u for u in dict.fromkeys(scripts + modules)
+                  if re.search(r"\.(?:js|mjs)(?:[?#]|$)", u, re.I)]
+        log("script_tags", scripts[:10], "modulepreload", modules[:10])
         log("page", page.status_code, "bytes", len(page.content),
             "path", urlparse(page.url).path, "assets", assets[:10])
 
