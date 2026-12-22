@@ -30,7 +30,7 @@ DESK = """<style>
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
 <section class="desk-summary"><div class="desk-total"><small>ВЫРУЧКА · {{ period_label|upper }}</small><strong>{{ total|money0 }} ₸</strong><span>{{ count }} кассовых смен</span></div>
 <div class="desk-breakdown"><div><small>НАЛИЧНЫЕ</small><b>{{ cash|money0 }}</b></div><div><small>КАРТА</small><b>{{ card|money0 }}</b></div><div><small>КРЕДИТ</small><b>{{ credit|money0 }}</b></div></div></section>
-<details class="desk-accordion"><summary><span>Кассовые смены</span><span class="desk-count">{{ count }} смен</span></summary>
+<details class="desk-accordion"><summary><span>Кассовые смены</span><span class="desk-accordion-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span></summary>
 {% for s in shift_rows %}<a class="desk-shift" href="/shifts/{{ s.id }}"><div class="desk-shift-top"><div><b>№{{ s.num }}</b><span>{{ s.date }} · {{ s.time }}</span></div><strong>{{ s.total|money0 }} ₸</strong></div><div class="desk-shift-bar"><i style="width:{{ s.width }}%"></i></div><div class="desk-shift-pay"><span>Нал. <b>{{ s.cash|money0 }}</b></span><span>Карта <b>{{ s.card|money0 }}</b></span><span>Кредит <b>{{ s.credit|money0 }}</b></span></div><div class="desk-shift-bottom"><span class="pill {{ s.status_class }}">{{ s.status }}</span>{% if s.diff|abs > 0.005 %}<span class="desk-diff">Разница {{ s.diff|money }}</span>{% endif %}<span class="desk-arrow">›</span></div></a>
 {% else %}<div class="empty"><b>Нет кассовых смен</b>За выбранный период данные не найдены.</div>{% endfor %}</details>{% endif %}"""
 
