@@ -121,3 +121,62 @@ def run_service(core):
                 log("svc", title, "HTTP", r.status_code, len(r.content), r.text[:2400].replace("\n", " "))
     except Exception as e:
         log("svc error", str(e).split("key=")[0][:300])
+
+
+
+def run_finance_discovery(core):
+    """Read-only discovery of the connected iikoServer UI/API metadata."""
+    import re
+    import requests
+    from urllib.parse import urlparse
+
+    def log(*parts):
+        print("FINANCE_DISCOVERY", *parts, flush=True)
+
+    try:
+        with core.Iiko() as iiko:
+            host = urlparse(iiko.url).netloc
+            log("server", host, "base_path", urlparse(iiko.url).path)
+            try:
+                r = requests.get(iiko.url + "/", params={"key": iiko.key},
+                                 verify=iiko.verify, timeout=20, allow_redirects=True)
+                ctype = r.headers.get("Content-Type", "")
+                html = r.text[:25000] if "text" in ctype or "html" in ctype else ""
+                scripts = re.findall(r'<script[^>]+src=["\\']([^"\\']+)', html, re.I)
+                log("root", r.status_code, ctype, "final_path", urlparse(r.url).path,
+                    "scripts", scripts[:20])
+            except Exception as e:
+                log("root_error", type(e).__name__)
+
+            # Only GET routes that expose API metadata; no writes or guessed transaction calls.
+            paths = (
+                "/swagger-ui.html", "/swagger-ui/index.html", "/v2/api-docs",
+                "/api-docs", "/swagger.json", "/api/swagger.json",
+                "/api/v2/swagger.json", "/openapi.json", "/api/openapi.json",
+                "/api/docs", "/api"
+            )
+            for path in paths:
+                try:
+                    r = requests.get(iiko.url + path, params={"key": iiko.key},
+                                     verify=iiko.verify, timeout=12, allow_redirects=False)
+                    ctype = r.headers.get("Content-Type", "")
+                    body = (r.text or "")[:1200].replace("\\n", " ").replace("\\r", " ")
+                    if r.status_code == 200 or "json" in ctype.lower():
+                        log("metadata", path, r.status_code, ctype, body[:700])
+                    else:
+                        log("metadata", path, r.status_code, ctype)
+                except Exception as e:
+                    log("metadata_error", path, type(e).__name__)
+
+            # Accounts are read-only here; report only whether manual transactions are enabled.
+            try:
+                r = iiko.get("/api/v2/entities/accounts/list", includeDeleted="false")
+                data = r.json()
+                accounts = data if isinstance(data, list) else []
+                log("accounts", "count", len(accounts),
+                    "custom_transactions_allowed", sum(1 for a in accounts if a.get("customTransactionsAllowed")),
+                    "account_types", sorted({a.get("type", "") for a in accounts if isinstance(a, dict)}))
+            except Exception as e:
+                log("account_read_error", str(e).split("key=")[0][:250])
+    except Exception as e:
+        log("connection_error", str(e).split("key=")[0][:300])
