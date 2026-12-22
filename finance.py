@@ -202,6 +202,90 @@ def register(app):
             ui.flash("err", "Не удалось создать счёт: " + ui.scrub(exc)[:350])
         return redirect("/finance?tab=accounts")
 
+    @app.post("/finance/chart/create")
+    def finance_chart_create():
+        ui.check_csrf()
+        from datetime import datetime as dt
+        from zoneinfo import ZoneInfo
+        import db
+        import iiko_cloud
+        f = request.form
+        try:
+            name = f.get("name", "").strip()
+            code = f.get("code", "").strip()
+            description = f.get("description", "").strip()[:250]
+            parent_id = f.get("parent_id", "").strip()
+
+            if not name:
+                raise ValueError("Укажите название статьи.")
+            if len(name) > 120:
+                raise ValueError("Название статьи не должно превышать 120 символов.")
+            if len(code) > 30:
+                raise ValueError("Код счёта не должен превышать 30 символов.")
+
+            chart = load("chart", force=True)
+            expenses = [item for item in chart if is_expense_account(item)]
+            normalized_name = name.casefold()
+            if any(pick(item, ("name", "title")).strip().casefold() == normalized_name for item in expenses):
+                raise ValueError("Статья с таким названием уже есть в плане счетов.")
+            if code and any(pick(item, ("code",)).strip().casefold() == code.casefold() for item in expenses):
+                raise ValueError("Такой код уже используется в разделе расходов.")
+
+            parent = None
+            if parent_id:
+                parent = next((item for item in expenses if pick(item, ("id",)) == parent_id), None)
+                if parent is None:
+                    raise ValueError("Родительская статья не найдена или относится к другому типу счетов.")
+
+            start_date = dt.now(ZoneInfo("Asia/Almaty")).date().isoformat()
+            payload = {
+                "name": name,
+                "description": description or name,
+                "type": "EXPENSES",
+                "startBalanceDate": start_date,
+                "startBalanceSum": 0,
+                "isCustomTransactionsAllowed": True,
+            }
+            if code:
+                payload["code"] = code
+            if parent_id:
+                payload["parentId"] = parent_id
+
+            result = iiko_cloud.finance_write("accounts", "create", payload)
+            _cache.pop("chart", None)
+            _cache.pop("accounts", None)
+            refreshed = load("chart", force=True)
+            created = next((
+                item for item in refreshed
+                if pick(item, ("name", "title")).strip().casefold() == normalized_name
+                and pick(item, ("accountType", "type")).strip().upper() == "EXPENSES"
+                and (not code or pick(item, ("code",)).strip() == code)
+            ), None)
+
+            audit_details = {
+                "name": name,
+                "code": code or None,
+                "account_type": "EXPENSES",
+                "parent_id": parent_id or None,
+                "parent_name": pick(parent, ("name", "title")) if parent else None,
+                "account_id": pick(created, ("id",)) if created else None,
+                "start_balance_date": start_date,
+                "start_balance_sum": 0,
+                "custom_transactions_allowed": True,
+                "verified_in_chart": created is not None,
+                "api_result": result,
+            }
+            db.audit("admin", "Создана статья расходов плана счетов iiko",
+                     "chart_of_accounts", pick(created, ("id",)) if created else "", audit_details)
+
+            if created is None:
+                ui.flash("err", "Запрос отправлен в iiko, но новая статья пока не появилась в списке. Обновите план счетов перед повторной отправкой.")
+            else:
+                ui.flash("ok", f"Статья «{name}» создана в плане счетов iiko.")
+        except Exception as exc:
+            ui.flash("err", "Не удалось создать статью: " + ui.scrub(exc)[:450])
+        return redirect("/finance?tab=chart")
+
     @app.post("/finance/expense/create")
     def finance_expense_create():
         ui.check_csrf()
