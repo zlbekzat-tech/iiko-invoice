@@ -121,6 +121,7 @@ def register(app):
         dto = request.args.get("to", today)
         err, rows, balance, postings, raw = None, [], [], [], ""
         chart_accounts = []
+        chart_parent_accounts = []
         finance_accounts = []
         expense_requests = []
         accounts = []
@@ -150,6 +151,13 @@ def register(app):
                 raw = json.dumps({"balance": bal, "postings": mov}, ensure_ascii=False, indent=2)[:12000]
             elif tab in ("chart", "accounts", "categories"):
                 items = load(tab)
+                if tab == "chart":
+                    chart_parent_accounts = [
+                        {"id": pick(i, ("id",)), "name": pick(i, ("name", "title")) or "(без названия)",
+                         "code": pick(i, ("code",))}
+                        for i in items
+                        if is_expense_account(i) and pick(i, ("id",))
+                    ]
                 names = {pick(i, ("id",)): pick(i, ("name", "title")) for i in items}
                 rows = [{"name": pick(i, ("name", "title")) or "(без названия)",
                          "code": pick(i, ("code", "number", "num")),
@@ -164,7 +172,8 @@ def register(app):
         return ui.render(PAGE(), "finance", "Финансы", ftabs=TABS, cur=tab, q=request.args.get("q", ""),
                          err=err, rows=rows, balance=balance, postings=postings, accounts=accounts,
                          selected_account=selected_account, at=at, dfrom=dfrom, dto=dto, today=today, datetime_local=datetime_local, raw=raw, chart_accounts=chart_accounts,
-                         finance_accounts=finance_accounts, expense_requests=expense_requests)
+                         finance_accounts=finance_accounts, expense_requests=expense_requests,
+                         chart_parent_accounts=chart_parent_accounts)
 
     @app.post("/finance/account/create")
     def finance_account_create():
