@@ -110,7 +110,3 @@ if os.getenv("COSTERA_PROBE_SERVICE", "0") == "1":
     threading.Thread(target=probe.run_service, args=(core,), daemon=True).start()
 if os.getenv("COSTERA_PROBE_ACCEPT", "0") == "1":
     threading.Thread(target=probe.run_accept, args=(core,), daemon=True).start()
-if os.getenv("COSTERA_PROBE_CLOUD_SPEC", "0") == "1":
-    threading.Thread(target=probe.run_cloud_spec_discovery, daemon=True).start()
-if os.getenv("COSTERA_PROBE_IIKOWEB_CHART", "0") == "1":
-    threading.Thread(target=probe.run_iikoweb_chart_discovery, args=(core,), daemon=True).start()
