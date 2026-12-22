@@ -1,5 +1,7 @@
 """Накладные: фото -> распознавание Claude -> проверка -> приходная накладная в iiko."""
 import difflib
+import json
+import re
 import os
 import tempfile
 import time
@@ -35,6 +37,13 @@ UPLOAD = """<div class="ph"><h1>Накладные</h1><p>Загрузите ф�
 <div id="thumbs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin:12px 0"></div>
 <button id="go" class="btn full" type="submit" disabled>Распознать</button></div></form>
 <p class="muted" style="margin:0 4px 16px"><small>Снимайте накладную целиком, при хорошем свете, без бликов: текст должен читаться.</small></p>
+<details class="card"><summary>Бесплатно: распознать в любом ИИ-чате (ChatGPT, Gemini, Claude)</summary>
+<ol style="padding-left:20px;margin:12px 0"><li style="margin:6px 0">Скопируйте подсказку: <button type="button" class="btn sec sm" id="copy-prompt">Скопировать</button></li>
+<li style="margin:6px 0">Отправьте в чат фото накладной вместе с этой подсказкой.</li><li style="margin:6px 0">Вставьте ответ чата сюда и проверьте накладную.</li></ol>
+<textarea id="prompt-text" rows="3" readonly style="font-size:12px">{{ prompt }}</textarea>
+<form method="post" action="/recognize-text" data-busy="Читаю ответ…" style="margin-top:12px">{{ csrf() }}<textarea name="text" rows="6" required placeholder="Вставьте сюда ответ чата"></textarea>
+<button class="btn full" type="submit" style="margin-top:10px">Проверить накладную</button></form>
+<script>document.getElementById('copy-prompt').addEventListener('click',function(){var t=document.getElementById('prompt-text');t.select();try{navigator.clipboard.writeText(t.value)}catch(e){document.execCommand('copy')}this.textContent='Скопировано';});</script></details>
 <div class="card"><h2>Последние загрузки</h2>
 {% for r in recent %}<div class="check"><i>{{ '✅' if r.status == 'ok' else '⚠️' }}</i><div style="flex:1"><b>№{{ r.number }}</b> · {{ r.supplier_name }}<br>
 <small class="muted">{{ r.ts|when }} · {{ r.total|money }}{% if r.status != 'ok' %} · {{ r.message }}{% endif %}</small></div></div>
@@ -106,6 +115,42 @@ def suggest(name, supplier_id, products, mapping):
     return None, "none"
 
 
+def parse_pasted(text):
+    """Накладная из ответа любого ИИ-чата: берёт JSON из текста (допускает ```json и пояснения вокруг)."""
+    t = re.sub(r"```(?:json)?", "", text or "").strip()
+    i, j = t.find("{"), t.rfind("}")
+    if i < 0 or j <= i:
+        raise ValueError("в ответе не найден JSON (текст в фигурных скобках)")
+    data = json.loads(t[i:j + 1])
+
+    def num(v):
+        if v in (None, ""):
+            return None
+        try:
+            return float(str(v).replace(" ", "").replace("\u00a0", "").replace(",", "."))
+        except ValueError:
+            return None
+
+    d = str(data.get("date") or "").strip()
+    m = re.match(r"^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$", d)
+    if m:
+        d = f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    items = []
+    for it in data.get("items") or []:
+        if not isinstance(it, dict) or not str(it.get("name") or "").strip():
+            continue
+        qty, price, total = num(it.get("qty")), num(it.get("price")), num(it.get("sum"))
+        if total is None and qty is not None and price is not None:
+            total = round(qty * price, 2)
+        if price is None and qty and total is not None:
+            price = round(total / qty, 4)
+        items.append({"name": str(it["name"]).strip(), "unit": str(it.get("unit") or "").strip(), "qty": qty, "price": price, "sum": total})
+    if not items:
+        raise ValueError("в накладной нет ни одной позиции")
+    return {"supplier_name": str(data.get("supplier_name") or ""), "supplier_inn": str(data.get("supplier_inn") or "") or None,
+            "number": str(data.get("number") or "").strip(), "date": d, "total": num(data.get("total")), "items": items}
+
+
 def to_num(s):
     return float(str(s).replace(" ", "").replace("\u00a0", "").replace(",", "."))
 
@@ -154,7 +199,7 @@ def register(app, core_mod):
 
     def upload_page(error=None):
         recent = db.q("SELECT * FROM invoices_log ORDER BY ts DESC LIMIT 8")
-        return ui.render(UPLOAD, "invoices", "Накладные", error=error, recent=recent)
+        return ui.render(UPLOAD, "invoices", "Накладные", error=error, recent=recent, prompt=getattr(core, "PROMPT", ""))
 
     @app.get("/invoices")
     def invoices_page():
@@ -200,27 +245,7 @@ document.getElementById('add-row').addEventListener('click',add);add();
                          default_store=os.getenv("IIKO_STORE_ID", ""),
                          today=datetime.now().strftime("%Y-%m-%d"))
 
-    @app.post("/recognize")
-    def recognize():
-        files = [f for f in request.files.getlist("photos") if f.filename]
-        if not files:
-            return upload_page("Выберите хотя бы одно фото.")
-        try:
-            with tempfile.TemporaryDirectory() as td:
-                paths = []
-                for i, f in enumerate(files):
-                    p = Path(td) / f"{i}.jpg"
-                    img = ImageOps.exif_transpose(Image.open(f.stream)).convert("RGB")
-                    img.thumbnail((2200, 2200))
-                    img.save(p, "JPEG", quality=85)
-                    paths.append(str(p))
-                inv = core.recognize(paths)
-            c = lookups()
-        except Exception as e:
-            text = ui.scrub(e)
-            if any(w in text.lower() for w in ("api_key", "api key", "authentication", "credit", "balance")):
-                text = "Распознавание недоступно: проверьте ключ Claude (ANTHROPIC_API_KEY) и баланс на console.anthropic.com. " + text[:120]
-            return upload_page("Не удалось обработать фото: " + text[:300])
+    def review(inv, c):
         items = inv.get("items") or []
         supplier = core.find_supplier(inv, c["suppliers"])
         sid = supplier["id"] if supplier else ""
@@ -247,6 +272,39 @@ document.getElementById('add-row').addEventListener('click',add);add();
                                      s=sid, n=str(inv.get("number")), d=str(inv.get("date"))))
         return ui.render(REVIEW, "invoices", "Проверка накладной", inv=inv, rows=rows, warnings=warnings, dup=dup, alert=PRICE_ALERT,
                          suppliers=c["suppliers"], supplier_id=sid, products=c["products"], stores=c["stores"], store_id=os.getenv("IIKO_STORE_ID", ""))
+
+    @app.post("/recognize")
+    def recognize():
+        files = [f for f in request.files.getlist("photos") if f.filename]
+        if not files:
+            return upload_page("Выберите хотя бы одно фото.")
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                paths = []
+                for i, f in enumerate(files):
+                    p = Path(td) / f"{i}.jpg"
+                    img = ImageOps.exif_transpose(Image.open(f.stream)).convert("RGB")
+                    img.thumbnail((2200, 2200))
+                    img.save(p, "JPEG", quality=85)
+                    paths.append(str(p))
+                inv = core.recognize(paths)
+            c = lookups()
+        except Exception as e:
+            text = ui.scrub(e)
+            if any(w in text.lower() for w in ("api_key", "api key", "authentication", "credit", "balance")):
+                text = "Распознавание по фото сейчас недоступно: не задан ключ Claude или нет баланса. Используйте бесплатный способ ниже (через ИИ-чат) или ручной ввод."
+            return upload_page("Не удалось обработать фото: " + text[:300])
+        return review(inv, c)
+
+    @app.post("/recognize-text")
+    def recognize_text():
+        ui.check_csrf()
+        try:
+            inv = parse_pasted(request.form.get("text", ""))
+            c = lookups()
+        except Exception as e:
+            return upload_page("Не удалось прочитать ответ чата: " + ui.scrub(e)[:200] + ". Проверьте, что вставлен ответ целиком.")
+        return review(inv, c)
 
     @app.post("/send")
     def send():
