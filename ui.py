@@ -198,8 +198,9 @@ th{font-size:10px}.list a,.list div.li{min-height:56px;font-weight:500}
  .actionbar{bottom:calc(84px + env(safe-area-inset-bottom))}
  .top{position:sticky;top:0;z-index:30;background:#fff!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;isolation:isolate}
  .top-in{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:12px}
- .logo,.logo *{filter:none!important;opacity:1!important;transform:none!important;backdrop-filter:none!important;-webkit-font-smoothing:antialiased;text-shadow:none!important}
- .tabs{bottom:0!important;padding:7px 7px calc(7px + env(safe-area-inset-bottom))!important}
+ .logo{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;font-weight:800!important;letter-spacing:.18em!important;text-rendering:geometricPrecision!important;-webkit-font-smoothing:antialiased!important;transform:translateZ(0)}
+ .logo,.logo *{filter:none!important;opacity:1!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;text-shadow:none!important;image-rendering:auto}
+ .tabs{bottom:-48px!important;padding:7px 7px calc(7px + env(safe-area-inset-bottom))!important}
  .desk-accordion>summary:after{content:none!important}
  .desk-accordion-icon{display:flex;align-items:center;justify-content:center;width:28px;height:28px;color:#777;transition:transform .2s ease}
  .desk-accordion-icon svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
