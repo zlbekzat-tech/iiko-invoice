@@ -66,17 +66,18 @@ def PAGE():
 <div class="chips">{% for k,l in ftabs %}<a class="chip {{ 'on' if k==cur }}" href="/finance?tab={{ k }}">{{ l }}</a>{% endfor %}</div>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 {% if cur == 'expenses' %}
-<div class="card"><h2>Новый расход</h2><p class="muted">Создаёт акт расхода услуг в iiko Cloud и проводит его. Это документ расхода/обязательства, а не отдельная кассовая выплата.</p>
+<div class="card"><h2>Новая расходная операция</h2>
+<p class="muted">Укажи счёт, с которого учитывается расход, расходную статью из плана счетов, дату и время операции.</p>
 <form method="post" action="/finance/expense/create">{{ csrf() }}
-<label>Дата документа<input type="date" name="date" value="{{ today }}" required></label>
-<label>Номер документа <span class="muted">(необязательно)</span><input name="number" maxlength="60"></label>
-<label>Контрагент<select name="counteragent" required><option value="">Выберите контрагента</option>{% for x in counteragents %}<option value="{{ x.id }}">{{ x.name }}{% if x.taxpayerIdNumber %} · БИН {{ x.taxpayerIdNumber }}{% endif %}</option>{% endfor %}</select></label>
-<label>Услуга / номенклатура<select name="product" required><option value="">Выберите услугу или номенклатуру</option>{% for x in products %}<option value="{{ x.id }}">{{ x.name }}{% if x.code %} · {{ x.code }}{% endif %}</option>{% endfor %}</select></label>
-<label>Статья расхода · только расходные счета<select name="revenueAccount" required><option value="">Выберите статью расхода</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
+<label>Дата и время проводки<input type="datetime-local" name="occurred_at" value="{{ datetime_local }}" required></label>
+<label>Финансовый счёт<select name="financial_account_id" required><option value="">Выберите счёт</option>{% for a in finance_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.type %} · {{ a.type }}{% endif %}</option>{% endfor %}</select></label>
+<label>Статья расхода из плана счетов<select name="expense_account_id" required><option value="">Выберите статью расхода</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
 <label>Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
-<label>Комментарий<input name="comment" maxlength="500"></label>
-<button class="btn full" style="margin-top:12px">Создать и провести расход в iiko</button></form></div>
-<div class="card"><p>Номер документа можно не заполнять. Контрагент и услуга выбираются из справочников iiko. Список статей ограничен счетами типа EXPENSES.</p><p>Выбор финансового счёта для немедленного списания не включён: акт расхода услуг сам по себе не является кассовой выплатой.</p></div>
+<label>Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
+<button class="btn full" style="margin-top:12px">Сохранить расход</button></form></div>
+<div class="card"><p><b>Важно:</b> операция сохраняется в COSTERA как неподтверждённая. Документ iiko не создаётся, остатки и проводки iiko не меняются. В публичном Cloud API нет подтверждённого метода создания произвольной ручной проводки.</p></div>
+<div class="card"><h2>Сохранённые расходы</h2>
+{% if expense_requests %}<div class="table"><table><tr><th>Дата и время</th><th>Счёт</th><th>Статья</th><th class="num">Сумма</th><th>Статус</th></tr>{% for r in expense_requests %}<tr><td>{{ r.occurred_at }}</td><td>{{ r.financial_account_name }}</td><td>{{ r.expense_account_name }}</td><td class="num">{{ r.amount }}</td><td><span class="pill">Локально · не проведён</span></td></tr>{% endfor %}</table></div>{% else %}<p class="muted">Пока нет сохранённых расходов.</p>{% endif %}</div>
 {% endif %}
 {% if cur == 'overview' %}
 <form method="get" class="card row"><input type="hidden" name="tab" value="overview"><label>Дата остатка<input type="date" name="at" value="{{ at }}"></label><label>С даты<input type="date" name="from" value="{{ dfrom }}"></label><label>По дату<input type="date" name="to" value="{{ dto }}"></label><button>Обновить</button></form>
@@ -101,24 +102,26 @@ def register(app):
         tab = tab if tab in dict(TABS) else "overview"
         q = request.args.get("q", "").strip().lower()
         today = date.today().isoformat()
+        from zoneinfo import ZoneInfo
+        from datetime import datetime as dt
+        datetime_local = dt.now(ZoneInfo("Asia/Almaty")).strftime("%Y-%m-%dT%H:%M")
         at = request.args.get("at", today)
         dfrom = request.args.get("from", (date.today() - timedelta(days=30)).isoformat())
         dto = request.args.get("to", today)
         err, rows, balance, postings, raw = None, [], [], [], ""
         chart_accounts = []
-        counteragents, products = [], []
+        finance_accounts = []
+        expense_requests = []
         accounts = []
         selected_account = request.args.get("account", "")
         try:
-            if tab in ("overview", "accounts"):
+            if tab in ("overview", "accounts", "expenses"):
                 accounts = load("accounts")
             if tab == "expenses":
                 chart_accounts = expense_accounts()
-                import iiko_cloud
-                counteragents = iiko_cloud.inventory_counteragents()
-                products = iiko_cloud.nomenclature_products()
-                counteragents = [{"id": pick(x, ("id", "counteragentId")), "name": pick(x, ("name", "company")) or "(без названия)", "taxpayerIdNumber": pick(x, ("taxpayerIdNumber",))} for x in counteragents if pick(x, ("id", "counteragentId")) and not x.get("isDeleted", False)]
-                products = [{"id": pick(x, ("productId", "id")), "name": pick(x, ("name", "productName")) or "(без названия)", "code": pick(x, ("code", "num"))} for x in products if pick(x, ("productId", "id")) and not x.get("isDeleted", False)]
+                finance_accounts = [{"id": pick(a, ("id", "accountId")), "name": pick(a, ("name", "title", "accountName")) or "(без названия)", "type": pick(a, ("type", "accountType"))} for a in accounts if pick(a, ("id", "accountId")) and not a.get("isDeleted", False)]
+                import db
+                expense_requests = db.q("SELECT * FROM finance_expense_requests ORDER BY created_at DESC LIMIT 50")
             if tab == "overview":
                 import iiko_cloud
                 oid = org_id()
@@ -149,8 +152,8 @@ def register(app):
             err = "Ошибка iiko Cloud: " + ui.scrub(exc)[:500]
         return ui.render(PAGE(), "finance", "Финансы", ftabs=TABS, cur=tab, q=request.args.get("q", ""),
                          err=err, rows=rows, balance=balance, postings=postings, accounts=accounts,
-                         selected_account=selected_account, at=at, dfrom=dfrom, dto=dto, today=today, raw=raw, chart_accounts=chart_accounts,
-                         counteragents=counteragents, products=products)
+                         selected_account=selected_account, at=at, dfrom=dfrom, dto=dto, today=today, datetime_local=datetime_local, raw=raw, chart_accounts=chart_accounts,
+                         finance_accounts=finance_accounts, expense_requests=expense_requests)
 
     @app.post("/finance/account/create")
     def finance_account_create():
@@ -182,51 +185,50 @@ def register(app):
     @app.post("/finance/expense/create")
     def finance_expense_create():
         ui.check_csrf()
-        import iiko_cloud
         from datetime import datetime as dt
+        from zoneinfo import ZoneInfo
+        import db
         f = request.form
         try:
-            doc_date = f.get("date", "")
-            dt.strptime(doc_date, "%Y-%m-%d")
+            occurred_raw = f.get("occurred_at", "").strip()
+            local_dt = dt.strptime(occurred_raw, "%Y-%m-%dT%H:%M").replace(tzinfo=ZoneInfo("Asia/Almaty"))
             amount = round(float(f.get("amount", "")), 2)
-            counteragent = f.get("counteragent", "").strip()
-            product = f.get("product", "").strip()
-            revenue_account = f.get("revenueAccount", "").strip()
-            valid_expense_ids = {pick(item, ("id",)) for item in expense_accounts()}
-            if amount <= 0 or not all((counteragent, product, revenue_account)):
-                raise ValueError("Заполните контрагента, услугу, статью и положительную сумму.")
-            import uuid
-            try:
-                counteragent = str(uuid.UUID(counteragent))
-            except (ValueError, TypeError, AttributeError):
-                raise ValueError("Контрагент должен быть указан UUID из iiko, а не названием или кодом.")
-            try:
-                product = str(uuid.UUID(product))
-            except (ValueError, TypeError, AttributeError):
-                raise ValueError("Услуга/номенклатура должна быть указана UUID из iiko, а не названием или кодом.")
-            if revenue_account not in valid_expense_ids:
-                raise ValueError("Выберите статью, относящуюся к расходам (тип EXPENSES).")
-            payload = {
-                "organizationId": org_id(),
-                "date": doc_date + "T12:00:00.000+05:00",
-                "counteragent": counteragent,
-                "comment": f.get("comment", "").strip()[:500],
-                "number": f.get("number", "").strip(),
-                "isAutomatic": False, "isEditable": True,
-                "items": [{"num": 1, "product": product, "amount": 1, "sum": amount, "vatPercent": 0, "revenueAccount": revenue_account}],
+            financial_account_id = f.get("financial_account_id", "").strip()
+            expense_account_id = f.get("expense_account_id", "").strip()
+            comment = f.get("comment", "").strip()[:500]
+            if amount <= 0:
+                raise ValueError("Сумма должна быть больше нуля.")
+            finance_accounts = load("accounts")
+            expense_chart = expense_accounts()
+            account_map = {
+                pick(a, ("id", "accountId")): pick(a, ("name", "title", "accountName")) or "(без названия)"
+                for a in finance_accounts if pick(a, ("id", "accountId")) and not a.get("isDeleted", False)
             }
-            created = iiko_cloud.finance_outgoing_service_create(payload)
-            document_id = pick(created, ("documentId", "id", "document_id"))
-            if not document_id and isinstance(created, dict):
-                nested = created.get("data") or created.get("document") or {}
-                if isinstance(nested, dict):
-                    document_id = pick(nested, ("documentId", "id", "document_id"))
-            if not document_id:
-                raise ValueError("iiko создал документ, но не вернул его ID. Проведение автоматически не запускалось; проверьте список актов расхода в iiko.")
-            posted = iiko_cloud.finance_outgoing_service_post(document_id)
-            import db
-            db.audit("admin", "Создан и проведён акт расхода iiko", "finance", document_id, {"amount": amount, "counteragent": counteragent, "product": product, "revenueAccount": revenue_account, "post_result": posted})
-            ui.flash("ok", "Акт расхода создан и проведён в iiko. ID: " + document_id)
+            expense_map = {
+                pick(a, ("id",)): pick(a, ("name", "title")) or "(без названия)"
+                for a in expense_chart if pick(a, ("id",))
+            }
+            if financial_account_id not in account_map:
+                raise ValueError("Выберите финансовый счёт из списка iiko.")
+            if expense_account_id not in expense_map:
+                raise ValueError("Выберите расходную статью из плана счетов iiko.")
+            request_id = db.uid()
+            occurred_at = local_dt.isoformat(timespec="minutes")
+            db.ex(
+                """INSERT INTO finance_expense_requests
+                   (id, organization_id, occurred_at, financial_account_id, financial_account_name,
+                    expense_account_id, expense_account_name, amount, comment, usr, status, created_at)
+                   VALUES (:id, :org, :occurred, :faid, :faname, :eaid, :eaname, :amount, :comment, :usr, :status, :created)""",
+                id=request_id, org=org_id(), occurred=occurred_at,
+                faid=financial_account_id, faname=account_map[financial_account_id],
+                eaid=expense_account_id, eaname=expense_map[expense_account_id],
+                amount=amount, comment=comment, usr="admin",
+                status="saved_local_only", created=db.now(),
+            )
+            db.audit("admin", "Расход сохранён локально, не проведён в iiko", "finance_expense_request", request_id,
+                     {"occurred_at": occurred_at, "financial_account_id": financial_account_id,
+                      "expense_account_id": expense_account_id, "amount": amount})
+            ui.flash("ok", "Расход сохранён в COSTERA. В iiko он не проведён и остатки не изменены.")
         except Exception as exc:
-            ui.flash("err", "Не удалось провести расход: " + ui.scrub(exc)[:450])
+            ui.flash("err", "Не удалось сохранить расход: " + ui.scrub(exc)[:450])
         return redirect("/finance?tab=expenses")
