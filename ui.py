@@ -10,11 +10,11 @@ LOGO = ('<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 55 18 32 32 
         '<path d="m9 24 23 14 23-14v12L32 50 9 36Z" fill="#16B6A7"/><path d="m9 42 23 14 23-14v9L32 64 9 51Z" fill="#F7FAFC"/></svg>')
 
 ICONS = {
-    "desk": '<path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/>',
-    "shifts": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    "invoices": '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
-    "finance": '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
-    "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    "desk": '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+    "shifts": '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M7 6V4h10v2M7 11h2m3 0h2m3 0h1M8 15h8"/>',
+    "invoices": '<circle cx="12" cy="12" r="10"/><path d="M12 7v10M7 12h10"/>',
+    "finance": '<path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"/>',
+    "menu": '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
 }
 TABS = [("desk", "/desk", "Стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
         ("finance", "/finance", "Финансы"), ("menu", "/menu", "Меню")]
@@ -24,7 +24,10 @@ DNAV = [("desk", "/desk", "Рабочий стол"), ("shifts", "/shifts", "С�
 
 BASE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#102536"><meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#102536"><meta name="color-scheme" content="light">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="COSTERA"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -98,6 +101,57 @@ border-radius:18px;padding:12px 14px;box-shadow:0 6px 24px #10253630;margin-top:
  .tabs svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
  .tabs a.on{color:#fff;background:#ffffff1c}.tabs a.on svg{stroke:#27c2b8}
  .actionbar{bottom:calc(72px + env(safe-area-inset-bottom))}
+}
+body.bare .wrap{max-width:420px;padding-top:12vh}
+
+/* COSTERA · iPhone-first visual system */
+:root{color-scheme:light;--bg:#fff;--card:#fff;--text:#171717;--muted:#777;--line:#e7e7e7;--brand:#171717;--brand2:#333;--navy:#fff;--field:#fafafa;
+--ok:#16833d;--okbg:#eaf6ed;--warn:#936200;--warnbg:#fff5db;--bad:#c43a32;--badbg:#fff0ef;--shadow:none}
+@media(prefers-color-scheme:dark){:root{color-scheme:light;--bg:#fff;--card:#fff;--text:#171717;--muted:#777;--line:#e7e7e7;--brand:#171717;--brand2:#333;--navy:#fff;--field:#fafafa;--ok:#16833d;--okbg:#eaf6ed;--warn:#936200;--warnbg:#fff5db;--bad:#c43a32;--badbg:#fff0ef;--shadow:none}}
+body{background:#fff;color:#171717;font-family:"Overpass Mono","SFMono-Regular",Consolas,monospace;font-size:14px;line-height:1.5;letter-spacing:-.025em}
+.top{background:#fff;border-bottom:1px solid #ededed}
+.top-in{max-width:760px;padding:15px 20px}
+.logo{color:#111;font-size:17px;letter-spacing:.14em;font-weight:700}
+.logo span{width:25px;height:25px;filter:grayscale(1)}
+.logo svg{display:block}
+.wrap{max-width:760px;padding:22px 20px 120px}
+.ph{margin:10px 0 24px}.ph h1,h1{font-family:"Overpass Mono",monospace;font-weight:700;letter-spacing:-.07em;color:#111}
+.ph h1{font-size:30px}.ph p{font-size:13px;color:#777}
+h2{font-size:16px;letter-spacing:-.04em}
+.card{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:17px 0;margin:0 0 10px}
+.grid{gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.grid .card{padding:16px 10px;border:0;border-right:1px solid var(--line)}
+.grid .card:last-child{border-right:0}
+.metric small,label,th{font-family:"Overpass Mono",monospace;text-transform:uppercase;letter-spacing:.04em;font-size:10px;color:#777}
+.metric b{font-size:25px;font-weight:700;letter-spacing:-.06em}
+input,select,textarea{background:#fff;border:1px solid #dedede;border-radius:8px;font-family:inherit;font-size:14px;min-height:48px}
+input:focus,select:focus,textarea:focus{outline:1px solid #111;border-color:#111}
+.btn,button{background:#171717;color:#fff;border-radius:9px;font-family:inherit;font-size:13px;font-weight:600;letter-spacing:-.02em}
+.btn:active,button:active{background:#444}
+.btn.sec{color:#171717;border:1px solid #ddd;background:#fff}
+.chip{border-radius:7px;background:#fff;border:1px solid #ddd;font-family:inherit}
+.chip.on{background:#171717;border-color:#171717}
+.pill{border-radius:4px}
+.table{overflow-x:auto}table{min-width:520px}th,td{padding:12px 7px;border-bottom:1px solid #ececec}
+th{font-size:10px}.list a,.list div.li{min-height:56px;font-weight:500}
+.actionbar{border-radius:14px;border:1px solid #e7e7e7;background:#fff;box-shadow:0 8px 28px #00000012}
+.tabs{display:none}
+@media(max-width:820px){
+ .dnav,.out{display:none}.top-in{justify-content:flex-start;padding:12px 20px}
+ .wrap{padding:18px 20px calc(116px + env(safe-area-inset-bottom))}
+ .ph h1{font-size:29px}
+ .tabs{display:flex;position:fixed;left:18px;right:18px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:1000;
+  align-items:center;justify-content:space-around;gap:5px;background:rgba(255,255,255,.94);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border:1px solid #ededed;border-radius:999px;padding:7px;box-shadow:0 8px 30px #00000016}
+ .tabs a{flex:1;display:flex;align-items:center;justify-content:center;min-height:54px;padding:8px 3px;border-radius:999px;
+  color:#171717;text-decoration:none;font-size:0;font-weight:600}
+ .tabs a span{display:none}
+ .tabs svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ .tabs a.on{background:#252525;color:#fff}
+ .tabs a.on svg{stroke:#fff}
+ .tabs a[href="/invoices"] svg{width:31px;height:31px;stroke-width:1.9}
+ .actionbar{bottom:calc(84px + env(safe-area-inset-bottom))}
+ .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 body.bare .wrap{max-width:420px;padding-top:12vh}
 </style></head><body class="{{ 'bare' if bare }}">
