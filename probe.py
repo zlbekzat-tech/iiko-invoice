@@ -1,5 +1,6 @@
 """Разовый технический сбор образцов данных при запуске (только чтение). Вывод идёт в журнал сервиса."""
 import json
+import os
 from datetime import date, timedelta
 
 import requests
