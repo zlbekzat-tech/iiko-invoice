@@ -16,8 +16,8 @@ ICONS = {
     "finance": '<path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"/>',
     "menu": '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
 }
-TABS = [("desk", "/desk", "Стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
-        ("finance", "/finance", "Финансы"), ("menu", "/menu", "Меню")]
+TABS = [("desk", "/desk", "Стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Создать"),
+        ("menu", "/menu", "Профиль")]
 DNAV = [("desk", "/desk", "Рабочий стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
         ("finance", "/finance", "Финансы"), ("pnl", "/pnl", "ОПиУ"), ("autopilot", "/autopilot", "Автопилот"), ("refs", "/refs", "Справочники"), ("audit", "/audit", "Журнал"),
         ("diag", "/diagnostics", "Диагностика")]
