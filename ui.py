@@ -12,7 +12,7 @@ LOGO = ('<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 55 18 32 32 
 ICONS = {
     "desk": '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
     "shifts": '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M7 6V4h10v2M7 11h2m3 0h2m3 0h1M8 15h8"/>',
-    "invoices": '<circle cx="12" cy="12" r="10"/><path d="M12 7v10M7 12h10"/>',
+    "invoices": '<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h4"/>',
     "finance": '<path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"/>',
     "menu": '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
 }
