@@ -9,17 +9,30 @@ import db
 import shifts
 import ui
 
-DESK = """<div class="ph"><h1>Рабочий стол</h1><p>Что требует внимания и как идут продажи.</p></div>
-<div class="chips">{% for d,l in [(7,'7 дней'),(14,'14 дней'),(30,'30 дней')] %}<a class="chip {{ 'on' if d==days }}" href="/desk?days={{ d }}">{{ l }}</a>{% endfor %}<a class="chip" href="/invoices">+ Накладная</a></div>
-{% if not persistent %}<div class="note warn">База данных не подключена: комментарии, разнесение расходов и журнал пропадут при перезапуске сервиса (нужна переменная DATABASE_URL).</div>{% endif %}
+DESK = """<div class="ph desk-head">
+<div><h1>Рабочий стол</h1><p>Продажи и кассовые смены.</p></div>
+<nav class="period-switch">{% for d,l in [(7,'7д'),(14,'14д'),(30,'30д')] %}<a class="{{ 'on' if d==days }}" href="/desk?days={{ d }}">{{ l }}</a>{% endfor %}</nav>
+</div>
+{% if not persistent %}<div class="note warn">База данных не подключена: комментарии, разнесение расходов и журнал пропадут при перезапуске сервиса.</div>{% endif %}
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
-<div class="grid"><div class="card metric"><small>Выручка</small><b>{{ total|money0 }}</b></div><div class="card metric"><small>Наличные</small><b>{{ cash|money0 }}</b></div>
-<div class="card metric"><small>Карта</small><b>{{ card|money0 }}</b></div><div class="card metric"><small>Кредит</small><b>{{ credit|money0 }}</b></div><div class="card metric"><small>Смен</small><b>{{ count }}</b></div></div>
-<div class="two"><div class="card"><h2>Задачи ({{ tasks|length }})</h2>
-{% for t in tasks %}<a class="check" style="color:inherit;text-decoration:none" href="/shifts/{{ t.id }}"><i>{{ '🔴' if t.kind == 'bad' else '🟡' }}</i><div style="flex:1"><b>Смена №{{ t.num }}</b> · {{ t.label }}<br><small class="muted">{{ t.when|when }} · {{ t.text }}</small></div><span class="muted">›</span></a>
-{% else %}<div class="empty"><b>Всё в порядке</b>Непринятых смен, расхождений и неразнесённых расходов нет.</div>{% endfor %}</div>
-<div class="card"><h2>Выручка по дням</h2>{% for d,v,w in days_rows %}<div style="display:grid;grid-template-columns:48px 1fr 92px;gap:8px;align-items:center;margin:9px 0"><span>{{ d[8:10] }}.{{ d[5:7] }}</span><div class="bar"><i style="width:{{ w }}%"></i></div><span class="num">{{ v|money0 }}</span></div>
-{% else %}<div class="empty">Нет данных за период.</div>{% endfor %}<p class="muted" style="margin:10px 0 0"><small>Продажи по кассовым сменам: наличные + карта + кредит.</small></p></div></div>{% endif %}"""
+<section class="desk-summary">
+<div class="desk-total"><small>ВЫРУЧКА ЗА {{ days }} ДНЕЙ</small><strong>{{ total|money0 }} ₸</strong><span>{{ count }} кассовых смен</span></div>
+<div class="desk-breakdown">
+<div><small>НАЛИЧНЫЕ</small><b>{{ cash|money0 }}</b></div>
+<div><small>КАРТА</small><b>{{ card|money0 }}</b></div>
+<div><small>КРЕДИТ</small><b>{{ credit|money0 }}</b></div>
+</div></section>
+<section class="desk-shifts">
+<div class="desk-section-head"><h2>Кассовые смены</h2><a href="/shifts">Все смены <span>›</span></a></div>
+{% for s in shift_rows %}
+<a class="desk-shift" href="/shifts/{{ s.id }}">
+<div class="desk-shift-top"><div><b>№{{ s.num }}</b><span>{{ s.date }} · {{ s.time }}</span></div><strong>{{ s.total|money0 }} ₸</strong></div>
+<div class="desk-shift-bar"><i style="width:{{ s.width }}%"></i></div>
+<div class="desk-shift-pay"><span>Нал. <b>{{ s.cash|money0 }}</b></span><span>Карта <b>{{ s.card|money0 }}</b></span><span>Кредит <b>{{ s.credit|money0 }}</b></span></div>
+<div class="desk-shift-bottom"><span class="pill {{ s.status_class }}">{{ s.status }}</span>{% if s.diff %}<span class="desk-diff">Разница: {{ s.diff|money }}</span>{% endif %}<span class="desk-arrow">›</span></div>
+</a>
+{% else %}<div class="empty"><b>Нет кассовых смен</b>За выбранный период данные не найдены.</div>{% endfor %}
+</section>{% endif %}"""
 
 DIAG = """<h1>Диагностика подключения</h1><p class="muted">Проверка идёт только на чтение. Если метод недоступен, функция, которая на него опирается, работать не будет, и мы увидим это сразу, а не по неверным данным.</p>
 <div class="card table"><table><tr><th>Проверка</th><th>Результат</th><th>Подробности</th></tr>
@@ -32,26 +45,44 @@ def register(app, core):
         days = request.args.get("days", type=int) or 7
         days = days if days in (7, 14, 30) else 7
         d2, d1 = date.today().isoformat(), (date.today() - timedelta(days=days)).isoformat()
-        err, tasks, by_day, rows = None, [], defaultdict(float), []
+        err, rows = None, []
         cash = card = credit = 0.0
+        shift_rows = []
         try:
             rows = shifts.enrich(shifts.load_list(core, d1, d2))
+            rows.sort(key=lambda r: str(r.get("openDate") or ""), reverse=True)
         except Exception as e:
             err = "Не удалось получить смены из iiko: " + ui.scrub(e)
         for r in rows:
-            cash += shifts.num(r, "salesCash"); card += shifts.num(r, "salesCard"); credit += shifts.num(r, "salesCredit")
-            by_day[str(r.get("openDate"))[:10]] += shifts.num(r, "salesCash") + shifts.num(r, "salesCard") + shifts.num(r, "salesCredit")
-            base = {"id": r["_id"], "num": r.get("sessionNumber") or "—", "when": r.get("openDate")}
-            if r["_unaccepted"]:
-                tasks.append({**base, "kind": "warn", "label": "Не принята", "text": "Закрыта, но не принята в iiko Office."})
-            if abs(r["_diff"]) > 0.005:
-                tasks.append({**base, "kind": "bad", "label": "Расхождение", "text": f"Разница по кассе: {ui.money(r['_diff'])}."})
-            if r["_unalloc"] > 0.005:
-                tasks.append({**base, "kind": "warn", "label": "Расходы", "text": f"Не разнесено: {ui.money(r['_unalloc'])}."})
-        top = max(by_day.values(), default=0)
-        days_rows = [(d, v, round(v / top * 100, 1) if top else 0) for d, v in sorted(by_day.items())]
-        return ui.render(DESK, "desk", "Рабочий стол", days=days, err=err, tasks=tasks, total=cash + card + credit, cash=cash, card=card,
-                         credit=credit, count=len(rows), days_rows=days_rows, persistent=db.PERSISTENT)
+            sc = shifts.num(r, "salesCash")
+            sb = shifts.num(r, "salesCard")
+            sk = shifts.num(r, "salesCredit")
+            total = sc + sb + sk
+            cash += sc
+            card += sb
+            credit += sk
+            opened = str(r.get("openDate") or "")
+            status = "Открыта" if not r.get("closeDate") else {
+                "ACCEPTED": "Принята", "UNACCEPTED": "Не принята",
+                "HASWARNINGS": "Есть замечания"
+            }.get(str(r.get("sessionStatus") or ""), str(r.get("sessionStatus") or "Закрыта"))
+            status_class = "ok" if status == "Принята" else ("warn" if status in ("Открыта", "Не принята", "Есть замечания") else "")
+            shift_rows.append({
+                "id": r["_id"], "num": r.get("sessionNumber") or "—",
+                "date": f"{opened[8:10]}.{opened[5:7]}" if len(opened) >= 10 else "—",
+                "time": opened[11:16] if len(opened) >= 16 else "",
+                "total": total, "cash": sc, "card": sb, "credit": sk,
+                "status": status, "status_class": status_class,
+                "diff": abs(shifts.num(r, "cashDiff")) > 0.005,
+                "width": 0, "_total": total
+            })
+        peak = max((s["_total"] for s in shift_rows), default=0)
+        for s in shift_rows:
+            s["width"] = round(s["_total"] / peak * 100) if peak else 0
+            del s["_total"]
+        return ui.render(DESK, "desk", "Рабочий стол", days=days, err=err, shift_rows=shift_rows,
+                         total=cash + card + credit, cash=cash, card=card, credit=credit,
+                         count=len(rows), persistent=db.PERSISTENT)
 
     def diagnostics():
         results, today = [], date.today().isoformat()
