@@ -28,6 +28,7 @@ SCHEMA = [
     "CREATE TABLE IF NOT EXISTS mapping (k TEXT PRIMARY KEY, product_id TEXT)",
     "CREATE TABLE IF NOT EXISTS invoices_log (id TEXT PRIMARY KEY, ts TEXT, usr TEXT, supplier_id TEXT, supplier_name TEXT, number TEXT, inv_date TEXT, total NUMERIC(14,2), status TEXT, message TEXT)",
     "CREATE TABLE IF NOT EXISTS price_history (id TEXT PRIMARY KEY, product_id TEXT, supplier_id TEXT, ts TEXT, price NUMERIC(14,4))",
+    "CREATE TABLE IF NOT EXISTS finance_expense_requests (id TEXT PRIMARY KEY, organization_id TEXT, occurred_at TEXT, financial_account_id TEXT, financial_account_name TEXT, expense_account_id TEXT, expense_account_name TEXT, amount NUMERIC(14,2), comment TEXT, usr TEXT, status TEXT, created_at TEXT)",
 ]
 
 
