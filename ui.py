@@ -7,7 +7,7 @@ from jinja2 import DictLoader, Environment
 from markupsafe import Markup
 
 LOGO = ('<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 55 18 32 32 9 18Z" fill="#F7FAFC"/>'
-        '<path d="m9 24 23 14 23-14v12L32 50 9 36Z" fill="#16B6A7"/><path d="m9 42 23 14 23-14v9L32 64 9 51Z" fill="#F7FAFC"/></svg>')
+        '<path d="m9 24 23 14 23-14v12L32 50 9 36Z" fill="#171717"/><path d="m9 42 23 14 23-14v9L32 64 9 51Z" fill="#F7FAFC"/></svg>')
 
 ICONS = {
     "desk": '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
@@ -201,7 +201,8 @@ th{font-size:10px}.list a,.list div.li{min-height:56px;font-weight:500}
  .top-in{padding-top:10px!important;padding-bottom:10px!important}
  .logo{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;font-weight:800!important;letter-spacing:.18em!important;text-rendering:geometricPrecision!important;-webkit-font-smoothing:antialiased!important;transform:translateZ(0)}
  .logo,.logo *{filter:none!important;opacity:1!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;text-shadow:none!important;image-rendering:auto}
- .tabs{left:5%!important;right:5%!important;width:90%!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;height:64px!important;min-height:64px!important;padding:5px!important;display:flex!important;align-items:center!important;gap:2px!important;border:1px solid #e8e8e8!important;border-radius:999px!important;background:#fff!important;box-shadow:0 8px 30px #00000012!important}
+ .logo span svg{display:block;width:30px;height:30px}.logo span svg path:nth-child(2){fill:#171717!important}.logo span svg path:nth-child(1),.logo span svg path:nth-child(3){fill:#fff!important}
+ .tabs{left:5%!important;right:5%!important;width:90%!important;bottom:12px!important;height:64px!important;min-height:64px!important;padding:5px!important;display:flex!important;align-items:center!important;gap:2px!important;border:1px solid #e8e8e8!important;border-radius:999px!important;background:#fff!important;box-shadow:0 8px 30px #00000012!important}
  .tabs a{min-height:52px!important;height:52px!important;flex:1!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:5px 2px!important;border-radius:999px!important;color:#171717!important;background:transparent!important}
  .tabs a.on{background:#222!important;color:#fff!important}
  .tabs a.on svg{stroke:#fff!important}
