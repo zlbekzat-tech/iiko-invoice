@@ -239,3 +239,74 @@ def run_finance_discovery(core):
                 log("account_read_error", str(e).split("key=")[0][:250])
     except Exception as e:
         log("connection_error", str(e).split("key=")[0][:300])
+
+
+def run_cloud_spec_discovery():
+    """Read-only inspection of the current official iikoCloud OpenAPI specification."""
+    def log(*parts):
+        print("CLOUD_SPEC", *parts, flush=True)
+
+    spec_url = "https://api-ru.iiko.services/api-docs/docs"
+    try:
+        response = requests.get(spec_url, headers={"Accept": "application/json"}, timeout=(10, 90))
+        log("http", response.status_code, "content_type", response.headers.get("Content-Type", ""),
+            "bytes", len(response.content))
+        response.raise_for_status()
+        spec = response.json()
+        paths = spec.get("paths", {})
+        schemas = spec.get("components", {}).get("schemas", {})
+        finance_ops = []
+        schema_names = set()
+        for path, methods in paths.items():
+            if not path.startswith("/api/finance/"):
+                continue
+            for method, operation in methods.items():
+                if method.lower() not in ("get", "post", "put", "patch", "delete") or not isinstance(operation, dict):
+                    continue
+                request_schema = operation.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {})
+                response_schema = operation.get("responses", {}).get("200", {}).get("content", {}).get("application/json", {}).get("schema", {})
+                request_ref = request_schema.get("$ref", "").split("/")[-1]
+                response_ref = response_schema.get("$ref", "").split("/")[-1]
+                if request_ref:
+                    schema_names.add(request_ref)
+                if response_ref:
+                    schema_names.add(response_ref)
+                finance_ops.append({
+                    "method": method.upper(),
+                    "path": path,
+                    "summary": operation.get("summary", ""),
+                    "request": request_ref or request_schema.get("type", ""),
+                    "response": response_ref or response_schema.get("type", ""),
+                    "deprecated": bool(operation.get("deprecated", False)),
+                })
+        finance_ops.sort(key=lambda x: (x["path"], x["method"]))
+        log("openapi_version", spec.get("openapi", "unknown"), "finance_operations", len(finance_ops))
+        log("finance_paths", json.dumps(finance_ops, ensure_ascii=False, separators=(",", ":"))[:18000])
+
+        interesting = {
+            name for name in schemas
+            if any(term in name.lower() for term in ("transaction", "posting", "finance", "account", "service"))
+        }
+        selected = sorted(schema_names | interesting)
+        models = {}
+        for name in selected:
+            schema = schemas.get(name, {})
+            if not isinstance(schema, dict):
+                continue
+            properties = schema.get("properties", {})
+            fields = {}
+            for field, definition in properties.items():
+                if not isinstance(definition, dict):
+                    fields[field] = {}
+                    continue
+                item = {"type": definition.get("type", ""),
+                        "format": definition.get("format", ""),
+                        "description": definition.get("description", "")}
+                ref = definition.get("$ref")
+                if ref:
+                    item["ref"] = ref.split("/")[-1]
+                fields[field] = item
+            models[name] = {"required": schema.get("required", []), "properties": fields}
+        log("finance_schemas", json.dumps(models, ensure_ascii=False, separators=(",", ":"))[:18000])
+    except Exception as exc:
+        log("error", type(exc).__name__, str(exc)[:400])
