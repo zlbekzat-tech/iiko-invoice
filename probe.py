@@ -176,20 +176,13 @@ def run_iikoweb_asset_probe(core):
                     "length", head.headers.get("Content-Length", ""),
                     "type", head.headers.get("Content-Type", ""),
                     "final", urlparse(head.url).path)
-                response = session.get(url, headers={"Range":"bytes=0-1000000","Accept-Encoding":"identity"},
-                    timeout=(10, 25), allow_redirects=True, stream=True)
-                log("get_started", urlparse(url).path, response.status_code,
-                    "range", response.headers.get("Content-Range", ""),
-                    "length", response.headers.get("Content-Length", ""))
-                data = bytearray()
-                for chunk in response.iter_content(32768):
-                    if chunk:
-                        data.extend(chunk)
-                    if len(data) >= 1000000:
-                        break
-                source = bytes(data).decode("utf-8", errors="ignore")
+                response = session.get(url, headers={"Accept-Encoding":"gzip, deflate"},
+                    timeout=(10, 25), allow_redirects=True)
+                data = response.content
+                source = data.decode("utf-8", errors="ignore")
                 log("get", urlparse(url).path, response.status_code,
-                    "bytes", len(data), "range", response.headers.get("Content-Range", ""))
+                    "bytes", len(data), "encoding", response.headers.get("Content-Encoding", ""),
+                    "length", response.headers.get("Content-Length", ""))
                 for item in re.findall(r'["\']([^"\']{1,220})["\']', source):
                     low = item.lower()
                     if "/api/" in low:
