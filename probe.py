@@ -122,3 +122,76 @@ def run_service(core):
                 log("svc", title, "HTTP", r.status_code, len(r.content), r.text[:2400].replace("\n", " "))
     except Exception as e:
         log("svc error", str(e).split("key=")[0][:300])
+def run_iikoweb_asset_probe(core):
+    """Read-only inspection of authenticated iikoWeb JavaScript assets."""
+    import re
+    from urllib.parse import urljoin, urlparse
+
+    def log(*parts):
+        print("IIKOWEB_ASSET_PROBE", *parts, flush=True)
+
+    try:
+        with core.Iiko() as iiko:
+            slug = (urlparse(iiko.url).hostname or "").split(".")[0]
+        base = "https://" + slug + ".iikoweb.ru"
+        session = requests.Session()
+        session.headers.update({
+            "Accept": "application/json, text/html, */*",
+            "Accept-Language": "ru-RU",
+            "User-Agent": "Mozilla/5.0 COSTERA-read-only-discovery",
+            "Referer": base + "/navigator/index.html",
+        })
+        login = os.getenv("IIKO_LOGIN", "").strip()
+        password = os.getenv("IIKO_PASSWORD", "")
+        if login and password:
+            response = session.post(base + "/api/auth/login",
+                json={"login": login, "password": password},
+                timeout=(10, 30), allow_redirects=False)
+            log("login", response.status_code, "cookies", sorted(session.cookies.keys()))
+        auth = session.get(base + "/api/auth", timeout=(10, 30))
+        try:
+            log("auth", auth.status_code, "authorized", auth.json().get("authorized"))
+        except Exception:
+            log("auth", auth.status_code, "non_json")
+
+        page = session.get(base + "/navigator/index.html", timeout=(10, 45), allow_redirects=True)
+        html = page.text or ""
+        assets = re.findall(r'src="([^"]+\\.js)"', html)
+        assets += re.findall(r'href="([^"]+\\.js)"', html)
+        assets = list(dict.fromkeys(assets))
+        log("page", page.status_code, "bytes", len(page.content),
+            "path", urlparse(page.url).path, "assets", assets[:10])
+
+        routes = set()
+        terms = set()
+        for asset in assets[:10]:
+            url = urljoin(page.url, asset)
+            try:
+                head = session.head(url, timeout=(10, 25), allow_redirects=True)
+                log("head", urlparse(url).path, head.status_code,
+                    "length", head.headers.get("Content-Length", ""),
+                    "type", head.headers.get("Content-Type", ""),
+                    "final", urlparse(head.url).path)
+                response = session.get(url, headers={"Range":"bytes=0-5000000","Accept-Encoding":"identity"},
+                    timeout=(10, 90), allow_redirects=True, stream=True)
+                data = bytearray()
+                for chunk in response.iter_content(65536):
+                    if chunk:
+                        data.extend(chunk)
+                    if len(data) >= 5000000:
+                        break
+                source = bytes(data).decode("utf-8", errors="ignore")
+                log("get", urlparse(url).path, response.status_code,
+                    "bytes", len(data), "range", response.headers.get("Content-Range", ""))
+                for item in re.findall(r'["\']([^"\']{1,220})["\']', source):
+                    low = item.lower()
+                    if "/api/" in low:
+                        routes.add(item[:230])
+                    if any(term in low for term in ("account","posting","transaction","finance")):
+                        terms.add(item[:230])
+            except Exception as exc:
+                log("asset_error", urlparse(url).path, type(exc).__name__, str(exc)[:150])
+        log("routes", json.dumps(sorted(routes)[:160], ensure_ascii=False)[:14000])
+        log("terms", json.dumps(sorted(terms)[:160], ensure_ascii=False)[:14000])
+    except Exception as exc:
+        log("fatal", type(exc).__name__, str(exc)[:220])
