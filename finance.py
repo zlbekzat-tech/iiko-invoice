@@ -176,7 +176,6 @@ def register(app):
     def finance_expense_create():
         ui.check_csrf()
         import iiko_cloud
-        import uuid
         from datetime import datetime as dt
         f = request.form
         try:
@@ -193,7 +192,6 @@ def register(app):
                 raise ValueError("Выберите статью, относящуюся к расходам (тип EXPENSES).")
             payload = {
                 "organizationId": org_id(),
-                "documentId": str(uuid.uuid4()),
                 "date": doc_date + "T12:00:00.000+05:00",
                 "counteragent": counteragent,
                 "comment": f.get("comment", "").strip()[:500],
@@ -201,8 +199,14 @@ def register(app):
                 "isAutomatic": False, "isEditable": True,
                 "items": [{"num": 1, "product": product, "amount": 1, "sum": amount, "vatPercent": 0, "revenueAccount": revenue_account}],
             }
-            document_id = payload["documentId"]
-            iiko_cloud.finance_outgoing_service_create(payload)
+            created = iiko_cloud.finance_outgoing_service_create(payload)
+            document_id = pick(created, ("documentId", "id", "document_id"))
+            if not document_id and isinstance(created, dict):
+                nested = created.get("data") or created.get("document") or {}
+                if isinstance(nested, dict):
+                    document_id = pick(nested, ("documentId", "id", "document_id"))
+            if not document_id:
+                raise ValueError("iiko создал документ, но не вернул его ID. Проведение автоматически не запускалось; проверьте список актов расхода в iiko.")
             posted = iiko_cloud.finance_outgoing_service_post(document_id)
             import db
             db.audit("admin", "Создан и проведён акт расхода iiko", "finance", document_id, {"amount": amount, "counteragent": counteragent, "product": product, "revenueAccount": revenue_account, "post_result": posted})
