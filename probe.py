@@ -176,8 +176,15 @@ def run_iikoweb_asset_probe(core):
                     "length", head.headers.get("Content-Length", ""),
                     "type", head.headers.get("Content-Type", ""),
                     "final", urlparse(head.url).path)
-                response = session.get(url, headers={"Accept-Encoding":"gzip, deflate"},
-                    timeout=(10, 25), allow_redirects=True)
+                response = session.get(url, headers={
+                    "Accept":"*/*",
+                    "Accept-Encoding":"gzip, deflate",
+                    "Referer": page.url,
+                    "Sec-Fetch-Dest":"script",
+                    "Sec-Fetch-Mode":"no-cors",
+                    "Sec-Fetch-Site":"same-origin",
+                    "Connection":"close",
+                }, timeout=(10, 60), allow_redirects=True)
                 data = response.content
                 source = data.decode("utf-8", errors="ignore")
                 log("get", urlparse(url).path, response.status_code,
