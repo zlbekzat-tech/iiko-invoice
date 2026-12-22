@@ -1,37 +1,37 @@
-"""Финансы из iiko Cloud: план счетов, финансовые счета, статьи движения денег (просмотр)."""
+"""Финансовый кабинет COSTERA: справочники, остатки и движения iiko Cloud."""
 import json
 import time
+from datetime import date, timedelta
 
-from flask import request
+from flask import redirect, request
 
 import ui
 
-TABS = [("chart", "План счетов"), ("accounts", "Финансовые счета"), ("categories", "Статьи движения денег")]
+TABS = [("overview", "Обзор"), ("chart", "План счетов"), ("accounts", "Финансовые счета"), ("categories", "Статьи движения денег")]
 _cache = {}
-
-PAGE = """<div class="ph"><h1>Финансы</h1><p>Данные из iiko Cloud: план счетов, финансовые счета и статьи движения денег.</p></div>
-<a class="btn sec full" href="/pnl" style="margin-bottom:12px">Отчёт о прибылях и убытках →</a>
-<div class="chips">{% for k,l in ftabs %}<a class="chip {{ 'on' if k==cur }}" href="/finance?tab={{ k }}">{{ l }}</a>{% endfor %}</div>
-{% if err %}<div class="note err">{{ err }}</div>{% else %}
-<form method="get" class="card"><input type="hidden" name="tab" value="{{ cur }}"><label>Поиск<input name="q" value="{{ q }}" placeholder="Название или код" type="search"></label></form>
-{% if groups %}<div class="chips">{% for g,n in groups %}<span class="pill">{{ g }}: {{ n }}</span>{% endfor %}</div>{% endif %}
-<div class="card list">{% for r in rows %}<div class="li"><div style="min-width:0"><b>{{ r.name }}</b><br><small class="muted">{{ r.code }}{% if r.code and r.parent %} · {% endif %}{{ r.parent }}</small></div>
-{% if r.group %}<span class="pill">{{ r.group }}</span> {% endif %}{% if r.type %}<span class="pill">{{ r.type }}</span>{% endif %}</div>
-{% else %}<div class="empty"><b>Ничего не найдено</b>Измените запрос.</div>{% endfor %}</div>
-<details class="card"><summary>Данные iiko для проверки</summary><pre style="overflow:auto;font-size:12px;white-space:pre-wrap">{{ raw }}</pre></details>{% endif %}"""
 
 
 def pick(item, keys):
-    for k in keys:
-        v = item.get(k)
-        if v not in (None, "") and not isinstance(v, (dict, list)):
-            return str(v)
+    for key in keys:
+        value = item.get(key)
+        if value not in (None, "") and not isinstance(value, (dict, list)):
+            return str(value)
     return ""
 
 
-def load(kind):
+def list_rows(data):
+    if isinstance(data, list):
+        return [x for x in data if isinstance(x, dict)]
+    if isinstance(data, dict):
+        for key in ("items", "data", "rows", "accounts", "categories", "cashFlowCategories", "chartOfAccounts", "accountPostings", "transactions"):
+            if isinstance(data.get(key), list):
+                return [x for x in data[key] if isinstance(x, dict)]
+    return []
+
+
+def load(kind, force=False):
     hit = _cache.get(kind)
-    if hit and time.time() - hit[0] < 300:
+    if not force and hit and time.time() - hit[0] < 180:
         return hit[1]
     import iiko_cloud
     orgs = iiko_cloud.organizations()
@@ -41,28 +41,106 @@ def load(kind):
     return items
 
 
+def org_id():
+    import iiko_cloud
+    orgs = iiko_cloud.organizations()
+    if not orgs or not isinstance(orgs[0], dict) or not orgs[0].get("id"):
+        raise iiko_cloud.IikoCloudError("iiko Cloud не вернул организацию.")
+    return orgs[0]["id"]
+
+
+def PAGE():
+    return """<div class="ph"><h1>Финансы</h1><p>Финансовые счета, остатки, движения и справочники iiko Cloud.</p></div>
+<a class="btn sec full" href="/pnl" style="margin-bottom:12px">Отчёт о прибылях и убытках →</a>
+<div class="chips">{% for k,l in ftabs %}<a class="chip {{ 'on' if k==cur }}" href="/finance?tab={{ k }}">{{ l }}</a>{% endfor %}</div>
+{% if err %}<div class="note err">{{ err }}</div>{% endif %}
+{% if cur == 'overview' %}
+<form method="get" class="card row"><input type="hidden" name="tab" value="overview"><label>Дата остатка<input type="date" name="at" value="{{ at }}"></label><label>С даты<input type="date" name="from" value="{{ dfrom }}"></label><label>По дату<input type="date" name="to" value="{{ dto }}"></label><button>Обновить</button></form>
+{% if balance %}<div class="card"><h2>Остатки на {{ at }}</h2><div class="table"><table>{% for r in balance %}<tr><td>{{ r.name }}</td><td class="num"><b>{{ r.amount }}</b></td></tr>{% endfor %}</table></div></div>{% elif not err %}<div class="card empty">Нет данных по остаткам за выбранную дату.</div>{% endif %}
+<div class="card"><h2>Движения по счетам</h2><form method="get" class="row"><input type="hidden" name="tab" value="overview"><input type="hidden" name="at" value="{{ at }}"><label>Счёт<select name="account"><option value="">Все счета</option>{% for a in accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id==selected_account }}>{{ a.name }}</option>{% endfor %}</select></label><button>Показать</button></form>
+{% if postings %}<div class="table"><table><tr><th>Дата</th><th>Счёт</th><th>Операция</th><th>Статья</th><th class="num">Сумма</th></tr>{% for r in postings %}<tr><td>{{ r.date }}</td><td>{{ r.account }}</td><td>{{ r.name }}</td><td>{{ r.category }}</td><td class="num">{{ r.amount }}</td></tr>{% endfor %}</table></div>{% elif not err %}<p class="muted">За выбранный период движений нет.</p>{% endif %}</div>
+{% elif cur == 'accounts' %}
+<div class="card"><h2>Создать финансовый счёт</h2><form method="post" action="/finance/account/create">{{ csrf() }}
+<label>Название<input name="name" required maxlength="120"></label><label>Описание<input name="description" maxlength="250"></label>
+<label>Тип<select name="type" required><option value="cash">Наличные</option><option value="bank">Банковский</option><option value="other">Другой</option></select></label>
+<label>Дата начального остатка<input type="date" name="startBalanceDate" value="{{ today }}" required></label><label>Начальный остаток<input name="startBalanceSum" type="number" step="0.01" value="0" required></label><button class="btn full">Создать счёт в iiko</button></form></div>
+{% endif %}
+{% if cur in ('chart','accounts','categories') %}<form method="get" class="card"><input type="hidden" name="tab" value="{{ cur }}"><label>Поиск<input name="q" value="{{ q }}" placeholder="Название или код" type="search"></label></form>
+<div class="card list">{% for r in rows %}<div class="li"><div style="min-width:0"><b>{{ r.name }}</b><br><small class="muted">{{ r.code }}{% if r.parent %} · {{ r.parent }}{% endif %}</small></div>{% if r.type %}<span class="pill">{{ r.type }}</span>{% endif %}</div>{% else %}<div class="empty">Ничего не найдено.</div>{% endfor %}</div>{% endif %}
+<details class="card"><summary>Ответ iiko API</summary><pre style="overflow:auto;font-size:12px;white-space:pre-wrap">{{ raw }}</pre></details>"""
+
+
 def register(app):
     @app.get("/finance")
     def finance_page():
-        tab = request.args.get("tab", "chart")
-        tab = tab if tab in dict(TABS) else "chart"
+        tab = request.args.get("tab", "overview")
+        tab = tab if tab in dict(TABS) else "overview"
         q = request.args.get("q", "").strip().lower()
-        err, rows, groups, raw = None, [], [], ""
+        today = date.today().isoformat()
+        at = request.args.get("at", today)
+        dfrom = request.args.get("from", (date.today() - timedelta(days=30)).isoformat())
+        dto = request.args.get("to", today)
+        err, rows, balance, postings, raw = None, [], [], [], ""
+        accounts = []
+        selected_account = request.args.get("account", "")
         try:
-            items = load(tab)
-            names = {pick(i, ("id",)): pick(i, ("name", "title")) for i in items}
-            rows = [{"name": pick(i, ("name", "title")) or "(без названия)", "code": pick(i, ("code", "number", "num")),
-                     "type": pick(i, ("accountType", "type", "kind", "category")),
-                     "group": pick(i, ("accountGroup",)),
-                     "parent": names.get(pick(i, ("parentId", "parentAccountId", "parent", "groupId")), "")} for i in items]
-            counts = {}
-            for r in rows:
-                if r["type"]:
-                    counts[r["type"]] = counts.get(r["type"], 0) + 1
-            groups = sorted(counts.items(), key=lambda x: -x[1])
-            if q:
-                rows = [r for r in rows if q in (r["name"] + " " + r["code"]).lower()]
-            raw = json.dumps(items[:2], ensure_ascii=False, indent=1)[:2500]
-        except Exception as e:
-            err = "Не удалось получить данные из iiko Cloud: " + ui.scrub(e)[:300]
-        return ui.render(PAGE, "finance", "Финансы", ftabs=TABS, cur=tab, q=request.args.get("q", ""), err=err, rows=rows, groups=groups, raw=raw)
+            if tab in ("overview", "accounts"):
+                accounts = load("accounts")
+            if tab == "overview":
+                import iiko_cloud
+                oid = org_id()
+                bal = iiko_cloud.finance_balance(oid, at)
+                balance = [{"name": pick(x, ("accountName", "name", "account", "title")) or "Счёт",
+                            "amount": pick(x, ("balance", "sum", "amount", "balanceSum")) or "0"}
+                           for x in list_rows(bal)]
+                mov = iiko_cloud.finance_postings(oid, dfrom, dto, selected_account or None)
+                postings = [{"date": pick(x, ("date", "operationDate", "createdAt")),
+                             "account": pick(x, ("accountName", "account", "accountTitle")),
+                             "name": pick(x, ("name", "operation", "documentName", "comment")),
+                             "category": pick(x, ("cashFlowCategoryName", "categoryName", "cashFlowCategory")),
+                             "amount": pick(x, ("sum", "amount", "amountIn", "amountOut"))}
+                            for x in list_rows(mov)]
+                raw = json.dumps({"balance": bal, "postings": mov}, ensure_ascii=False, indent=2)[:12000]
+            elif tab in ("chart", "accounts", "categories"):
+                items = load(tab)
+                names = {pick(i, ("id",)): pick(i, ("name", "title")) for i in items}
+                rows = [{"name": pick(i, ("name", "title")) or "(без названия)",
+                         "code": pick(i, ("code", "number", "num")),
+                         "type": pick(i, ("accountType", "type", "kind", "category")),
+                         "parent": names.get(pick(i, ("parentId", "parentAccountId", "parent", "groupId")), "")}
+                        for i in items]
+                if q:
+                    rows = [r for r in rows if q in (r["name"] + " " + r["code"]).lower()]
+                raw = json.dumps(items[:5], ensure_ascii=False, indent=2)[:5000]
+        except Exception as exc:
+            err = "Ошибка iiko Cloud: " + ui.scrub(exc)[:500]
+        return ui.render(PAGE(), "finance", "Финансы", ftabs=TABS, cur=tab, q=request.args.get("q", ""),
+                         err=err, rows=rows, balance=balance, postings=postings, accounts=accounts,
+                         selected_account=selected_account, at=at, dfrom=dfrom, dto=dto, today=today, raw=raw)
+
+    @app.post("/finance/account/create")
+    def finance_account_create():
+        ui.check_csrf()
+        from datetime import date as date_type
+        import iiko_cloud
+        f = request.form
+        try:
+            name = f.get("name", "").strip()
+            kind = f.get("type", "")
+            start_date = f.get("startBalanceDate", "")
+            amount = float(f.get("startBalanceSum", ""))
+            if not name or kind not in ("cash", "bank", "other") or amount < 0:
+                raise ValueError("Проверьте название, тип и начальный остаток.")
+            date_type.fromisoformat(start_date)
+            result = iiko_cloud.finance_write("accounts", "create", {
+                "name": name, "description": f.get("description", "").strip(),
+                "type": kind, "startBalanceDate": start_date, "startBalanceSum": amount,
+            })
+            _cache.pop("accounts", None)
+            db_details = {"name": name, "type": kind, "startBalanceSum": amount, "result": result}
+            import db
+            db.audit("admin", "Создан финансовый счёт iiko", "finance", "", db_details)
+            ui.flash("ok", "Финансовый счёт создан в iiko.")
+        except Exception as exc:
+            ui.flash("err", "Не удалось создать счёт: " + ui.scrub(exc)[:350])
+        return redirect("/finance?tab=accounts")
