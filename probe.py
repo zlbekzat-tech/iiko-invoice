@@ -183,11 +183,26 @@ def run_finance_discovery(core):
                     nm = re.search(r"name=['\\\"]([^'\\\"]+)", tag, re.I)
                     typ = re.search(r"type=['\\\"]([^'\\\"]+)", tag, re.I)
                     safe_inputs.append((nm.group(1) if nm else "", typ.group(1) if typ else ""))
+                scripts = re.findall(r"<script[^>]+src=['\\\"]([^'\\\"]+)", wr.text or "", re.I)
+                links = re.findall(r"<link[^>]+href=['\\\"]([^'\\\"]+)", wr.text or "", re.I)
                 log("iikoweb_candidate", web_host, wr.status_code,
                     "final_host", urlparse(wr.url).netloc,
                     "final_path", urlparse(wr.url).path,
                     "title", title_text, "forms", len(forms),
-                    "inputs", safe_inputs)
+                    "inputs", safe_inputs, "scripts", scripts[:20],
+                    "links", links[:20])
+                from urllib.parse import urljoin
+                for src in scripts[:12]:
+                    try:
+                        sr = requests.get(urljoin(wr.url, src), timeout=20)
+                        js = sr.text[:800000] if sr.status_code == 200 else ""
+                        hits = sorted(set(re.findall(
+                            r"(?i)(?:https?://[^'\\\"\\\\s]+)?/[^'\\\"\\\\s]*(?:api|account|finance|posting|transaction|ledger)[^'\\\"\\\\s]*",
+                            js)))
+                        log("iikoweb_bundle", urlparse(sr.url).path, sr.status_code,
+                            "bytes", len(sr.content), "route_hits", hits[:120])
+                    except Exception as be:
+                        log("iikoweb_bundle_error", src[:100], type(be).__name__)
             except Exception as e:
                 log("iikoweb_candidate_error", type(e).__name__, str(e)[:180])
 
