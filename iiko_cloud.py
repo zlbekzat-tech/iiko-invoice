@@ -176,6 +176,28 @@ def finance_list(kind, organization_id=None):
         offset += limit
     return result
 
+def finance_outgoing_service_create(payload):
+    return post("/api/finance/v1/outgoing_service/create", payload)
+
+
+def finance_outgoing_service_post(document_id):
+    return post("/api/finance/v1/outgoing_service/post", {"documentId": document_id})
+
+
+def finance_outgoing_service_unpost(document_id):
+    return post("/api/finance/v1/outgoing_service/unpost", {"documentId": document_id})
+
+
+def finance_outgoing_service_cancel(document_id):
+    return post("/api/finance/v1/outgoing_service/cancel", {"documentId": document_id})
+
+
+def finance_outgoing_services(organization_id, date_from, date_to):
+    return post("/api/finance/v1/outgoing_service/list", {
+        "organizationId": organization_id, "from": date_from, "to": date_to,
+    })
+
+
 def olap_columns(report_type="SALES"):
     """Return current OLAP field metadata from the connected iiko server."""
     data = post("/api/reporting/v1/olap/columns/get", {"reportType": report_type})
