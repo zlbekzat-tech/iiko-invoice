@@ -490,6 +490,30 @@ def run_iikoweb_chart_discovery(core):
             log("app_page_error", type(exc).__name__)
             return
 
+        # The localized shell removes /ru-RU with JavaScript; fetch the actual SPA entry directly.
+        try:
+            spa_url = web_base + "/navigator/index.html"
+            spa = session.get(spa_url, timeout=(8, 30), allow_redirects=True)
+            spa_html = spa.text or ""
+            spa_scripts = re.findall(r"<script[^>]+src=['\"]([^'\"]+)", spa_html, re.I)
+            spa_modules = re.findall(
+                r"<link[^>]+rel=['\"]modulepreload['\"][^>]+href=['\"]([^'\"]+)",
+                spa_html, re.I
+            )
+            spa_links = re.findall(r"<link[^>]+href=['\"]([^'\"]+)", spa_html, re.I)
+            spa_assets = [u for u in dict.fromkeys(spa_scripts + spa_modules + spa_links)
+                          if re.search(r"\.(?:js|mjs)(?:[?#]|$)", u, re.I)]
+            log("spa_page", spa.status_code, "final_path", urlparse(spa.url).path,
+                "content_type", spa.headers.get("Content-Type", ""),
+                "html_bytes", len(spa.content), "script_count", len(spa_scripts),
+                "modulepreload_count", len(spa_modules), "js_assets", spa_assets[:50])
+            log("spa_html_preview", spa_html[:2200].replace("\n", " ").replace("\r", " "))
+            if spa.status_code == 200 and len(spa.content) >= len(page.content):
+                page = spa
+                assets = list(dict.fromkeys(assets + spa_assets))
+        except Exception as spa_exc:
+            log("spa_page_error", type(spa_exc).__name__)
+
         route_hits = set()
         keyword_hits = set()
         assets_read = 0
