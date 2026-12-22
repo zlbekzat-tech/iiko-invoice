@@ -7,7 +7,7 @@ from flask import redirect, request
 
 import ui
 
-TABS = [("overview", "Обзор"), ("chart", "План счетов"), ("accounts", "Финансовые счета"), ("categories", "Статьи движения денег")]
+TABS = [("overview", "Обзор"), ("expenses", "Расходы"), ("chart", "План счетов"), ("accounts", "Финансовые счета"), ("categories", "Статьи движения денег")]
 _cache = {}
 
 
@@ -54,6 +54,19 @@ def PAGE():
 <a class="btn sec full" href="/pnl" style="margin-bottom:12px">Отчёт о прибылях и убытках →</a>
 <div class="chips">{% for k,l in ftabs %}<a class="chip {{ 'on' if k==cur }}" href="/finance?tab={{ k }}">{{ l }}</a>{% endfor %}</div>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
+{% if cur == 'expenses' %}
+<div class="card"><h2>Новый расход</h2><p class="muted">Создаёт акт расхода услуг в iiko Cloud и проводит его. Это документ расхода/обязательства, а не отдельная кассовая выплата.</p>
+<form method="post" action="/finance/expense/create">{{ csrf() }}
+<label>Дата документа<input type="date" name="date" value="{{ today }}" required></label>
+<label>Номер документа<input name="number" maxlength="60"></label>
+<label>Контрагент · GUID из iiko<input name="counteragent" required></label>
+<label>Услуга / номенклатура · GUID из iiko<input name="product" required></label>
+<label>Статья расхода · счёт плана счетов<select name="revenueAccount" required><option value="">Выберите статью</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
+<label>Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
+<label>Комментарий<input name="comment" maxlength="500"></label>
+<button class="btn full" style="margin-top:12px">Создать и провести расход в iiko</button></form></div>
+<div class="card"><p>Для документа нужны GUID контрагента и услуги. Выбор финансового счёта для немедленного списания не включён: в структуре акта расхода услуг такого поля нет.</p></div>
+{% endif %}
 {% if cur == 'overview' %}
 <form method="get" class="card row"><input type="hidden" name="tab" value="overview"><label>Дата остатка<input type="date" name="at" value="{{ at }}"></label><label>С даты<input type="date" name="from" value="{{ dfrom }}"></label><label>По дату<input type="date" name="to" value="{{ dto }}"></label><button>Обновить</button></form>
 {% if balance %}<div class="card"><h2>Остатки на {{ at }}</h2><div class="table"><table>{% for r in balance %}<tr><td>{{ r.name }}</td><td class="num"><b>{{ r.amount }}</b></td></tr>{% endfor %}</table></div></div>{% elif not err %}<div class="card empty">Нет данных по остаткам за выбранную дату.</div>{% endif %}
@@ -81,11 +94,14 @@ def register(app):
         dfrom = request.args.get("from", (date.today() - timedelta(days=30)).isoformat())
         dto = request.args.get("to", today)
         err, rows, balance, postings, raw = None, [], [], [], ""
+        chart_accounts = []
         accounts = []
         selected_account = request.args.get("account", "")
         try:
             if tab in ("overview", "accounts"):
                 accounts = load("accounts")
+            if tab == "expenses":
+                chart_accounts = load("chart")
             if tab == "overview":
                 import iiko_cloud
                 oid = org_id()
@@ -116,7 +132,7 @@ def register(app):
             err = "Ошибка iiko Cloud: " + ui.scrub(exc)[:500]
         return ui.render(PAGE(), "finance", "Финансы", ftabs=TABS, cur=tab, q=request.args.get("q", ""),
                          err=err, rows=rows, balance=balance, postings=postings, accounts=accounts,
-                         selected_account=selected_account, at=at, dfrom=dfrom, dto=dto, today=today, raw=raw)
+                         selected_account=selected_account, at=at, dfrom=dfrom, dto=dto, today=today, raw=raw, chart_accounts=chart_accounts)
 
     @app.post("/finance/account/create")
     def finance_account_create():
@@ -144,3 +160,39 @@ def register(app):
         except Exception as exc:
             ui.flash("err", "Не удалось создать счёт: " + ui.scrub(exc)[:350])
         return redirect("/finance?tab=accounts")
+
+    @app.post("/finance/expense/create")
+    def finance_expense_create():
+        ui.check_csrf()
+        import iiko_cloud
+        from datetime import datetime as dt
+        f = request.form
+        try:
+            doc_date = f.get("date", "")
+            dt.strptime(doc_date, "%Y-%m-%d")
+            amount = round(float(f.get("amount", "")), 2)
+            counteragent = f.get("counteragent", "").strip()
+            product = f.get("product", "").strip()
+            revenue_account = f.get("revenueAccount", "").strip()
+            if amount <= 0 or not all((counteragent, product, revenue_account)):
+                raise ValueError("Заполните контрагента, услугу, статью и положительную сумму.")
+            payload = {
+                "organizationId": org_id(),
+                "date": doc_date + "T12:00:00.000+05:00",
+                "counteragent": counteragent,
+                "comment": f.get("comment", "").strip()[:500],
+                "number": f.get("number", "").strip(),
+                "isAutomatic": False, "isEditable": True,
+                "items": [{"num": 1, "product": product, "amount": 1, "sum": amount, "vatPercent": 0, "revenueAccount": revenue_account}],
+            }
+            created = iiko_cloud.finance_outgoing_service_create(payload)
+            document_id = created.get("documentId") if isinstance(created, dict) else None
+            if not document_id:
+                raise iiko_cloud.IikoCloudError("iiko не вернул documentId. Проверьте документы в iiko, чтобы исключить дубликат.")
+            posted = iiko_cloud.finance_outgoing_service_post(document_id)
+            import db
+            db.audit("admin", "Создан и проведён акт расхода iiko", "finance", document_id, {"amount": amount, "counteragent": counteragent, "product": product, "revenueAccount": revenue_account, "post_result": posted})
+            ui.flash("ok", "Акт расхода создан и проведён в iiko. ID: " + document_id)
+        except Exception as exc:
+            ui.flash("err", "Не удалось провести расход: " + ui.scrub(exc)[:450])
+        return redirect("/finance?tab=expenses")
