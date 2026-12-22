@@ -228,8 +228,8 @@ def register(app):
             normalized_name = name.casefold()
             if any(pick(item, ("name", "title")).strip().casefold() == normalized_name for item in expenses):
                 raise ValueError("Статья с таким названием уже есть в плане счетов.")
-            if code and any(pick(item, ("code",)).strip().casefold() == code.casefold() for item in expenses):
-                raise ValueError("Такой код уже используется в разделе расходов.")
+            if code and any(pick(item, ("code",)).strip().casefold() == code.casefold() for item in chart):
+                raise ValueError("Такой код уже используется в плане счетов.")
 
             parent = None
             if parent_id:
