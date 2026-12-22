@@ -144,6 +144,14 @@ def finance_balance(organization_id, balance_at):
 
 def finance_postings(organization_id, date_from, date_to, account_id=None):
     payload = {"organizationIds": [organization_id], "from": date_from, "to": date_to}
+    # iiko requires accountId to be a UUID. Ignore malformed/stale UI values
+    # rather than sending a request that fails with HTTP 400.
+    if account_id:
+        import uuid
+        try:
+            account_id = str(uuid.UUID(str(account_id)))
+        except (ValueError, TypeError, AttributeError):
+            account_id = None
     if account_id:
         payload["accountId"] = account_id
     return post("/api/finance/v1/account-posting/list", payload)
