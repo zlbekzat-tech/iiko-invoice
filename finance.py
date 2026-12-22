@@ -19,6 +19,17 @@ def pick(item, keys):
     return ""
 
 
+def is_expense_account(item):
+    """Only active expense accounts from the iiko chart of accounts."""
+    account_type = pick(item, ("accountType", "type", "kind")).strip().upper()
+    account_group = pick(item, ("accountGroup", "group")).strip().upper()
+    return account_type == "EXPENSES" and account_group in ("", "INCOME_EXPENSES") and not item.get("isDeleted", False)
+
+
+def expense_accounts():
+    return [item for item in load("chart") if is_expense_account(item)]
+
+
 def list_rows(data):
     if isinstance(data, list):
         return [x for x in data if isinstance(x, dict)]
@@ -58,14 +69,14 @@ def PAGE():
 <div class="card"><h2>Новый расход</h2><p class="muted">Создаёт акт расхода услуг в iiko Cloud и проводит его. Это документ расхода/обязательства, а не отдельная кассовая выплата.</p>
 <form method="post" action="/finance/expense/create">{{ csrf() }}
 <label>Дата документа<input type="date" name="date" value="{{ today }}" required></label>
-<label>Номер документа<input name="number" maxlength="60"></label>
+<label>Номер документа <span class="muted">(необязательно)</span><input name="number" maxlength="60"></label>
 <label>Контрагент · GUID из iiko<input name="counteragent" required></label>
 <label>Услуга / номенклатура · GUID из iiko<input name="product" required></label>
-<label>Статья расхода · счёт плана счетов<select name="revenueAccount" required><option value="">Выберите статью</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
+<label>Статья расхода · только расходные счета<select name="revenueAccount" required><option value="">Выберите статью расхода</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
 <label>Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
 <label>Комментарий<input name="comment" maxlength="500"></label>
 <button class="btn full" style="margin-top:12px">Создать и провести расход в iiko</button></form></div>
-<div class="card"><p>Для документа нужны GUID контрагента и услуги. Выбор финансового счёта для немедленного списания не включён: в структуре акта расхода услуг такого поля нет.</p></div>
+<div class="card"><p>Номер документа можно не заполнять. Контрагент и услуга обязательны для акта расхода услуг. Список статей ограничен счетами типа EXPENSES.</p><p>Выбор финансового счёта для немедленного списания не включён: акт расхода услуг сам по себе не является кассовой выплатой.</p></div>
 {% endif %}
 {% if cur == 'overview' %}
 <form method="get" class="card row"><input type="hidden" name="tab" value="overview"><label>Дата остатка<input type="date" name="at" value="{{ at }}"></label><label>С даты<input type="date" name="from" value="{{ dfrom }}"></label><label>По дату<input type="date" name="to" value="{{ dto }}"></label><button>Обновить</button></form>
@@ -101,7 +112,7 @@ def register(app):
             if tab in ("overview", "accounts"):
                 accounts = load("accounts")
             if tab == "expenses":
-                chart_accounts = load("chart")
+                chart_accounts = expense_accounts()
             if tab == "overview":
                 import iiko_cloud
                 oid = org_id()
@@ -175,8 +186,11 @@ def register(app):
             counteragent = f.get("counteragent", "").strip()
             product = f.get("product", "").strip()
             revenue_account = f.get("revenueAccount", "").strip()
+            valid_expense_ids = {pick(item, ("id",)) for item in expense_accounts()}
             if amount <= 0 or not all((counteragent, product, revenue_account)):
                 raise ValueError("Заполните контрагента, услугу, статью и положительную сумму.")
+            if revenue_account not in valid_expense_ids:
+                raise ValueError("Выберите статью, относящуюся к расходам (тип EXPENSES).")
             payload = {
                 "organizationId": org_id(),
                 "documentId": str(uuid.uuid4()),
