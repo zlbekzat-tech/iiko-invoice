@@ -184,6 +184,39 @@ def finance_list(kind, organization_id=None):
         offset += limit
     return result
 
+
+
+def inventory_counteragents():
+    """Load active counteragents for selecting by readable name."""
+    result, offset, limit = [], 0, 500
+    while True:
+        data = post("/api/inventory/v1/counteragents/list", {
+            "isDeleted": False, "limit": limit, "offset": offset,
+        })
+        page = data.get("counteragents", []) if isinstance(data, dict) else data if isinstance(data, list) else []
+        result.extend(x for x in page if isinstance(x, dict))
+        total = data.get("totalCount", len(result)) if isinstance(data, dict) else len(result)
+        if not page or len(result) >= total or len(page) < limit:
+            break
+        offset += limit
+    return result
+
+
+def nomenclature_products():
+    """Load active nomenclature products from iiko Cloud v2."""
+    result, offset, limit = [], 0, 500
+    while True:
+        data = post("/api/nomenclature/v2/product/list", {
+            "filters": [], "limit": limit, "offset": offset,
+        })
+        page = data.get("products", data.get("items", [])) if isinstance(data, dict) else data if isinstance(data, list) else []
+        result.extend(x for x in page if isinstance(x, dict))
+        total = data.get("totalCount", len(result)) if isinstance(data, dict) else len(result)
+        if not page or len(result) >= total or len(page) < limit:
+            break
+        offset += limit
+    return result
+
 def finance_outgoing_service_create(payload):
     return post("/api/finance/v1/outgoing_service/create", payload)
 
