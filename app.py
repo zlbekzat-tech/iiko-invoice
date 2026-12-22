@@ -9,6 +9,7 @@ from datetime import timedelta
 from flask import Flask, redirect, request, session
 
 import accept
+import autopilot
 import db
 import desk
 import finance
@@ -28,7 +29,7 @@ app.config["MAX_CONTENT_LENGTH"] = 60 * 1024 * 1024
 app.secret_key = os.getenv("SECRET_KEY") or hashlib.sha256(f"iiko|{APP_USER}|{APP_PASSWORD}".encode()).hexdigest()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=os.getenv("INSECURE_COOKIES") != "1", PERMANENT_SESSION_LIFETIME=timedelta(days=90))
-PUBLIC = ("/login", "/manifest.webmanifest", "/apple-touch-icon.png", "/icon-")
+PUBLIC = ("/login", "/manifest.webmanifest", "/apple-touch-icon.png", "/icon-", "/health", "/cron/")
 FAILS = {}
 
 LOGIN = """<div style="text-align:center;margin-bottom:18px"><div style="width:76px;height:76px;margin:0 auto;background:#102536;border-radius:20px;padding:14px">{{ logo|safe }}</div>
@@ -39,7 +40,7 @@ LOGIN = """<div style="text-align:center;margin-bottom:18px"><div style="width:7
 <button class="full btn" style="margin-top:16px" type="submit">Войти</button></form>"""
 
 MENU = """<div class="ph"><h1>Меню</h1></div>
-<div class="card list"><a href="/pnl">Прибыли и убытки<span class="arr">›</span></a><a href="/refs">Справочники<span class="arr">›</span></a><a href="/audit">Журнал действий<span class="arr">›</span></a>
+<div class="card list"><a href="/pnl">Прибыли и убытки<span class="arr">›</span></a><a href="/autopilot">Автопилот<span class="arr">›</span></a><a href="/refs">Справочники<span class="arr">›</span></a><a href="/audit">Журнал действий<span class="arr">›</span></a>
 <a href="/diagnostics">Диагностика подключения<span class="arr">›</span></a><a href="/logout">Выйти<span class="arr">›</span></a></div>
 <div class="card"><dl class="kv"><dt>Пользователь</dt><dd>{{ user }}</dd><dt>База данных</dt><dd>{{ dbname }}</dd></dl></div>"""
 
@@ -98,6 +99,9 @@ desk.register(app, core)
 invoices.register(app, core)
 finance.register(app)
 pnl.register(app, core)
+autopilot.register(app, core)
+if os.getenv("AUTOPILOT_THREAD", "1") == "1":
+    threading.Thread(target=autopilot.loop, args=(core,), daemon=True).start()
 if os.getenv("COSTERA_PROBE", "0") == "1":
     threading.Thread(target=probe.run, args=(core,), daemon=True).start()
 if os.getenv("COSTERA_PROBE_PNL", "0") == "1":

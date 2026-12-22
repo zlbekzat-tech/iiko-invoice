@@ -7,3 +7,4 @@ pillow-heif
 sqlalchemy
 psycopg2-binary
 openpyxl
+tzdata
