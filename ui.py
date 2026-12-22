@@ -24,7 +24,7 @@ DNAV = [("desk", "/desk", "Рабочий стол"), ("shifts", "/shifts", "С�
 
 BASE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#102536"><meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff"><meta name="color-scheme" content="light">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Overpass+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
