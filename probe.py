@@ -142,7 +142,7 @@ def run_finance_discovery(core):
                                  verify=iiko.verify, timeout=20, allow_redirects=True)
                 ctype = r.headers.get("Content-Type", "")
                 html = r.text[:25000] if "text" in ctype or "html" in ctype else ""
-                scripts = re.findall(r'<script[^>]+src=["\\']([^"\\']+)', html, re.I)
+                scripts = re.findall(r"<script[^>]+src=['\"]([^'\"]+)", html, re.I)
                 log("root", r.status_code, ctype, "final_path", urlparse(r.url).path,
                     "scripts", scripts[:20])
             except Exception as e:
