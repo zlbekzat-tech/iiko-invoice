@@ -40,7 +40,7 @@ LOGIN = """<div style="text-align:center;margin-bottom:18px"><div style="width:7
 <button class="full btn" style="margin-top:16px" type="submit">Войти</button></form>"""
 
 MENU = """<div class="ph"><h1>Меню</h1></div>
-<div class="card list"><a href="/pnl">Прибыли и убытки<span class="arr">›</span></a><a href="/autopilot">Автопилот<span class="arr">›</span></a><a href="/refs">Справочники<span class="arr">›</span></a><a href="/audit">Журнал действий<span class="arr">›</span></a>
+<div class="card list"><a href="/finance">Финансы и движения<span class="arr">›</span></a><a href="/pnl">Прибыли и убытки<span class="arr">›</span></a><a href="/autopilot">Автопилот<span class="arr">›</span></a><a href="/refs">Справочники<span class="arr">›</span></a><a href="/audit">Журнал действий<span class="arr">›</span></a>
 <a href="/diagnostics">Диагностика подключения<span class="arr">›</span></a><a href="/logout">Выйти<span class="arr">›</span></a></div>
 <div class="card"><dl class="kv"><dt>Пользователь</dt><dd>{{ user }}</dd><dt>База данных</dt><dd>{{ dbname }}</dd></dl></div>"""
 
