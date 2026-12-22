@@ -10,6 +10,7 @@ TABS = [("chart", "План счетов"), ("accounts", "Финансовые �
 _cache = {}
 
 PAGE = """<div class="ph"><h1>Финансы</h1><p>Данные из iiko Cloud: план счетов, финансовые счета и статьи движения денег.</p></div>
+<a class="btn sec full" href="/pnl" style="margin-bottom:12px">Отчёт о прибылях и убытках →</a>
 <div class="chips">{% for k,l in ftabs %}<a class="chip {{ 'on' if k==cur }}" href="/finance?tab={{ k }}">{{ l }}</a>{% endfor %}</div>
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
 <form method="get" class="card"><input type="hidden" name="tab" value="{{ cur }}"><label>Поиск<input name="q" value="{{ q }}" placeholder="Название или код" type="search"></label></form>

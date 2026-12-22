@@ -13,6 +13,7 @@ import db
 import desk
 import finance
 import invoices
+import pnl
 import probe
 import pwa
 import shifts
@@ -38,7 +39,7 @@ LOGIN = """<div style="text-align:center;margin-bottom:18px"><div style="width:7
 <button class="full btn" style="margin-top:16px" type="submit">Войти</button></form>"""
 
 MENU = """<div class="ph"><h1>Меню</h1></div>
-<div class="card list"><a href="/refs">Справочники<span class="arr">›</span></a><a href="/audit">Журнал действий<span class="arr">›</span></a>
+<div class="card list"><a href="/pnl">Прибыли и убытки<span class="arr">›</span></a><a href="/refs">Справочники<span class="arr">›</span></a><a href="/audit">Журнал действий<span class="arr">›</span></a>
 <a href="/diagnostics">Диагностика подключения<span class="arr">›</span></a><a href="/logout">Выйти<span class="arr">›</span></a></div>
 <div class="card"><dl class="kv"><dt>Пользователь</dt><dd>{{ user }}</dd><dt>База данных</dt><dd>{{ dbname }}</dd></dl></div>"""
 
@@ -96,9 +97,10 @@ accept.register(app, core)
 desk.register(app, core)
 invoices.register(app, core)
 finance.register(app)
+pnl.register(app, core)
 if os.getenv("COSTERA_PROBE", "0") == "1":
     threading.Thread(target=probe.run, args=(core,), daemon=True).start()
-if os.getenv("COSTERA_PROBE_PNL", "1") == "1":
+if os.getenv("COSTERA_PROBE_PNL", "0") == "1":
     threading.Thread(target=probe.run_pnl, args=(core,), daemon=True).start()
 if os.getenv("COSTERA_PROBE_ACCEPT", "0") == "1":
     threading.Thread(target=probe.run_accept, args=(core,), daemon=True).start()

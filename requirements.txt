@@ -6,3 +6,4 @@ pillow
 pillow-heif
 sqlalchemy
 psycopg2-binary
+openpyxl
