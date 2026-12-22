@@ -102,7 +102,7 @@ if os.getenv("COSTERA_PROBE", "0") == "1":
     threading.Thread(target=probe.run, args=(core,), daemon=True).start()
 if os.getenv("COSTERA_PROBE_PNL", "0") == "1":
     threading.Thread(target=probe.run_pnl, args=(core,), daemon=True).start()
-if os.getenv("COSTERA_PROBE_SERVICE", "1") == "1":
+if os.getenv("COSTERA_PROBE_SERVICE", "0") == "1":
     threading.Thread(target=probe.run_service, args=(core,), daemon=True).start()
 if os.getenv("COSTERA_PROBE_ACCEPT", "0") == "1":
     threading.Thread(target=probe.run_accept, args=(core,), daemon=True).start()
