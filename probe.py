@@ -7,6 +7,10 @@ import requests
 
 
 def run(core):
+    target = os.getenv("COSTERA_PROBE_DATE", "").strip()
+    if target:
+        return run_day(core, target)
+
     def log(*a):
         print("PROBE", *a, flush=True)
 
@@ -122,3 +126,194 @@ def run_service(core):
                 log("svc", title, "HTTP", r.status_code, len(r.content), r.text[:2400].replace("\n", " "))
     except Exception as e:
         log("svc error", str(e).split("key=")[0][:300])
+
+
+def run_day(core, day_text):
+    """Разовая сверка кассовых смен и OLAP за конкретную дату. Только чтение."""
+    from collections import defaultdict
+    import iiko_cloud
+
+    def log(*a):
+        print("DAY_PROBE", *a, flush=True)
+
+    try:
+        target = date.fromisoformat(day_text)
+    except ValueError:
+        log("invalid_date", day_text)
+        return
+
+    day = target.isoformat()
+    start = (target - timedelta(days=1)).isoformat()
+    finish = (target + timedelta(days=1)).isoformat()
+
+    try:
+        with core.Iiko() as iiko:
+            raw = iiko.get("/api/v2/cashshifts/list",
+                           openDateFrom=start, openDateTo=finish, status="ANY").json()
+            shifts = raw if isinstance(raw, list) else raw.get("cashShifts", []) if isinstance(raw, dict) else []
+            selected = [s for s in shifts if
+                        str(s.get("openDate") or "")[:10] == day or
+                        str(s.get("closeDate") or "")[:10] == day]
+            log("date", day, "shift_count", len(selected))
+            for brief in selected:
+                sid = brief.get("id")
+                try:
+                    shift = iiko.get(f"/api/v2/cashshifts/byId/{sid}").json()
+                    pays = iiko.get(f"/api/v2/cashshifts/payments/list/{sid}",
+                                    hideAccepted="false").json()
+                    doc = iiko.get(f"/api/v2/cashshifts/closedSessionDocument/{sid}").json()
+                    shift = shift if isinstance(shift, dict) else brief
+                    pays = pays if isinstance(pays, dict) else {}
+                    doc = doc if isinstance(doc, dict) else {}
+                    summary = {
+                        "session": shift.get("sessionNumber"),
+                        "id": sid,
+                        "openDate": shift.get("openDate"),
+                        "closeDate": shift.get("closeDate"),
+                        "status": shift.get("sessionStatus"),
+                        "salesCash": shift.get("salesCash"),
+                        "salesCard": shift.get("salesCard"),
+                        "salesCredit": shift.get("salesCredit"),
+                        "payIn": shift.get("payIn"),
+                        "payOut": shift.get("payOut"),
+                        "cashRemain": shift.get("cashRemain"),
+                        "cashDiff": shift.get("cashDiff"),
+                        "acceptDate": shift.get("acceptDate"),
+                    }
+                    log("shift_summary", json.dumps(summary, ensure_ascii=False))
+                    for kind, keys in (
+                        ("payout", ("payOutsRecords", "payOutRecords")),
+                        ("payin", ("payInRecords",)),
+                        ("cashless", ("cashlessRecords",)),
+                    ):
+                        records = next((pays.get(k) for k in keys if isinstance(pays.get(k), list)), [])
+                        cleaned = []
+                        for r in records:
+                            if not isinstance(r, dict):
+                                continue
+                            info = r.get("info") or {}
+                            amount = r.get("actualSum")
+                            if amount is None:
+                                amount = info.get("sum")
+                            cleaned.append({
+                                "sum": amount,
+                                "comment": info.get("comment") or r.get("editableComment"),
+                                "status": r.get("status"),
+                                "accountId": r.get("editedPayAccountId") or info.get("accountId"),
+                                "paymentTypeId": info.get("paymentTypeId"),
+                                "date": info.get("creationDate") or info.get("date"),
+                                "transactionId": info.get("id"),
+                            })
+                        totals = defaultdict(float)
+                        for r in cleaned:
+                            try:
+                                totals[str(r.get("accountId") or "—")] += float(r.get("sum") or 0)
+                            except (TypeError, ValueError):
+                                pass
+                        log("payment_group", kind, "count", len(cleaned),
+                            "by_account", json.dumps(dict(totals), ensure_ascii=False),
+                            "records", json.dumps(cleaned, ensure_ascii=False)[:7000])
+                    items = doc.get("items") or []
+                    doc_rows = [{
+                        "num": x.get("num"),
+                        "transactionId": x.get("transactionId"),
+                        "sumReal": x.get("sumReal"),
+                        "accountOverrideId": x.get("accountOverrideId"),
+                        "counteragentOverrideId": x.get("counteragentOverrideId"),
+                        "status": x.get("status"),
+                        "comment": x.get("comment"),
+                    } for x in items if isinstance(x, dict)]
+                    log("closed_document", "id", doc.get("id"),
+                        "items_count", len(doc_rows),
+                        "shortage", doc.get("shortageSum"),
+                        "surplus", doc.get("surplusSum"),
+                        "items", json.dumps(doc_rows, ensure_ascii=False)[:7000])
+                except Exception as e:
+                    log("shift_error", sid, str(e)[:350])
+    except Exception as e:
+        log("iikoweb_error", str(e)[:500])
+
+    try:
+        orgs = iiko_cloud.organizations()
+        preferred = "f79de614-7251-4114-895f-03f6b9c9fb0d"
+        org = next((x for x in orgs if str(x.get("id", "")).lower() == preferred), None)
+        if org is None and len(orgs) == 1:
+            org = orgs[0]
+        if not org:
+            log("cloud_orgs", json.dumps(
+                [{"id": x.get("id"), "name": x.get("name")} for x in orgs],
+                ensure_ascii=False))
+            return
+        org_id = org.get("id")
+        log("cloud_org", org.get("name"), org_id)
+
+        for report_type in ("SALES", "TRANSACTIONS"):
+            try:
+                cols = iiko_cloud.olap_columns(report_type)
+                available = {x.get("name"): x for x in cols
+                             if isinstance(x, dict) and x.get("name")}
+                relevant = [x for x in cols if isinstance(x, dict) and
+                            any(t in str(x.get("name", "")).lower()
+                                for t in ("order", "prepay", "payment", "sum", "date", "account"))]
+                log("columns", report_type, json.dumps(
+                    [{"name": x.get("name"), "displayName": x.get("displayName"),
+                      "canGroup": x.get("canGroup"), "canAggregate": x.get("canAggregate"),
+                      "canFilter": x.get("canFilter")} for x in relevant[:100]],
+                    ensure_ascii=False)[:9000])
+
+                if report_type == "SALES":
+                    group_candidates = ("OpenDate.Typed", "OrderNum", "Order.Id", "OrderType")
+                    aggregate_candidates = (
+                        "DishDiscountSumInt", "DishAmountInt", "OrderSum",
+                        "PrepaySum", "PrepaymentSum", "OrderPrepaySum",
+                        "PaymentSum", "IncreaseSum", "DishSumInt"
+                    )
+                    groups = [n for n in group_candidates
+                              if n in available and available[n].get("canGroup")]
+                    aggs = [n for n in aggregate_candidates
+                            if n in available and available[n].get("canAggregate")]
+                    filters = [{
+                        "name": "OpenDate.Typed", "filterType": "DateRange",
+                        "periodType": "CUSTOM", "from": day, "to": day,
+                        "includeLow": True, "includeHigh": True
+                    }, {
+                        "name": "Organization.Id", "filterType": "IncludeValues",
+                        "values": [org_id]
+                    }]
+                    for n in ("DeletedWithWriteoff", "OrderDeleted"):
+                        if n in available and available[n].get("canFilter"):
+                            filters.append({"name": n, "filterType": "IncludeValues",
+                                            "values": ["NOT_DELETED"]})
+                else:
+                    group_candidates = ("Account.Name", "Account.Type")
+                    aggregate_candidates = ("Sum.ResignedSum", "Sum.Incoming", "Sum.Outgoing")
+                    groups = [n for n in group_candidates
+                              if n in available and available[n].get("canGroup")]
+                    aggs = [n for n in aggregate_candidates
+                            if n in available and available[n].get("canAggregate")]
+                    filters = [{
+                        "name": "DateTime.DateTyped", "filterType": "DateRange",
+                        "periodType": "CUSTOM", "from": day, "to": day,
+                        "includeLow": True, "includeHigh": True
+                    }]
+                    if "Organization.Id" in available and available["Organization.Id"].get("canFilter"):
+                        filters.append({"name": "Organization.Id",
+                                        "filterType": "IncludeValues", "values": [org_id]})
+
+                if groups and aggs:
+                    payload = {"reportType": report_type, "filters": filters,
+                               "groupByRowFields": groups, "aggregateFields": aggs,
+                               "buildSummary": True}
+                    result = iiko_cloud.post("/api/reporting/v1/olap/get", payload)
+                    rows = iiko_cloud._olap_rows(result)
+                    summary = result.get("summary") if isinstance(result, dict) else None
+                    log("olap_result", report_type, "groups", groups, "aggregates", aggs,
+                        "row_count", len(rows), "summary",
+                        json.dumps(summary, ensure_ascii=False)[:3000],
+                        "rows", json.dumps(rows[:100], ensure_ascii=False)[:12000])
+                else:
+                    log("olap_skipped", report_type, "groups", groups, "aggregates", aggs)
+            except Exception as e:
+                log("olap_error", report_type, str(e)[:700])
+    except Exception as e:
+        log("cloud_error", str(e)[:500])
