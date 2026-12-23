@@ -246,6 +246,23 @@ def run_day(core, day_text):
             return
         org_id = org.get("id")
         log("cloud_org", org.get("name"), org_id)
+        try:
+            postings = iiko_cloud.finance_postings(org_id, day, day)
+            if isinstance(postings, dict):
+                posting_rows = next((postings.get(k) for k in
+                                     ("items", "data", "rows", "accountPostings", "transactions")
+                                     if isinstance(postings.get(k), list)), [])
+            elif isinstance(postings, list):
+                posting_rows = postings
+            else:
+                posting_rows = []
+            relevant_postings = [x for x in posting_rows if isinstance(x, dict) and
+                                 "предоплат" in json.dumps(x, ensure_ascii=False).lower()]
+            log("account_postings", "total", len(posting_rows),
+                "prepayment_rows", json.dumps(relevant_postings[:100], ensure_ascii=False)[:18000],
+                "sample", json.dumps(posting_rows[:8], ensure_ascii=False)[:7000])
+        except Exception as e:
+            log("account_postings_error", str(e)[:900])
 
         for report_type in ("SALES", "TRANSACTIONS"):
             try:
