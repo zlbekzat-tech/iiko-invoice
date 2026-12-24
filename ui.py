@@ -223,6 +223,17 @@ body.bare .wrap{max-width:420px;padding-top:12vh}
  .dnav a:hover{background:#f2f2f2}
  .dnav a.on{background:#171717;color:#fff}
 }
+
+/* Нижняя панель как в iOS: на одном месте на всех страницах */
+@media(max-width:820px){
+ .tabs{left:21px!important;right:21px!important;bottom:max(12px,calc(env(safe-area-inset-bottom) - 13px))!important;
+  height:62px!important;min-height:62px!important;padding:4px!important;border-radius:31px!important}
+ .tabs a{height:52px!important;min-height:52px!important;border-radius:26px!important}
+ .wrap{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+ .actionbar{bottom:calc(82px + env(safe-area-inset-bottom))}
+}
+/* iPhone с экрана «Домой»: на короткой странице окно считается ниже экрана, и панель поднимается */
+@media(display-mode:standalone) and (max-width:820px){html{min-height:calc(100% + env(safe-area-inset-top))}}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk"><span>{{ logo|safe }}</span>COSTERA</a>
 <nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
