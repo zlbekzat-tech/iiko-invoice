@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 from flask import redirect, request
 
+import iiko_cloud  # сразу при запуске: подгрузка на ходу из фоновых потоков ломала раздел
 import tenant
 import ui
 
@@ -45,7 +46,6 @@ def load(kind, force=False):
     hit = _cache.get(kind)
     if not force and hit and time.time() - hit[0] < 180:
         return hit[1]
-    import iiko_cloud
     orgs = iiko_cloud.organizations()
     org = orgs[0].get("id") if orgs and isinstance(orgs[0], dict) else None
     items = [i for i in iiko_cloud.finance_list(kind, org) if isinstance(i, dict)]
@@ -68,7 +68,6 @@ def cloud_list(name):
     hit = _cache.get(name)
     if hit and time.time() - hit[0] < 180:
         return hit[1]
-    import iiko_cloud
     items = getattr(iiko_cloud, name)()
     _cache[name] = (time.time(), items)
     return items
@@ -104,7 +103,6 @@ def service_act(oid, when, supplier, service, account, amount, vat, comment, num
 
 
 def org_id():
-    import iiko_cloud
     orgs = iiko_cloud.organizations()
     if not orgs or not isinstance(orgs[0], dict) or not orgs[0].get("id"):
         raise iiko_cloud.IikoCloudError("iiko Cloud не вернул организацию.")
@@ -119,11 +117,11 @@ def PAGE():
 {% if cur == 'expenses' %}
 <div class="card"><h2>Новый расход</h2>
 <form method="post" action="/finance/expense/save">{{ csrf() }}
-<label>Дата и время проводки<input type="datetime-local" name="occurred_at" value="{{ datetime_local }}" required></label>
-<label>Откуда деньги<select name="financial_account_id" required><option value="">Выберите счёт</option>{% for a in money_list %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
-<label>Статья расхода<select name="expense_account_id" required><option value="">Выберите статью</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
-<label>Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
-<label>Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
+<label style="display:block;margin-top:14px">Дата и время проводки<input type="datetime-local" name="occurred_at" value="{{ datetime_local }}" required></label>
+<label style="display:block;margin-top:14px">Откуда деньги<select name="financial_account_id" required><option value="">Выберите счёт</option>{% for a in money_list %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
+<label style="display:block;margin-top:14px">Статья расхода<select name="expense_account_id" required><option value="">Выберите статью</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
+<label style="display:block;margin-top:14px">Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
+<label style="display:block;margin-top:14px">Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
 <button class="btn full" style="margin-top:12px">Сохранить расход</button></form>
 <p class="muted">Расход сохраняется на сайте. В iiko его вносит бухгалтер по списку ниже. <a href="/finance?tab=chart">Добавить статью расходов</a></p></div>
 <details class="card"><summary><b>Расход от поставщика услуг (акт в iiko)</b></summary>
@@ -137,7 +135,7 @@ def PAGE():
 <label>Сумма с НДС, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
 <label>НДС, %<input type="number" name="vat" min="0" max="99" step="0.01" value="0" required></label>
 <label>Номер документа поставщика <span class="muted">(необязательно)</span><input name="number" maxlength="50"></label>
-<label>Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
+<label style="display:block;margin-top:14px">Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
 <button class="btn full" style="margin-top:12px">Создать акт в iiko</button></form></details>
 <div class="card"><h2>Расходы</h2>
 {% if expense_requests %}<p><a class="btn sec full" href="/finance/expenses.xlsx">Скачать в Excel</a></p>
@@ -202,7 +200,6 @@ def register(app):
                 import db
                 expense_requests = db.q("SELECT * FROM finance_expense_requests ORDER BY occurred_at DESC LIMIT 100")
             if tab == "overview":
-                import iiko_cloud
                 oid = org_id()
                 bal = iiko_cloud.finance_balance(oid, at)
                 balance = [{"name": pick(x, ("accountName", "name", "account", "title")) or "Счёт",
@@ -236,6 +233,7 @@ def register(app):
                 raw = json.dumps(items[:5], ensure_ascii=False, indent=2)[:5000]
         except Exception as exc:
             err = "Ошибка iiko Cloud: " + ui.scrub(exc)[:500]
+            print("FINANCE error", tab, ui.scrub(exc)[:300], flush=True)
         return ui.render(PAGE(), "finance", "Финансы", ftabs=TABS, cur=tab, q=request.args.get("q", ""),
                          err=err, rows=rows, balance=balance, postings=postings, accounts=accounts,
                          selected_account=selected_account, at=at, dfrom=dfrom, dto=dto, today=today, datetime_local=datetime_local, raw=raw, chart_accounts=chart_accounts,
@@ -246,7 +244,6 @@ def register(app):
     def finance_account_create():
         ui.check_csrf()
         from datetime import date as date_type
-        import iiko_cloud
         f = request.form
         try:
             name = f.get("name", "").strip()
@@ -275,7 +272,6 @@ def register(app):
         from datetime import datetime as dt
         from zoneinfo import ZoneInfo
         import db
-        import iiko_cloud
         f = request.form
         try:
             name = f.get("name", "").strip()
@@ -359,7 +355,6 @@ def register(app):
         from datetime import datetime as dt
         from zoneinfo import ZoneInfo
         import db
-        import iiko_cloud
         f = request.form
         try:
             when = dt.strptime(f.get("occurred_at", "").strip(), "%Y-%m-%dT%H:%M").replace(tzinfo=ZoneInfo("Asia/Almaty"))

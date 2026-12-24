@@ -15,7 +15,6 @@ import desk
 import finance
 import invoices
 import pnl
-import probe
 import pwa
 import shifts
 import tenant
@@ -61,12 +60,4 @@ checks.register(app, core)
 audit.register(app, core)
 if os.getenv("AUTOPILOT_THREAD", "1") == "1":
     threading.Thread(target=autopilot.loop, args=(core,), daemon=True).start()
-if os.getenv("COSTERA_PROBE", "0") == "1":
-    threading.Thread(target=probe.run, args=(core,), daemon=True).start()
-if os.getenv("COSTERA_PROBE_PNL", "0") == "1":
-    threading.Thread(target=probe.run_pnl, args=(core,), daemon=True).start()
-if os.getenv("COSTERA_PROBE_SERVICE", "0") == "1":
-    threading.Thread(target=probe.run_service, args=(core,), daemon=True).start()
-if os.getenv("COSTERA_PROBE_ACCEPT", "0") == "1":
-    threading.Thread(target=probe.run_accept, args=(core,), daemon=True).start()
 
