@@ -70,3 +70,18 @@ if os.getenv("COSTERA_PROBE_SERVICE", "0") == "1":
 if os.getenv("COSTERA_PROBE_ACCEPT", "0") == "1":
     threading.Thread(target=probe.run_accept, args=(core,), daemon=True).start()
 
+
+
+def _fprobe():  # временно: только чтение
+    try:
+        print("FPROBE suppliers", len(finance.suppliers()), "services", len(finance.services()), "expense_accounts", len(finance.expense_accounts()), flush=True)
+        kinds = {}
+        for p in finance.cloud_list("nomenclature_products"):
+            t = str(p.get("type") or p.get("productType"))
+            kinds[t] = kinds.get(t, 0) + 1
+        print("FPROBE types", kinds, "names", [x["name"] for x in finance.services()][:20], flush=True)
+    except Exception as e:
+        print("FPROBE error", ui.scrub(e)[:500], flush=True)
+
+
+threading.Thread(target=_fprobe, daemon=True).start()
