@@ -3,14 +3,14 @@
 import io
 import json
 import re
-import resource
 import threading
+import time
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
 import requests
-from flask import Response, request
+from flask import Response, redirect, request
 
 import shifts
 import ui
@@ -79,7 +79,7 @@ KEEP_ATTRS = {"orderId", "orderNum", "openTime", "sum", "orderSumAfterDiscount",
               "comment", "reason", "dishes", "withWriteoff", "percent", "cardNumber", "ownerName", "counterAgent"}
 
 
-def journal(iiko, a, b):
+def journal(iiko, a, b, progress=lambda done: None):
     """Журнал событий iiko с 05:00 первого дня до 05:00 после последнего, по одному дню."""
     day, end = date.fromisoformat(a), date.fromisoformat(b) + timedelta(days=1)
     out = []
@@ -96,6 +96,7 @@ def journal(iiko, a, b):
                             "attrs": {k: v for k, v in attrs.items() if k in KEEP_ATTRS}})
             e.clear()
         day = following
+        progress((day - date.fromisoformat(a)).days)
     return sorted(out, key=lambda e: e["date"])
 
 
@@ -271,7 +272,7 @@ def check_events(events, names, paytypes):
     def printed_before(oid, when):
         return [e for e in of(oid, "orderPrechequed") if e["date"] <= when]
 
-    out, cards, after_check = [], defaultdict(list), set()
+    out, cards, after_check, shutdowns = [], defaultdict(list), set(), defaultdict(list)
     for e in events:
         kind, a, when, oid = e["type"], e["attrs"], e["date"], e["attrs"].get("orderId")
         if kind not in EVENT_NAMES:
@@ -384,10 +385,7 @@ def check_events(events, names, paytypes):
                 "Гость заплатил наличными, а заказ повесили долгом на чужое имя.", "Питание сотрудника или долг по договорённости.",
                 "Подтверждает ли этот человек свой долг и гасится ли он.")
         elif kind == "startAfterIncorrectShutdown":
-            who = "касса"
-            f = finding(1, "Выключение кассы", when[:10], when, who, 0, "Терминал включился после некорректного выключения.",
-                        "Выключением можно прервать операцию на кассе.", "Не было света, завис компьютер.", "Сверить с отключениями электричества.")
-            out.append(f)
+            shutdowns[when[:10]].append(when[11:16])
 
     # Пречек есть, а заказ так и не оплачен и пречек не отменяли.
     for oid, rows in by_order.items():
@@ -402,6 +400,11 @@ def check_events(events, names, paytypes):
                                f"Заказ {key[1]}: пречек на {money(amount)} распечатан, оплаты в периоде нет.",
                                "Гость заплатил по пречеку, деньги не провели.", "Заказ ещё открыт, оплачен позже или объединён с другим.",
                                "Проверить открытые заказы на кассе."))
+
+    for day, times in shutdowns.items():
+        out.append(finding(1, "Выключение кассы", day, day, "касса", 0,
+                           f"Некорректное выключение терминалов: {len(times)} раз ({', '.join(times[:8])}).",
+                           "Выключением можно прервать операцию на кассе.", "Не было света, завис компьютер.", "Сверить с отключениями электричества."))
 
     for card, uses in cards.items():
         if len(uses) >= 3:
@@ -421,12 +424,12 @@ def check_events(events, names, paytypes):
 BUSY = threading.Lock()  # две проверки за месяц одновременно не помещаются в память
 
 
-def collect(core, a, b):
+def collect(core, a, b, progress=lambda done: None):
     with BUSY:
-        return _collect(core, a, b)
+        return _collect(core, a, b, progress)
 
 
-def _collect(core, a, b):
+def _collect(core, a, b, progress):
     errors, found, cancels, rows, events, names = [], [], {}, [], None, {}
     with core.Iiko() as iiko:
         try:
@@ -434,7 +437,7 @@ def _collect(core, a, b):
         except Exception as e:
             errors.append("Кассовые смены не загрузились: " + ui.scrub(e)[:200])
         try:
-            events = journal(iiko, a, b)
+            events = journal(iiko, a, b, progress)
         except Exception as e:
             errors.append("Журнал событий не загрузился, удаления и отмены разобраны только по продажам: " + ui.scrub(e)[:200])
         try:
@@ -486,11 +489,40 @@ def period(args):
     return a.isoformat(), min(b, a + timedelta(days=MAX_DAYS - 1)).isoformat()
 
 
+JOBS = {}  # (с, по) -> состояние проверки; живёт в памяти единственного процесса
+FRESH = 600  # секунд результат считается свежим
+
+
+def job(core, a, b, restart=False):
+    """Проверка месяца дольше, чем ждёт браузер, поэтому идёт в фоне."""
+    j = JOBS.get((a, b))
+    stale = j and j["state"] != "run" and (restart or time.time() - j["ts"] > FRESH)
+    if j and not stale:
+        return j
+    for key in [k for k, v in JOBS.items() if v["state"] != "run"][:-2]:
+        JOBS.pop(key, None)
+    j = JOBS[(a, b)] = {"state": "run", "done": 0, "days": (date.fromisoformat(b) - date.fromisoformat(a)).days + 1,
+                        "res": None, "error": "", "ts": time.time()}
+
+    def work():
+        try:
+            j["res"] = collect(core, a, b, lambda done: j.update(done=done))
+            j["state"] = "ready"
+        except Exception as e:
+            j["error"], j["state"] = ui.scrub(e)[:250], "failed"
+        j["ts"] = time.time()
+
+    threading.Thread(target=work, daemon=True).start()
+    return j
+
+
 PAGE = """<div class="ph"><h1>Контроль операций</h1><p>Действия, которые стоит проверить. Это не доказательство нарушения.</p></div>
-<form class="card" method="get" action="/audit-check" data-busy="Проверяю операции…">
+<form class="card" method="get" action="/audit-check">
 <div class="two"><label>С<input type="date" name="from" value="{{ a }}" required></label><label>По<input type="date" name="to" value="{{ b }}" required></label></div>
-<input type="hidden" name="run" value="1"><button class="full btn" style="margin-top:14px" type="submit">Проверить (не больше 31 дня)</button></form>
+<input type="hidden" name="run" value="1"><input type="hidden" name="again" value="1"><button class="full btn" style="margin-top:14px" type="submit">Проверить (не больше 31 дня)</button></form>
 {% for e in errors %}<div class="note err">{{ e }} Проверка неполная.</div>{% endfor %}
+{% if wait %}<div class="card"><h2>Проверяю операции…</h2><p>Обработано дней: {{ wait.done }} из {{ wait.days }}. Месяц занимает около 3 минут, страница обновится сама.</p></div>
+<script>setTimeout(function(){location.replace("/audit-check?run=1&from={{ a }}&to={{ b }}")},4000)</script>{% endif %}
 {% if res %}
 <a class="btn sec full" href="/audit-check.xlsx?from={{ a }}&to={{ b }}">Скачать в Excel</a>
 <div class="grid" style="margin-top:14px">{% for k,v in res.kinds %}<div class="card metric"><small>{{ k }}: {{ v[0] }}</small><b>{{ v[1]|money0 }} ₸</b></div>{% endfor %}</div>
@@ -547,42 +579,22 @@ def register(app, core):
     @app.get("/audit-check")
     def control_page():
         a, b = period(request.args)
-        res, errors = None, []
+        res, wait, errors = None, None, []
         if request.args.get("run"):
-            try:
-                res = collect(core, a, b)
-                errors = res["errors"]
-            except Exception as e:
-                errors = ["Не удалось подключиться к iiko: " + ui.scrub(e)[:250]]
-        return ui.render(PAGE, "control", "Контроль", a=a, b=b, res=res, errors=errors, levels=LEVELS)
+            j = job(core, a, b, restart=bool(request.args.get("again")))
+            if j["state"] == "ready":
+                res, errors = j["res"], j["res"]["errors"]
+            elif j["state"] == "failed":
+                errors = ["Не удалось подключиться к iiko: " + j["error"]]
+            else:
+                wait = j
+        return ui.render(PAGE, "control", "Контроль", a=a, b=b, res=res, wait=wait, errors=errors, levels=LEVELS)
 
     @app.get("/audit-check.xlsx")
     def control_xlsx():
         a, b = period(request.args)
-        try:
-            data = workbook(collect(core, a, b))
-        except Exception as e:
-            return ui.render(PAGE, "control", "Контроль", a=a, b=b, res=None, levels=LEVELS,
-                             errors=["Не удалось выгрузить: " + ui.scrub(e)[:250]])
-        return Response(data, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        j = job(core, a, b)
+        if j["state"] != "ready":  # результат устарел или сервер перезапускался — сначала проверка на странице
+            return redirect(f"/audit-check?run=1&from={a}&to={b}")
+        return Response(workbook(j["res"]), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="control_{a}_{b}.xlsx"'})
-
-
-def probe(core, day):
-    """Разовая проверка на живых данных: итоги и находки в журнал сервиса."""
-    def log(*x):
-        print("AUDIT_PROBE", *x, flush=True)
-    try:
-        first = (date.fromisoformat(day) - timedelta(days=30)).isoformat()
-        started = datetime.now()
-        month = collect(core, first, day)
-        log("month", (datetime.now() - started).seconds, "sec", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024, "MB", json.dumps(month["kinds"], ensure_ascii=False), month["errors"],
-            json.dumps(month["returns"], ensure_ascii=False))
-        res = collect(core, day, day)
-        log("v2 kinds", json.dumps(res["kinds"], ensure_ascii=False))
-        log("v2 returns", json.dumps(res["returns"], ensure_ascii=False))
-        log("v2 errors", res["errors"], "events", len(res["events"]), "levels", [sum(f["level"] == n for f in res["found"]) for n in (3, 2, 1)])
-        for f in res["found"][:0]:  # подробности не нужны
-            log("v2 finding", f["level"], f["kind"], f["when"][11:16], int(f["amount"]), f["who"], "|", f["title"])
-    except Exception as e:
-        log("v2 error", ui.scrub(e)[:400])

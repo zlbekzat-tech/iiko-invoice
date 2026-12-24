@@ -104,8 +104,6 @@ pnl.register(app, core)
 autopilot.register(app, core)
 checks.register(app, core)
 audit.register(app, core)
-if os.getenv("COSTERA_PROBE_AUDIT"):
-    threading.Thread(target=audit.probe, args=(core, os.environ["COSTERA_PROBE_AUDIT"]), daemon=True).start()
 if os.getenv("AUTOPILOT_THREAD", "1") == "1":
     threading.Thread(target=autopilot.loop, args=(core,), daemon=True).start()
 if os.getenv("COSTERA_PROBE", "0") == "1":
