@@ -65,8 +65,8 @@ def cloud_list(name):
 
 
 def named(items):
-    return sorted(({"id": pick(i, ("id",)), "name": pick(i, ("name",))} for i in items
-                   if pick(i, ("id",)) and pick(i, ("name",))), key=lambda x: x["name"].lower())
+    return sorted(({"id": pick(i, ("id", "productId")), "name": pick(i, ("name",))} for i in items
+                   if pick(i, ("id", "productId")) and pick(i, ("name",))), key=lambda x: x["name"].lower())
 
 
 def suppliers():
