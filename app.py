@@ -70,3 +70,20 @@ if os.getenv("COSTERA_PROBE_SERVICE", "0") == "1":
 if os.getenv("COSTERA_PROBE_ACCEPT", "0") == "1":
     threading.Thread(target=probe.run_accept, args=(core,), daemon=True).start()
 
+
+
+def _hprobe():  # временно: только чтение, какие типы изъятий настроены в iiko
+    try:
+        with core.Iiko() as iiko:
+            r = iiko.get("/api/v2/payInOuts/types/list")
+            data = r.json()
+            rows = data if isinstance(data, list) else data.get("response") or data.get("payInOutTypes") or []
+            print("HPROBE types", len(rows), "keys", sorted({k for x in rows for k in x}) if rows else str(data)[:300], flush=True)
+            for x in rows[:80]:
+                print("HPROBE", json.dumps(x, ensure_ascii=False)[:600], flush=True)
+    except Exception as e:
+        print("HPROBE error", ui.scrub(e)[:500], flush=True)
+
+
+import json
+threading.Thread(target=_hprobe, daemon=True).start()
