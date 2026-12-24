@@ -180,10 +180,10 @@ def build_xml(inv, matched, supplier_id, store_id):
     d = ET.Element("document")
     ET.SubElement(d, "documentNumber").text = str(inv["number"])
     ET.SubElement(d, "incomingDocumentNumber").text = str(inv["number"])
-    # iikoServer не принимает 2026-12-24, ему нужен формат 24.12.2026.
-    date = datetime.strptime(str(inv["date"]).strip(), "%Y-%m-%d").strftime("%d.%m.%Y")
-    ET.SubElement(d, "dateIncoming").text = date
-    ET.SubElement(d, "incomingDate").text = date
+    # Форматы у iikoServer разные: dateIncoming - 24.12.2026, incomingDate - 2026-12-24.
+    date = datetime.strptime(str(inv["date"]).strip(), "%Y-%m-%d").date()
+    ET.SubElement(d, "dateIncoming").text = date.strftime("%d.%m.%Y")
+    ET.SubElement(d, "incomingDate").text = date.isoformat()
     ET.SubElement(d, "useDefaultDocumentTime").text = "true"
     ET.SubElement(d, "status").text = "NEW"  # непроведённой: проводит человек в iikoOffice
     ET.SubElement(d, "defaultStore").text = store_id
