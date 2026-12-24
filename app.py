@@ -73,13 +73,17 @@ if os.getenv("COSTERA_PROBE_ACCEPT", "0") == "1":
 
 
 def _fprobe():  # временно: только чтение
+    import json
     try:
         print("FPROBE suppliers", len(finance.suppliers()), "services", len(finance.services()), "expense_accounts", len(finance.expense_accounts()), flush=True)
         kinds = {}
         for p in finance.cloud_list("nomenclature_products"):
             t = str(p.get("type") or p.get("productType"))
             kinds[t] = kinds.get(t, 0) + 1
-        print("FPROBE types", kinds, "names", [x["name"] for x in finance.services()][:20], flush=True)
+        s = [p for p in finance.cloud_list("nomenclature_products") if str(p.get("type")).upper() == "SERVICE"]
+        print("FPROBE keys", sorted(s[0]), flush=True)
+        print("FPROBE sample", json.dumps(s[0], ensure_ascii=False)[:1500], flush=True)
+        print("FPROBE deleted", [sum(bool(p.get(k)) for p in s) for k in ("isDeleted", "deleted")], flush=True)
     except Exception as e:
         print("FPROBE error", ui.scrub(e)[:500], flush=True)
 
