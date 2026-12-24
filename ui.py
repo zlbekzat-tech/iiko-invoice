@@ -19,7 +19,7 @@ ICONS = {
 TABS = [("desk", "/desk", "Стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Создать"),
         ("menu", "/menu", "Профиль")]
 DNAV = [("desk", "/desk", "Рабочий стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
-        ("finance", "/finance", "Финансы"), ("pnl", "/pnl", "ОПиУ"), ("autopilot", "/autopilot", "Автопилот"), ("refs", "/refs", "Справочники"), ("audit", "/audit", "Журнал"),
+        ("finance", "/finance", "Финансы"), ("control", "/audit-check", "Контроль"), ("pnl", "/pnl", "ОПиУ"), ("autopilot", "/autopilot", "Автопилот"), ("refs", "/refs", "Справочники"), ("audit", "/audit", "Журнал"),
         ("diag", "/diagnostics", "Диагностика")]
 
 BASE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">

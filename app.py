@@ -9,6 +9,7 @@ from datetime import timedelta
 from flask import Flask, redirect, request, session
 
 import accept
+import audit
 import autopilot
 import checks
 import db
@@ -41,7 +42,7 @@ LOGIN = """<div style="text-align:center;margin-bottom:18px"><div style="width:7
 <button class="full btn" style="margin-top:16px" type="submit">Войти</button></form>"""
 
 MENU = """<div class="ph"><h1>Меню</h1></div>
-<div class="card list"><a href="/finance">Финансы и движения<span class="arr">›</span></a><a href="/pnl">Прибыли и убытки<span class="arr">›</span></a><a href="/checks">Чеки за день<span class="arr">›</span></a><a href="/autopilot">Автопилот<span class="arr">›</span></a><a href="/refs">Справочники<span class="arr">›</span></a><a href="/audit">Журнал действий<span class="arr">›</span></a>
+<div class="card list"><a href="/finance">Финансы и движения<span class="arr">›</span></a><a href="/pnl">Прибыли и убытки<span class="arr">›</span></a><a href="/audit-check">Контроль операций<span class="arr">›</span></a><a href="/checks">Чеки за день<span class="arr">›</span></a><a href="/autopilot">Автопилот<span class="arr">›</span></a><a href="/refs">Справочники<span class="arr">›</span></a><a href="/audit">Журнал действий<span class="arr">›</span></a>
 <a href="/diagnostics">Диагностика подключения<span class="arr">›</span></a><a href="/logout">Выйти<span class="arr">›</span></a></div>
 <div class="card"><dl class="kv"><dt>Пользователь</dt><dd>{{ user }}</dd><dt>База данных</dt><dd>{{ dbname }}</dd></dl></div>"""
 
@@ -102,6 +103,9 @@ finance.register(app)
 pnl.register(app, core)
 autopilot.register(app, core)
 checks.register(app, core)
+audit.register(app, core)
+if os.getenv("COSTERA_PROBE_AUDIT"):
+    threading.Thread(target=audit.probe, args=(core, os.environ["COSTERA_PROBE_AUDIT"]), daemon=True).start()
 if os.getenv("AUTOPILOT_THREAD", "1") == "1":
     threading.Thread(target=autopilot.loop, args=(core,), daemon=True).start()
 if os.getenv("COSTERA_PROBE", "0") == "1":
