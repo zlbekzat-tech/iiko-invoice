@@ -19,7 +19,7 @@ ICONS = {
 TABS = [("desk", "/desk", "Стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Создать"),
         ("menu", "/menu", "Профиль")]
 DNAV = [("desk", "/desk", "Рабочий стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
-        ("finance", "/finance", "Финансы"), ("control", "/audit-check", "Контроль"), ("pnl", "/pnl", "ОПиУ"), ("autopilot", "/autopilot", "Автопилот"), ("refs", "/refs", "Справочники"), ("audit", "/audit", "Журнал"),
+        ("finance", "/finance", "Финансы"), ("control", "/audit-check", "Контроль"), ("checks", "/checks", "Чеки"), ("pnl", "/pnl", "ОПиУ"), ("autopilot", "/autopilot", "Автопилот"), ("refs", "/refs", "Справочники"), ("audit", "/audit", "Журнал"),
         ("diag", "/diagnostics", "Диагностика")]
 
 BASE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
@@ -214,6 +214,15 @@ th{font-size:10px}.list a,.list div.li{min-height:56px;font-weight:500}
  .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 body.bare .wrap{max-width:420px;padding-top:12vh}
+
+/* Верхнее меню на компьютере: все разделы видны, переносятся на вторую строку */
+@media(min-width:821px){
+ .top-in{max-width:1100px;flex-wrap:wrap}
+ .dnav{flex-wrap:wrap;overflow:visible}
+ .dnav a,.out{color:#555}
+ .dnav a:hover{background:#f2f2f2}
+ .dnav a.on{background:#171717;color:#fff}
+}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk"><span>{{ logo|safe }}</span>COSTERA</a>
 <nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="out" href="/logout">Выйти</a></div></header>{% endif %}

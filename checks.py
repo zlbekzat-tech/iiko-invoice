@@ -80,7 +80,7 @@ def workbook(core, day):
 def register(app, core):
     @app.get("/checks")
     def checks_page():
-        return ui.render(PAGE, "menu", "Чеки", err=None, day=date.today().isoformat())
+        return ui.render(PAGE, "checks", "Чеки", err=None, day=date.today().isoformat())
 
     @app.get("/checks.xlsx")
     def checks_xlsx():
@@ -89,6 +89,6 @@ def register(app, core):
             day = date.fromisoformat(day).isoformat()
             data = workbook(core, day)
         except Exception as e:
-            return ui.render(PAGE, "menu", "Чеки", err="Не удалось выгрузить: " + ui.scrub(e)[:300], day=day)
+            return ui.render(PAGE, "checks", "Чеки", err="Не удалось выгрузить: " + ui.scrub(e)[:300], day=day)
         return Response(data, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="checks_{day}.xlsx"'})
