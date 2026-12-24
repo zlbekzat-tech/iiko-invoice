@@ -234,6 +234,13 @@ body.bare .wrap{max-width:420px;padding-top:12vh}
 }
 /* iPhone с экрана «Домой»: на короткой странице окно считается ниже экрана, и панель поднимается */
 @media(display-mode:standalone) and (max-width:820px){html{min-height:calc(100% + env(safe-area-inset-top))}}
+
+/* Переходы между разделами: плавная смена и мгновенный отклик на нажатие */
+@view-transition{navigation:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.15s}
+.loading:before{content:'';position:fixed;left:0;top:env(safe-area-inset-top);height:2px;width:100%;background:#171717;z-index:3000;
+ transform-origin:left;animation:load 4s cubic-bezier(.1,.8,.3,1) forwards}
+@keyframes load{from{transform:scaleX(0)}to{transform:scaleX(.9)}}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk"><span>{{ logo|safe }}</span>COSTERA</a>
 <nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
@@ -245,6 +252,10 @@ body.bare .wrap{max-width:420px;padding-top:12vh}
 (function(){var b=document.getElementById('busy');
 document.querySelectorAll('form[data-busy]').forEach(function(f){f.addEventListener('submit',function(){document.getElementById('busyText').innerHTML=f.dataset.busy;b.classList.add('on');});});
 window.addEventListener('pageshow',function(){b.classList.remove('on');});})();
+document.querySelectorAll('.tabs a,.dnav a').forEach(function(a){a.addEventListener('click',function(e){
+if(e.metaKey||e.ctrlKey||e.shiftKey)return;
+a.parentNode.querySelectorAll('a').forEach(function(x){x.classList.remove('on');});a.classList.add('on');document.body.classList.add('loading');});});
+window.addEventListener('pageshow',function(){document.body.classList.remove('loading');});
 </script></body></html>"""
 
 

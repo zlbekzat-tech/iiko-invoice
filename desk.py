@@ -70,6 +70,9 @@ def register(app, core):
         try:
             rows = shifts.enrich(shifts.load_list(core, d1, d2))
             rows.sort(key=lambda r: str(r.get("openDate") or ""), reverse=True)
+            week = ((today - timedelta(days=7)).isoformat(), today.isoformat(), "ANY")
+            if week not in shifts.CACHE:
+                shifts.refresh(core, week)  # чтобы вкладка «Смены» открылась сразу
         except Exception as e:
             err = "Не удалось получить смены из iiko: " + ui.scrub(e)
         for r in rows:

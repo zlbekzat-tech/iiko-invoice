@@ -1,6 +1,7 @@
 """Кассовые смены. Данные читаются из iikoServer. Статусы проверки, комментарии и разнесение расходов
 хранятся в COSTERA и в iiko НЕ записываются (приём смены в iiko выполняется в iiko Office)."""
 import os
+import threading
 import time
 from datetime import date, timedelta
 
@@ -28,9 +29,47 @@ def rows_of(raw):
     return [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
 
 
+CACHE = {}  # (с, по, статус) -> (время, смены)
+FRESH, STALE = 30, 180  # секунд: до 30 отдаём как есть, до 3 минут отдаём и обновляем в фоне
+FETCH = threading.Lock()  # не занимать несколько лицензий iiko одновременно
+
+
+def fetch_list(core, key):
+    d1, d2, status = key
+    with FETCH:
+        hit = CACHE.get(key)
+        if hit and time.time() - hit[0] < FRESH:  # пока ждали, уже загрузили
+            return hit[1]
+        with core.Iiko() as iiko:
+            rows = rows_of(iiko.get("/api/v2/cashshifts/list", openDateFrom=d1, openDateTo=d2, status=status).json())
+        if len(CACHE) > 20:
+            CACHE.clear()
+        CACHE[key] = (time.time(), rows)
+        return rows
+
+
+def refresh(core, key):
+    def work():
+        try:
+            fetch_list(core, key)
+        except Exception:
+            pass  # при следующем открытии страницы ошибка покажется обычным путём
+
+    if not FETCH.locked():
+        threading.Thread(target=work, daemon=True).start()
+
+
 def load_list(core, d1, d2, status="ANY"):
-    with core.Iiko() as iiko:
-        return rows_of(iiko.get("/api/v2/cashshifts/list", openDateFrom=d1, openDateTo=d2, status=status).json())
+    key = (d1, d2, status)
+    hit = CACHE.get(key)
+    age = time.time() - hit[0] if hit else STALE
+    if age >= STALE:
+        rows = fetch_list(core, key)
+    else:
+        rows = hit[1]
+        if age >= FRESH:
+            refresh(core, key)
+    return [dict(r) for r in rows]  # enrich дописывает поля — в кэше держим чистые
 
 
 def enrich(rows):
@@ -163,6 +202,12 @@ AUDIT = """<h1>Журнал действий</h1><div class="card table"><table>
 def register(app, core):
     def money_num(text):
         return round(float(str(text).replace(" ", "").replace(",", ".")), 2)
+
+    @app.after_request
+    def forget_shifts(response):
+        if request.method == "POST":  # приняли смену или что-то изменили — читаем iiko заново
+            CACHE.clear()
+        return response
 
     @app.get("/shifts")
     def shifts_list():

@@ -394,6 +394,7 @@ def register(app, core):
                     job["ok" if ok else "fail"].append((label, msg))
         except Exception as e:
             job["error"] = "Сбой: " + ui.scrub(e)[:300]
+        shifts.CACHE.clear()  # статусы смен изменились
         job["finished"] = True
 
     @app.post("/shifts/accept-all")
