@@ -1,5 +1,4 @@
 """Накладные: фото -> распознавание Claude -> проверка -> приходная накладная в iiko."""
-import difflib
 import json
 import re
 import os
@@ -19,6 +18,7 @@ except ImportError:
     pass
 
 import db
+import match
 import ui
 
 core = None
@@ -70,6 +70,7 @@ REVIEW = """<div class="ph"><h1>Проверьте накладную</h1><p>И�
 <label>Цена<input inputmode="decimal" name="price" value="{{ r.price if r.price is not none else '' }}"></label>
 <label>Сумма<input inputmode="decimal" name="sum" value="{{ r.sum if r.sum is not none else '' }}"></label></div>
 <label>Товар в iiko<input name="product" list="prod" value="{{ r.product }}" placeholder="начните вводить название" autocomplete="off"></label>
+{% if r.why %}<small class="muted">{{ r.why }}</small>{% endif %}
 <label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:500"><input type="checkbox" name="skip" value="{{ loop.index0 }}" style="width:22px;height:22px;min-height:0;margin:0">Не загружать эту строку</label>
 <input type="hidden" name="orig" value="{{ r.name }}"></div>{% endfor %}
 <datalist id="prod">{% for p in products %}<option value="{{ p.name }}">{% endfor %}</datalist>
@@ -99,20 +100,6 @@ def lookups(force=False):
             stores = sorted(iiko.stores(), key=lambda s: (s[1] or "").lower())
         _cache.update(suppliers=suppliers, products=products, stores=stores, t=time.time())
     return _cache
-
-
-def suggest(name, supplier_id, products, mapping):
-    """Подбор товара iiko: (товар или None, статус ok / guess / none)."""
-    by_id = {p["id"]: p for p in products}
-    pid = mapping.get(f"{supplier_id}|{core.norm(name)}")
-    if pid in by_id:
-        return by_id[pid], "ok"
-    by_norm = {core.norm(p["name"]): p for p in products}
-    for cutoff, status in ((0.92, "ok"), (0.6, "guess")):
-        hit = difflib.get_close_matches(core.norm(name), by_norm, n=1, cutoff=cutoff)
-        if hit:
-            return by_norm[hit[0]], status
-    return None, "none"
 
 
 def parse_pasted(text):
@@ -249,17 +236,28 @@ document.getElementById('add-row').addEventListener('click',add);add();
         items = inv.get("items") or []
         supplier = core.find_supplier(inv, c["suppliers"])
         sid = supplier["id"] if supplier else ""
-        mapping = {m["k"]: m["product_id"] for m in db.q("SELECT k, product_id FROM mapping WHERE k LIKE :p", p=sid + "|%")} if sid else {}
+        mapping = {m["k"]: m["product_id"] for m in db.q("SELECT k, product_id FROM mapping")}
+        hist = match.history(core, sid)
+        found = [match.suggest(core.norm, it.get("name", ""), sid, c["products"], mapping, hist) for it in items]
+        # То, что не узнали по буквам, отдаём ИИ одним запросом
+        weak = [i for i, (_, status, why) in enumerate(found) if status != "ok" and why in ("", "брали у этого поставщика")]
+        if weak and os.getenv("ANTHROPIC_API_KEY"):
+            try:
+                picked = match.ask_ai(core.norm, [items[i].get("name", "") for i in weak], c["products"], hist)
+                for n, product in picked.items():
+                    found[weak[n]] = (product, "guess", "подобрал ИИ")
+                print(f"AI match: asked={len(weak)} found={len(picked)}", flush=True)
+            except Exception as e:
+                print(f"AI match error: {type(e).__name__}: {ui.scrub(e)[:300]}", flush=True)
         rows = []
-        for it in items:
-            p, status = suggest(it.get("name", ""), sid, c["products"], mapping)
+        for it, (p, status, why) in zip(items, found):
             last = delta = None
             if p:
                 prev = db.q("SELECT price FROM price_history WHERE product_id=:p ORDER BY ts DESC LIMIT 1", p=p["id"])
                 if prev and it.get("price") and float(prev[0]["price"]) > 0:
                     last = float(prev[0]["price"])
                     delta = (float(it["price"]) - last) / last * 100
-            rows.append({**it, "product": p["name"] if p else "", "status": status, "last": last, "delta": delta})
+            rows.append({**it, "why": why, "product": p["name"] if p else "", "status": status, "last": last, "delta": delta})
         warnings = []
         calc = round(sum(i.get("sum") or 0 for i in items), 2)
         if inv.get("total") and abs(calc - inv["total"]) > 0.05:
@@ -271,7 +269,8 @@ document.getElementById('add-row').addEventListener('click',add);add();
         dup = bool(supplier and db.q("SELECT 1 FROM invoices_log WHERE supplier_id=:s AND number=:n AND inv_date=:d AND status='ok'",
                                      s=sid, n=str(inv.get("number")), d=str(inv.get("date"))))
         return ui.render(REVIEW, "invoices", "Проверка накладной", inv=inv, rows=rows, warnings=warnings, dup=dup, alert=PRICE_ALERT,
-                         suppliers=c["suppliers"], supplier_id=sid, products=c["products"], stores=c["stores"], store_id=os.getenv("IIKO_STORE_ID", ""))
+                         suppliers=c["suppliers"], supplier_id=sid,
+                         products=sorted(c["products"], key=lambda x: -hist[x["id"]]), stores=c["stores"], store_id=os.getenv("IIKO_STORE_ID", ""))
 
     @app.post("/recognize")
     def recognize():
