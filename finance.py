@@ -53,6 +53,16 @@ def load(kind, force=False):
     return items
 
 
+def money_accounts():
+    """Счета, с которых уходят деньги: кассы, наличные, банк из плана счетов и финансовые счета."""
+    found = [i for i in load("chart") if pick(i, ("accountType", "type")).upper() in ("CASH", "BANK") and not i.get("isDeleted")]
+    found += [i for i in load("accounts") if not i.get("isDeleted")]
+    unique = {}
+    for item in named(found):
+        unique.setdefault(item["name"].lower(), item)
+    return sorted(unique.values(), key=lambda x: x["name"].lower())
+
+
 def cloud_list(name):
     """Контрагенты и номенклатура из iiko Cloud, с кэшем на 3 минуты."""
     hit = _cache.get(name)
@@ -108,6 +118,15 @@ def PAGE():
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 {% if cur == 'expenses' %}
 <div class="card"><h2>Новый расход</h2>
+<form method="post" action="/finance/expense/save">{{ csrf() }}
+<label>Дата и время проводки<input type="datetime-local" name="occurred_at" value="{{ datetime_local }}" required></label>
+<label>Откуда деньги<select name="financial_account_id" required><option value="">Выберите счёт</option>{% for a in money_list %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
+<label>Статья расхода<select name="expense_account_id" required><option value="">Выберите статью</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
+<label>Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
+<label>Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
+<button class="btn full" style="margin-top:12px">Сохранить расход</button></form>
+<p class="muted">Расход сохраняется на сайте. В iiko его вносит бухгалтер по списку ниже. <a href="/finance?tab=chart">Добавить статью расходов</a></p></div>
+<details class="card"><summary><b>Расход от поставщика услуг (акт в iiko)</b></summary>
 <p class="muted">В iiko появится акт приёма услуг, непроведённый. Проверьте его в iikoOffice и проведите: тогда расход попадёт в отчёты и в долг поставщику. Оплату сайт не проводит.</p>
 {% if not service_list and not err %}<div class="note warn">В номенклатуре iiko нет ни одной услуги. Заведите её в iikoOffice (например, «Аренда», тип «Услуга»), и она появится здесь.</div>{% endif %}
 <form method="post" action="/finance/expense/create" data-busy="Создаю акт в iiko…">{{ csrf() }}
@@ -119,10 +138,13 @@ def PAGE():
 <label>НДС, %<input type="number" name="vat" min="0" max="99" step="0.01" value="0" required></label>
 <label>Номер документа поставщика <span class="muted">(необязательно)</span><input name="number" maxlength="50"></label>
 <label>Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
-<button class="btn full" style="margin-top:12px">Создать акт в iiko</button></form></div>
-<p class="muted">Нет нужной статьи? <a href="/finance?tab=chart">Добавить в план счетов</a></p>
-<div class="card"><h2>Сохранённые расходы</h2>
-{% if expense_requests %}<div class="table"><table><tr><th>Дата и время</th><th>Поставщик / счёт</th><th>Статья</th><th class="num">Сумма</th><th>Статус</th></tr>{% for r in expense_requests %}<tr><td>{{ r.occurred_at }}</td><td>{{ r.financial_account_name }}</td><td>{{ r.expense_account_name }}</td><td class="num">{{ r.amount }}</td><td><span class="pill">{{ 'В iiko, ждёт проведения' if r.status == 'iiko_draft' else 'Только на сайте' }}</span></td></tr>{% endfor %}</table></div>{% else %}<p class="muted">Пока нет сохранённых расходов.</p>{% endif %}</div>
+<button class="btn full" style="margin-top:12px">Создать акт в iiko</button></form></details>
+<div class="card"><h2>Расходы</h2>
+{% if expense_requests %}<p><a class="btn sec full" href="/finance/expenses.xlsx">Скачать в Excel</a></p>
+{% for r in expense_requests %}<div class="check"><div style="flex:1;min-width:0"><b>{{ r.expense_account_name }}</b> · {{ r.amount|money }} ₸<br><small class="muted">{{ r.occurred_at[8:10] }}.{{ r.occurred_at[5:7] }} {{ r.occurred_at[11:16] }} · {{ r.financial_account_name }}{% if r.comment %} · {{ r.comment }}{% endif %}</small><br>
+{% if r.status == 'saved_local_only' %}<form method="post" action="/finance/expense/{{ r.id }}/done" style="display:inline">{{ csrf() }}<button class="btn sm">Внесено в iiko</button></form> <form method="post" action="/finance/expense/{{ r.id }}/delete" style="display:inline" onsubmit="return confirm('Удалить запись?')">{{ csrf() }}<button class="btn sec sm">Удалить</button></form>
+{% else %}<span class="pill ok">{{ 'Акт создан в iiko' if r.status == 'iiko_draft' else 'Внесено в iiko' }}</span>{% endif %}</div></div>{% endfor %}
+{% else %}<p class="muted">Пока нет расходов.</p>{% endif %}</div>
 {% endif %}
 {% if cur == 'overview' %}
 <form method="get" class="card row"><input type="hidden" name="tab" value="overview"><label>Дата остатка<input type="date" name="at" value="{{ at }}"></label><label>С даты<input type="date" name="from" value="{{ dfrom }}"></label><label>По дату<input type="date" name="to" value="{{ dto }}"></label><button>Обновить</button></form>
@@ -167,7 +189,7 @@ def register(app):
         err, rows, balance, postings, raw = None, [], [], [], ""
         chart_accounts = []
         chart_parent_accounts = []
-        supplier_list, service_list = [], []
+        supplier_list, service_list, money_list = [], [], []
         expense_requests = []
         accounts = []
         selected_account = request.args.get("account", "")
@@ -176,9 +198,9 @@ def register(app):
                 accounts = load("accounts")
             if tab == "expenses":
                 chart_accounts = expense_accounts()
-                supplier_list, service_list = suppliers(), services()
+                supplier_list, service_list, money_list = suppliers(), services(), money_accounts()
                 import db
-                expense_requests = db.q("SELECT * FROM finance_expense_requests ORDER BY created_at DESC LIMIT 50")
+                expense_requests = db.q("SELECT * FROM finance_expense_requests ORDER BY occurred_at DESC LIMIT 100")
             if tab == "overview":
                 import iiko_cloud
                 oid = org_id()
@@ -217,7 +239,7 @@ def register(app):
         return ui.render(PAGE(), "finance", "Финансы", ftabs=TABS, cur=tab, q=request.args.get("q", ""),
                          err=err, rows=rows, balance=balance, postings=postings, accounts=accounts,
                          selected_account=selected_account, at=at, dfrom=dfrom, dto=dto, today=today, datetime_local=datetime_local, raw=raw, chart_accounts=chart_accounts,
-                         supplier_list=supplier_list, service_list=service_list, expense_requests=expense_requests,
+                         supplier_list=supplier_list, service_list=service_list, money_list=money_list, expense_requests=expense_requests,
                          chart_parent_accounts=chart_parent_accounts)
 
     @app.post("/finance/account/create")
@@ -378,3 +400,65 @@ def register(app):
         except Exception as exc:
             ui.flash("err", "Не удалось создать расход: " + ui.scrub(exc)[:450])
         return redirect("/finance?tab=expenses")
+
+    @app.post("/finance/expense/save")
+    def finance_expense_save():
+        ui.check_csrf()
+        from datetime import datetime as dt
+        import db
+        f = request.form
+        try:
+            when = dt.strptime(f.get("occurred_at", "").strip(), "%Y-%m-%dT%H:%M")
+            amount = round(float(f.get("amount", "")), 2)
+            if not 0 < amount < 1e11:
+                raise ValueError("Проверьте сумму.")
+            source = next((i for i in money_accounts() if i["id"] == f.get("financial_account_id")), None)
+            article = next((i for i in named(expense_accounts()) if i["id"] == f.get("expense_account_id")), None)
+            if not source or not article:
+                raise ValueError("Выберите счёт и статью из списка.")
+            db.ex(
+                """INSERT INTO finance_expense_requests
+                   (id, organization_id, occurred_at, financial_account_id, financial_account_name,
+                    expense_account_id, expense_account_name, amount, comment, usr, status, created_at)
+                   VALUES (:id, '', :occurred, :faid, :faname, :eaid, :eaname, :amount, :comment, :usr, 'saved_local_only', :created)""",
+                id=db.uid(), occurred=when.isoformat(timespec="minutes"), faid=source["id"], faname=source["name"],
+                eaid=article["id"], eaname=article["name"], amount=amount,
+                comment=f.get("comment", "").strip()[:500], usr=tenant.user(), created=db.now(),
+            )
+            ui.flash("ok", "Расход сохранён.")
+        except Exception as exc:
+            ui.flash("err", "Не удалось сохранить расход: " + ui.scrub(exc)[:300])
+        return redirect("/finance?tab=expenses")
+
+    @app.post("/finance/expense/<eid>/<action>")
+    def finance_expense_change(eid, action):
+        ui.check_csrf()
+        import db
+        if action == "done":
+            db.ex("UPDATE finance_expense_requests SET status='entered' WHERE id=:i AND status='saved_local_only'", i=eid)
+        elif action == "delete":
+            db.ex("DELETE FROM finance_expense_requests WHERE id=:i AND status='saved_local_only'", i=eid)
+        db.audit(tenant.user(), "Расход: " + ("внесён в iiko" if action == "done" else "удалён"), "expense", eid)
+        return redirect("/finance?tab=expenses")
+
+    @app.get("/finance/expenses.xlsx")
+    def finance_expenses_xlsx():
+        import io
+        import db
+        from flask import send_file
+        from openpyxl import Workbook
+        book = Workbook()
+        sheet = book.active
+        sheet.title = "Расходы"
+        sheet.append(["Дата и время", "Откуда деньги", "Статья расхода", "Сумма", "Комментарий", "Внесено в iiko"])
+        for r in db.q("SELECT * FROM finance_expense_requests ORDER BY occurred_at"):
+            sheet.append([r["occurred_at"][:16].replace("T", " "), r["financial_account_name"], r["expense_account_name"],
+                          float(r["amount"]), r["comment"], "нет" if r["status"] == "saved_local_only" else "да"])
+            if str(sheet.cell(sheet.max_row, 5).value or "").startswith("="):
+                sheet.cell(sheet.max_row, 5).data_type = "s"  # комментарий не должен стать формулой
+        for col, width in zip("ABCDEF", (18, 24, 30, 14, 40, 16)):
+            sheet.column_dimensions[col].width = width
+        out = io.BytesIO()
+        book.save(out)
+        out.seek(0)
+        return send_file(out, as_attachment=True, download_name="расходы.xlsx")
