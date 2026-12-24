@@ -193,6 +193,7 @@ def build_xml(inv, matched, supplier_id, store_id):
         i = ET.SubElement(items, "item")
         ET.SubElement(i, "num").text = str(n)
         ET.SubElement(i, "product").text = pid
+        ET.SubElement(i, "store").text = store_id  # iiko требует тот же склад, что у документа
         ET.SubElement(i, "amount").text = str(it["qty"])
         ET.SubElement(i, "price").text = str(it["price"])
         ET.SubElement(i, "sum").text = str(it["sum"])
