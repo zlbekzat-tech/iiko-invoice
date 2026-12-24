@@ -3,6 +3,8 @@
 import io
 import json
 import re
+import resource
+import threading
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -46,9 +48,9 @@ def finding(level, kind, day, when, who, amount, title, risk, normal, check):
 
 
 # ---------- источники ----------
-def sales(iiko, a, b):
+def sales(iiko, a, b, wanted=GROUPS, totals=SUMS):
     columns = iiko.get("/api/v2/reports/olap/columns", reportType="SALES").json()
-    groups, sums = [g for g in GROUPS if g in columns], [s for s in SUMS if s in columns]
+    groups, sums = [g for g in wanted if g in columns], [s for s in totals if s in columns]
     body = {"reportType": "SALES", "buildSummary": "false", "groupByColFields": [], "groupByRowFields": groups,
             "aggregateFields": sums,
             "filters": {"OpenDate.Typed": {"filterType": "DateRange", "periodType": "CUSTOM", "from": a, "to": b,
@@ -69,17 +71,31 @@ def registers(iiko, a, b):
     return out
 
 
+# Только то, что нужно правилам: весь журнал за месяц не помещается в память сервера.
+KEEP_TYPES = {"orderReturned", "deletedPrintedItems", "orderDeleted", "orderCancelPrecheque", "orderDiscounted",
+              "orderDiscountDeleted", "orderPaidNoCash", "orderPaidCredit", "orderPaid", "orderPrechequed",
+              "startAfterIncorrectShutdown"}
+KEEP_ATTRS = {"orderId", "orderNum", "openTime", "sum", "orderSumAfterDiscount", "prechequeSum", "user", "cashier", "auth",
+              "comment", "reason", "dishes", "withWriteoff", "percent", "cardNumber", "ownerName", "counterAgent"}
+
+
 def journal(iiko, a, b):
-    """Журнал событий iiko с 05:00 первого дня до 05:00 после последнего, порциями по неделе."""
-    start, end = date.fromisoformat(a), date.fromisoformat(b) + timedelta(days=1)
+    """Журнал событий iiko с 05:00 первого дня до 05:00 после последнего, по одному дню."""
+    day, end = date.fromisoformat(a), date.fromisoformat(b) + timedelta(days=1)
     out = []
-    while start < end:
-        stop = min(start + timedelta(days=7), end)
-        root = ET.fromstring(iiko.get("/api/events", from_time=f"{start}T05:00:00.000", to_time=f"{stop}T05:00:00.000").content)
-        out += [{"type": e.findtext("type") or "", "date": (e.findtext("date") or "")[:19],
-                 "attrs": {x.findtext("name"): x.findtext("value") for x in e.findall("attribute")}}
-                for e in root.iter("event")]
-        start = stop
+    while day < end:
+        following = day + timedelta(days=1)
+        content = iiko.get("/api/events", from_time=f"{day}T05:00:00.000", to_time=f"{following}T05:00:00.000").content
+        for _, e in ET.iterparse(io.BytesIO(content)):
+            if e.tag != "event":
+                continue
+            kind = e.findtext("type") or ""
+            if kind in KEEP_TYPES:
+                attrs = {x.findtext("name"): x.findtext("value") for x in e.findall("attribute")}
+                out.append({"type": kind, "date": (e.findtext("date") or "")[:19],
+                            "attrs": {k: v for k, v in attrs.items() if k in KEEP_ATTRS}})
+            e.clear()
+        day = following
     return sorted(out, key=lambda e: e["date"])
 
 
@@ -402,7 +418,15 @@ def check_events(events, names, paytypes):
     return out, log
 
 
+BUSY = threading.Lock()  # две проверки за месяц одновременно не помещаются в память
+
+
 def collect(core, a, b):
+    with BUSY:
+        return _collect(core, a, b)
+
+
+def _collect(core, a, b):
     errors, found, cancels, rows, events, names = [], [], {}, [], None, {}
     with core.Iiko() as iiko:
         try:
@@ -410,13 +434,14 @@ def collect(core, a, b):
         except Exception as e:
             errors.append("Кассовые смены не загрузились: " + ui.scrub(e)[:200])
         try:
-            rows = sales(iiko, a, b)
-        except Exception as e:
-            errors.append("Продажи (OLAP) не загрузились: " + ui.scrub(e)[:200])
-        try:
             events = journal(iiko, a, b)
         except Exception as e:
             errors.append("Журнал событий не загрузился, удаления и отмены разобраны только по продажам: " + ui.scrub(e)[:200])
+        try:
+            # С журналом из продаж нужны только типы оплат, без него — все подробности.
+            rows = sales(iiko, a, b, ["OpenDate.Typed", "OrderNum", "PayTypes"], ["DishDiscountSumInt"]) if events else sales(iiko, a, b)
+        except Exception as e:
+            errors.append("Продажи (OLAP) не загрузились: " + ui.scrub(e)[:200])
         try:
             names = staff(iiko)
         except Exception as e:
@@ -473,7 +498,8 @@ PAGE = """<div class="ph"><h1>Контроль операций</h1><p>Дейс�
 {% for p,v in res.returns %}<div class="check"><div style="flex:1">{{ p }}</div><b>{{ v|money0 }} ₸</b></div>{% endfor %}</div>{% endif %}
 {% if res.people %}<div class="card"><h2>По сотрудникам</h2>{% for n,v in res.people %}<div class="check"><i>👤</i><div style="flex:1"><b>{{ n }}</b><br><small class="muted">операций: {{ v[0] }}, высокий риск: {{ v[2] }}</small></div><b>{{ v[1]|money0 }} ₸</b></div>{% endfor %}
 <small class="muted">Больше операций часто значит больше смен. Суммы разных видов складываются только для сравнения.</small></div>{% endif %}
-{% for f in res.found %}<div class="card"><span class="pill {{ levels[f.level][1] }}">{{ levels[f.level][0] }} риск</span> <span class="pill">{{ f.kind }}</span>
+{% if res.found|length > 300 %}<div class="note warn">Найдено {{ res.found|length }}. Здесь 300 самых важных, все остальные в Excel.</div>{% endif %}
+{% for f in res.found[:300] %}<div class="card"><span class="pill {{ levels[f.level][1] }}">{{ levels[f.level][0] }} риск</span> <span class="pill">{{ f.kind }}</span>
 <h2 style="margin-top:10px">{{ f.title }}</h2><p class="muted" style="margin:0 0 8px">{{ f.when|when }} · {{ f.who }}{% if f.amount %} · под вопросом {{ f.amount|money0 }} ₸{% endif %}</p>
 <p style="margin:0 0 6px"><b>Что могло быть:</b> {{ f.risk }}</p><p style="margin:0 0 6px"><b>Обычное объяснение:</b> {{ f.normal }}</p><p style="margin:0"><b>Как проверить:</b> {{ f.check }}</p></div>
 {% else %}<div class="card empty"><b>По правилам ничего не найдено</b>Это не гарантирует, что нарушений не было.</div>{% endfor %}
@@ -550,13 +576,13 @@ def probe(core, day):
         first = (date.fromisoformat(day) - timedelta(days=30)).isoformat()
         started = datetime.now()
         month = collect(core, first, day)
-        log("month", (datetime.now() - started).seconds, "sec", json.dumps(month["kinds"], ensure_ascii=False), month["errors"],
+        log("month", (datetime.now() - started).seconds, "sec", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024, "MB", json.dumps(month["kinds"], ensure_ascii=False), month["errors"],
             json.dumps(month["returns"], ensure_ascii=False))
         res = collect(core, day, day)
         log("v2 kinds", json.dumps(res["kinds"], ensure_ascii=False))
         log("v2 returns", json.dumps(res["returns"], ensure_ascii=False))
         log("v2 errors", res["errors"], "events", len(res["events"]), "levels", [sum(f["level"] == n for f in res["found"]) for n in (3, 2, 1)])
-        for f in res["found"][:0]:
+        for f in res["found"][:0]:  # подробности не нужны
             log("v2 finding", f["level"], f["kind"], f["when"][11:16], int(f["amount"]), f["who"], "|", f["title"])
     except Exception as e:
         log("v2 error", ui.scrub(e)[:400])
