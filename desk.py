@@ -1,4 +1,5 @@
 """Рабочий стол бухгалтера (задачи по реальным данным) и диагностика подключения к iiko."""
+import tenant
 import os
 from collections import defaultdict
 from datetime import date, timedelta
@@ -70,7 +71,7 @@ def register(app, core):
         try:
             rows = shifts.enrich(shifts.load_list(core, d1, d2))
             rows.sort(key=lambda r: str(r.get("openDate") or ""), reverse=True)
-            week = ((today - timedelta(days=7)).isoformat(), today.isoformat(), "ANY")
+            week = (tenant.key(), (today - timedelta(days=7)).isoformat(), today.isoformat(), "ANY")
             if week not in shifts.CACHE:
                 shifts.refresh(core, week)  # чтобы вкладка «Смены» открылась сразу
         except Exception as e:
@@ -108,7 +109,7 @@ def register(app, core):
                 run("OLAP-отчёты (поля продаж)", lambda: f"полей: {len(iiko.get('/api/v2/reports/olap/columns', reportType='SALES').json())}")
         except Exception as e:
             results.append(("Вход в iikoServer", False, ui.scrub(e)[:300]))
-        if all(os.getenv(k) for k in ("IIKO_CLOUD_APP_ID", "IIKO_CLOUD_CLIENT_SECRET", "IIKO_CLOUD_API_KEY")):
+        if tenant.is_main() and all(os.getenv(k) for k in ("IIKO_CLOUD_APP_ID", "IIKO_CLOUD_CLIENT_SECRET", "IIKO_CLOUD_API_KEY")):
             import iiko_cloud
             orgs = []
             try:

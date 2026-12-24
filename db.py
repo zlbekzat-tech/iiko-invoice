@@ -1,11 +1,16 @@
 """Хранилище COSTERA. Postgres, если задана DATABASE_URL, иначе файл SQLite (на бесплатном Render он временный)."""
 import json
 import os
+import re
+import secrets
 import uuid
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import create_engine, text
+
+import tenant
 
 URL = os.getenv("DATABASE_URL", "").strip()
 if URL.startswith("postgres://"):
@@ -32,8 +37,50 @@ SCHEMA = [
 ]
 
 
+PLATFORM = [  # общие таблицы платформы: учётные записи и подключения
+    "CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, login TEXT UNIQUE, pass_hash TEXT, max_places INTEGER, disabled INTEGER, must_change INTEGER, created TEXT)",
+    "CREATE TABLE IF NOT EXISTS places (id TEXT PRIMARY KEY, owner TEXT, name TEXT, url TEXT, login TEXT, secret TEXT, store_id TEXT, created TEXT)",
+]
+_files = {}  # без Postgres у каждого заведения свой файл
+
+
+def _file_engine(pid):
+    if pid not in _files:
+        _files[pid] = create_engine("sqlite:///" + str(Path(os.getenv("DATA_DIR", ".")) / f"costera-{pid}.db"))
+    return _files[pid]
+
+
+@contextmanager
+def conn(pid=None):
+    """Соединение с данными текущего заведения. Своё («main») лежит там же, где и раньше."""
+    pid = pid or tenant.key()
+    if pid != "main" and not re.fullmatch(r"[0-9a-f]{32}", pid):
+        raise RuntimeError("заведение не выбрано")
+    eng = engine if pid == "main" or PERSISTENT else _file_engine(pid)
+    with eng.begin() as c:
+        if pid != "main" and PERSISTENT:
+            c.execute(text(f'SET LOCAL search_path TO "place_{pid}"'))  # действует до конца транзакции
+        yield c
+
+
 def init():
     with engine.begin() as c:
+        for s in SCHEMA + PLATFORM:
+            c.execute(text(s))
+
+
+def session_key():
+    pex("INSERT INTO kv (k, v) VALUES ('session_key', :v) ON CONFLICT (k) DO NOTHING", v=secrets.token_hex(32))
+    return pq("SELECT v FROM kv WHERE k='session_key'")[0]["v"]
+
+
+def create_place_storage(pid):
+    if not re.fullmatch(r"[0-9a-f]{32}", pid):
+        raise ValueError("неверный идентификатор")
+    if PERSISTENT:
+        with engine.begin() as c:
+            c.execute(text(f'CREATE SCHEMA IF NOT EXISTS "place_{pid}"'))
+    with conn(pid) as c:
         for s in SCHEMA:
             c.execute(text(s))
 
@@ -47,12 +94,22 @@ def now():
 
 
 def q(sql, **p):
-    with engine.connect() as c:
+    with conn() as c:
         return [dict(r._mapping) for r in c.execute(text(sql), p)]
 
 
 def ex(sql, **p):
-    with engine.begin() as c:
+    with conn() as c:
+        c.execute(text(sql), p)
+
+
+def pq(sql, **p):
+    with conn("main") as c:
+        return [dict(r._mapping) for r in c.execute(text(sql), p)]
+
+
+def pex(sql, **p):
+    with conn("main") as c:
         c.execute(text(sql), p)
 
 

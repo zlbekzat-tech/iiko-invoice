@@ -1,5 +1,6 @@
 """Контроль операций: рискованные действия на кассе за период. Только чтение из iiko.
 Находка — повод проверить, а не доказательство нарушения."""
+import tenant
 import io
 import json
 import re
@@ -524,13 +525,13 @@ FRESH = 600  # секунд результат считается свежим
 
 def job(core, a, b, restart=False):
     """Проверка месяца дольше, чем ждёт браузер, поэтому идёт в фоне."""
-    j = JOBS.get((a, b))
+    j = JOBS.get((tenant.key(), a, b))
     stale = j and j["state"] != "run" and (restart or time.time() - j["ts"] > FRESH)
     if j and not stale:
         return j
     for key in [k for k, v in JOBS.items() if v["state"] != "run"][:-2]:
         JOBS.pop(key, None)
-    j = JOBS[(a, b)] = {"state": "run", "stage": "Жду очереди", "res": None, "error": "", "ts": time.time()}
+    j = JOBS[(tenant.key(), a, b)] = {"state": "run", "stage": "Жду очереди", "res": None, "error": "", "ts": time.time()}
 
     def work():
         started = time.time()
@@ -551,7 +552,7 @@ def job(core, a, b, restart=False):
             log("ошибка", j["error"])
         j["ts"] = time.time()
 
-    threading.Thread(target=work, daemon=True).start()
+    tenant.spawn(work)
     return j
 
 

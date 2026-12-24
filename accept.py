@@ -1,6 +1,7 @@
 """Приём кассовой смены в iiko (iikoServer API v2).
 Шаги: GET cashshifts/closedSessionDocument/{id} -> GET payments/list/{id} -> правка строк -> POST cashshifts/save.
 Запись в iiko включается только переменной COSTERA_ALLOW_ACCEPT=1 и подтверждением на экране предпросмотра."""
+import tenant
 import hashlib
 import json
 import os
@@ -20,7 +21,6 @@ NEEDS_CA = {"ACCOUNTS_RECEIVABLE", "DEBTS_OF_EMPLOYEES", "EMPLOYEES_LIABILITY", 
 STATUS = {"ACCEPTED": "Принять", "HASWARNINGS": "Подозрительная", "UNACCEPTED": "Не принимать"}
 ERR = {"ACCOUNT_SHORTAGE_NOT_FOUND": "Счёт недостачи не найден", "EMPTY_FIELD": "Не заполнено поле",
        "INVENTORY_ASSETS_TYPE_NOT_ALLOWED": "Этот тип счёта здесь не разрешён", "COUNTERAGENT_DELETED": "Контрагент удалён"}
-USER = os.getenv("APP_USER", "admin")
 
 MACROS = """{% macro acc(name, sel, accounts) %}<select name="{{ name }}"><option value="">— выберите счёт —</option>
 {% for a in accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == sel }}>{{ a.code }} {{ a.name }}</option>{% endfor %}</select>{% endmacro %}
@@ -275,7 +275,7 @@ def accept_one(iiko, sid, ctx):
     if errors:
         return False, "; ".join(errors[:2])
     ok, status, lines = save(iiko, payload)
-    db.audit(USER, "Автоприём смены: " + ("SUCCESS" if ok else "ERROR"), "shift", sid, {"status": status, "errors": lines[:5], "items": len(payload["items"])})
+    db.audit(tenant.user(), "Автоприём смены: " + ("SUCCESS" if ok else "ERROR"), "shift", sid, {"status": status, "errors": lines[:5], "items": len(payload["items"])})
     if ok:
         for k, f in (("acc_short", "accountShortageId"), ("ca_short", "counteragentShortageId"), ("acc_surplus", "accountSurplusId"), ("ca_surplus", "counteragentSurplusId")):
             kv_set(k, payload.get(f) or "")
@@ -301,7 +301,7 @@ def register(app, core):
                 "acc_surplus": doc.get("accountSurplusId") or kv_get("acc_surplus"), "ca_surplus": doc.get("counteragentSurplusId") or kv_get("ca_surplus")}
 
     def page(body, **ctx):
-        return ui.render(body, "shifts", "Приём смены", allow=os.getenv("COSTERA_ALLOW_ACCEPT", "1") != "0", statuses=STATUS, **ctx)
+        return ui.render(body, "shifts", "Приём смены", allow=tenant.can_write(), statuses=STATUS, **ctx)
 
     @app.route("/shifts/<sid>/accept", methods=["GET", "POST"])
     def accept(sid):
@@ -338,7 +338,7 @@ def register(app, core):
     @app.post("/shifts/<sid>/accept/send")
     def accept_send(sid):
         ui.check_csrf()
-        if os.getenv("COSTERA_ALLOW_ACCEPT", "1") == "0":
+        if not tenant.can_write():
             return page(RESULT, sid=sid, ok=False, heading="Запись выключена", lines=["Отправка приёма в iiko сейчас отключена в настройках сервиса."])
         if request.form.get("confirm") != "1":
             return page(RESULT, sid=sid, ok=False, heading="Нужно подтверждение", lines=["Отметьте, что вы проверили предпросмотр."])
@@ -352,14 +352,14 @@ def register(app, core):
                 r = requests.post(f"{iiko.url}/api/v2/cashshifts/save", params={"key": iiko.key}, json=payload, verify=iiko.verify, timeout=90)
             res = r.json()
         except Exception as e:
-            db.audit(USER, "Приём смены: ошибка связи", "shift", sid, {"error": ui.scrub(e)[:200]})
+            db.audit(tenant.user(), "Приём смены: ошибка связи", "shift", sid, {"error": ui.scrub(e)[:200]})
             return page(RESULT, sid=sid, ok=False, heading="Ошибка связи с iiko", lines=[ui.scrub(e)[:300], "Проверьте смену в iiko Office, прежде чем повторять."])
         ok = res.get("importResult") == "SUCCESS"
         errs = res.get("errors") or {}
         lines = [f"{ERR.get(x.get('code'), x.get('code'))}: {x.get('value')}" for x in errs.get("documentError") or []]
         for ie in errs.get("itemError") or []:
             lines += [f"Строка {ie.get('identifier')}: {ERR.get(x.get('code'), x.get('code'))} ({x.get('value')})" for x in ie.get("error") or []]
-        db.audit(USER, "Приём смены: " + str(res.get("importResult")), "shift", sid, {"status": res.get("status"), "errors": lines[:10], "items": len(payload["items"])})
+        db.audit(tenant.user(), "Приём смены: " + str(res.get("importResult")), "shift", sid, {"status": res.get("status"), "errors": lines[:10], "items": len(payload["items"])})
         if ok:
             for k, f in (("acc_short", "accountShortageId"), ("ca_short", "counteragentShortageId"), ("acc_surplus", "accountSurplusId"), ("ca_surplus", "counteragentSurplusId")):
                 kv_set(k, payload.get(f) or "")
@@ -369,7 +369,7 @@ def register(app, core):
     @app.post("/shifts/<sid>/accept/auto")
     def accept_auto(sid):
         ui.check_csrf()
-        if os.getenv("COSTERA_ALLOW_ACCEPT", "1") == "0":
+        if not tenant.can_write():
             ui.flash("err", "Приём смен отключён в настройках сервиса.")
             return redirect("/shifts")
         try:
@@ -400,7 +400,7 @@ def register(app, core):
     @app.post("/shifts/accept-all")
     def accept_all():
         ui.check_csrf()
-        if os.getenv("COSTERA_ALLOW_ACCEPT", "1") == "0":
+        if not tenant.can_write():
             ui.flash("err", "Приём смен отключён в настройках сервиса.")
             return redirect("/shifts")
         days = request.form.get("days", type=int) or 7
@@ -415,14 +415,14 @@ def register(app, core):
             ui.flash("ok", "Непринятых смен нет.")
             return redirect("/shifts")
         jid = db.uid()[:10]
-        JOBS[jid] = {"total": len(rows), "done": 0, "ok": [], "fail": [], "finished": False, "error": None}
-        threading.Thread(target=run_job, args=(jid, [(r["id"], f"Смена №{r.get('sessionNumber')} от {ui.when(r.get('openDate'))[:5]}") for r in rows]), daemon=True).start()
+        JOBS[jid] = {"total": len(rows), "done": 0, "ok": [], "fail": [], "finished": False, "error": None, "place": tenant.key()}
+        tenant.spawn(run_job, jid, [(r["id"], f"Смена №{r.get('sessionNumber')} от {ui.when(r.get('openDate'))[:5]}") for r in rows])
         return redirect(f"/shifts/accept-all/{jid}")
 
     @app.get("/shifts/accept-all/<jid>")
     def accept_job(jid):
         job = JOBS.get(jid)
-        if not job:
+        if not job or job["place"] != tenant.key():
             return redirect("/shifts")
         return ui.render(JOB, "shifts", "Приём смен", job=job, pct=round(job["done"] / max(job["total"], 1) * 100))
 

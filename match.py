@@ -1,4 +1,5 @@
 """Подбор товара iiko для строки накладной: память прошлых загрузок, история поставщика из iiko, затем ИИ."""
+import tenant
 import difflib
 import json
 import os
@@ -28,7 +29,7 @@ def parse_history(content, supplier_id):
 def history(core, supplier_id):
     if not supplier_id:
         return Counter()
-    cached = _hist.get(supplier_id)
+    cached = _hist.get((tenant.key(), supplier_id))
     if cached and time.time() - cached[0] < 3600:
         return cached[1]
     try:
@@ -40,7 +41,7 @@ def history(core, supplier_id):
         print(f"HISTORY error: {type(e).__name__}", flush=True)
         return Counter()
     print(f"HISTORY supplier products={len(found)}", flush=True)
-    _hist[supplier_id] = (time.time(), found)
+    _hist[(tenant.key(), supplier_id)] = (time.time(), found)
     return found
 
 

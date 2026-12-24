@@ -1,4 +1,5 @@
 """Автопилот: ежедневный автоприём смен по расписанию и проверка работоспособности (/health)."""
+import tenant
 import json
 import os
 import secrets
@@ -111,13 +112,13 @@ def register(app, core):
         ui.check_csrf()
         on = accept.kv_get("autopilot_on") != "1"
         accept.kv_set("autopilot_on", "1" if on else "0")
-        db.audit(accept.USER, "Автопилот " + ("включён" if on else "выключен"), "autopilot", "")
+        db.audit(tenant.user(), "Автопилот " + ("включён" if on else "выключен"), "autopilot", "")
         ui.flash("ok", "Автопилот включён: ближайший запуск в %d:00." % HOUR if on else "Автопилот выключен.")
         return redirect("/autopilot")
 
     @app.post("/autopilot/run")
     def autopilot_run():
         ui.check_csrf()
-        threading.Thread(target=run, args=(core,), daemon=True).start()
+        tenant.spawn(run, core)
         ui.flash("ok", "Запущено. Обновите страницу через минуту, отчёт появится ниже.")
         return redirect("/autopilot")

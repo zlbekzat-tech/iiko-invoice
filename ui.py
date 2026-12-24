@@ -1,5 +1,8 @@
 """Единое оформление COSTERA и общие помощники интерфейса (телефон — основной сценарий)."""
+import tenant
 import re
+import hmac
+import os
 import secrets
 
 from flask import abort, request, session
@@ -244,9 +247,10 @@ body.bare .wrap{max-width:420px;padding-top:12vh}
  .logo{transform:none!important}
 }
 @media(display-mode:standalone) and (max-width:820px){.top{padding-top:calc(env(safe-area-inset-top) + 16px)!important}}
+.top .place{margin-left:auto;font-size:13px;font-weight:700;color:inherit;text-decoration:none;white-space:nowrap;max-width:45vw;overflow:hidden;text-overflow:ellipsis;padding:6px 10px;border:1px solid #8884;border-radius:999px}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk"><span>{{ logo|safe }}</span>COSTERA</a>
-<nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
+<nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places">{{ place_name() }} ▾</a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
 <main class="wrap">{% for kind,text in flashes() %}<div class="note {{ kind }}">{{ text }}</div>{% endfor %}
 {% block content %}{% endblock %}</main>
 {% if not bare %}<nav class="tabs">{% for k,u,l in tabs %}<a href="{{ u }}" class="{{ 'on' if k==tab }}"><svg viewBox="0 0 24 24">{{ icons[k]|safe }}</svg><span>{{ l }}</span></a>{% endfor %}</nav>{% endif %}
@@ -286,11 +290,16 @@ def when(s):
 
 
 def csrf():
-    return Markup('<input type="hidden" name="_csrf" value="%s">' % session.setdefault("csrf", secrets.token_hex(16)))
+    session.setdefault("csrf", secrets.token_hex(16))
+    return Markup('<input type="hidden" name="_csrf" value="%s">' % _token())
+
+
+def _token():
+    return hmac.new(session.get("csrf", "").encode(), tenant.key().encode(), "sha256").hexdigest()
 
 
 def check_csrf():
-    sent, real = request.form.get("_csrf", ""), session.get("csrf", "")
+    sent, real = request.form.get("_csrf", ""), _token() if session.get("csrf") else ""
     if not real or not secrets.compare_digest(sent.encode(), real.encode()):
         abort(400, "Сессия устарела, обновите страницу и повторите.")
 
@@ -307,7 +316,7 @@ def flashes():
 
 env = Environment(loader=DictLoader({"base.html": BASE}), autoescape=True)
 env.filters.update(money=money, money0=money0, when=when)
-env.globals.update(csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, icons=ICONS)
+env.globals.update(place_name=lambda: os.getenv("MAIN_PLACE_NAME", "ARNA") if tenant.is_main() else tenant.place().get("name", ""), csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, icons=ICONS)
 
 
 def render(body, active="", title="", bare=False, **ctx):

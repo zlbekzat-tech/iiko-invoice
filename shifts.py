@@ -1,5 +1,6 @@
 """Кассовые смены. Данные читаются из iikoServer. Статусы проверки, комментарии и разнесение расходов
 хранятся в COSTERA и в iiko НЕ записываются (приём смены в iiko выполняется в iiko Office)."""
+import tenant
 import os
 import threading
 import time
@@ -13,7 +14,6 @@ import ui
 REVIEW = {"new": "Новая", "review": "На проверке", "approved": "Проверена", "rejected": "Отклонена"}
 IIKO_STATUS = {"ACCEPTED": ("Принята в iiko", "ok"), "UNACCEPTED": ("Не принята в iiko", "warn"), "OPEN": ("Открыта", "")}
 KINDS = {"article": "Статьи расходов", "account": "Финансовые счета", "counterparty": "Контрагенты"}
-USER = os.getenv("APP_USER", "admin")
 
 
 def num(s, key):
@@ -29,13 +29,13 @@ def rows_of(raw):
     return [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
 
 
-CACHE = {}  # (с, по, статус) -> (время, смены)
+CACHE = {}  # (заведение, с, по, статус) -> (время, смены)
 FRESH, STALE = 30, 180  # секунд: до 30 отдаём как есть, до 3 минут отдаём и обновляем в фоне
 FETCH = threading.Lock()  # не занимать несколько лицензий iiko одновременно
 
 
 def fetch_list(core, key):
-    d1, d2, status = key
+    d1, d2, status = key[1:]
     with FETCH:
         hit = CACHE.get(key)
         if hit and time.time() - hit[0] < FRESH:  # пока ждали, уже загрузили
@@ -56,11 +56,11 @@ def refresh(core, key):
             pass  # при следующем открытии страницы ошибка покажется обычным путём
 
     if not FETCH.locked():
-        threading.Thread(target=work, daemon=True).start()
+        tenant.spawn(work)
 
 
 def load_list(core, d1, d2, status="ANY"):
-    key = (d1, d2, status)
+    key = (tenant.key(), d1, d2, status)
     hit = CACHE.get(key)
     age = time.time() - hit[0] if hit else STALE
     if age >= STALE:
@@ -271,8 +271,8 @@ def register(app, core):
         assignee = request.form.get("assignee", "").strip()[:80]
         db.ex("DELETE FROM shift_meta WHERE session_id=:s", s=sid)
         db.ex("INSERT INTO shift_meta (session_id, review, assignee, updated_by, updated_at) VALUES (:s,:r,:a,:u,:t)",
-              s=sid, r=review, a=assignee, u=USER, t=db.now())
-        db.audit(USER, "Статус проверки: " + REVIEW[review], "shift", sid, {"assignee": assignee})
+              s=sid, r=review, a=assignee, u=tenant.user(), t=db.now())
+        db.audit(tenant.user(), "Статус проверки: " + REVIEW[review], "shift", sid, {"assignee": assignee})
         ui.flash("ok", "Сохранено.")
         return redirect(f"/shifts/{sid}")
 
@@ -281,8 +281,8 @@ def register(app, core):
         ui.check_csrf()
         body = request.form.get("body", "").strip()[:2000]
         if body:
-            db.ex("INSERT INTO shift_notes (id, session_id, ts, usr, body) VALUES (:i,:s,:t,:u,:b)", i=db.uid(), s=sid, t=db.now(), u=USER, b=body)
-            db.audit(USER, "Комментарий", "shift", sid)
+            db.ex("INSERT INTO shift_notes (id, session_id, ts, usr, body) VALUES (:i,:s,:t,:u,:b)", i=db.uid(), s=sid, t=db.now(), u=tenant.user(), b=body)
+            db.audit(tenant.user(), "Комментарий", "shift", sid)
         return redirect(f"/shifts/{sid}")
 
     @app.post("/shifts/<sid>/expense")
@@ -298,15 +298,15 @@ def register(app, core):
             return redirect(f"/shifts/{sid}")
         db.ex("INSERT INTO shift_expenses (id, session_id, article, account, counterparty, amount, comment, usr, ts) "
               "VALUES (:i,:s,:ar,:ac,:cp,:am,:cm,:u,:t)", i=db.uid(), s=sid, ar=f.get("article", ""), ac=f.get("account", ""),
-              cp=f.get("counterparty", ""), am=amount, cm=f.get("comment", "").strip()[:300], u=USER, t=db.now())
-        db.audit(USER, "Разнесён расход", "shift", sid, {"статья": f.get("article"), "сумма": amount})
+              cp=f.get("counterparty", ""), am=amount, cm=f.get("comment", "").strip()[:300], u=tenant.user(), t=db.now())
+        db.audit(tenant.user(), "Разнесён расход", "shift", sid, {"статья": f.get("article"), "сумма": amount})
         return redirect(f"/shifts/{sid}")
 
     @app.post("/shifts/<sid>/expense/<eid>/delete")
     def shift_expense_delete(sid, eid):
         ui.check_csrf()
         db.ex("DELETE FROM shift_expenses WHERE id=:i AND session_id=:s", i=eid, s=sid)
-        db.audit(USER, "Удалена строка расхода", "shift", sid)
+        db.audit(tenant.user(), "Удалена строка расхода", "shift", sid)
         return redirect(f"/shifts/{sid}")
 
     @app.get("/refs")
@@ -319,14 +319,14 @@ def register(app, core):
         kind, name = request.form.get("kind", ""), request.form.get("name", "").strip()[:120]
         if kind in KINDS and name:
             db.ex("INSERT INTO refs (id, kind, name, archived) VALUES (:i,:k,:n,0)", i=db.uid(), k=kind, n=name)
-            db.audit(USER, "Справочник: добавлено", "refs", kind, {"name": name})
+            db.audit(tenant.user(), "Справочник: добавлено", "refs", kind, {"name": name})
         return redirect("/refs")
 
     @app.post("/refs/<rid>/toggle")
     def refs_toggle(rid):
         ui.check_csrf()
         db.ex("UPDATE refs SET archived = CASE WHEN archived=1 THEN 0 ELSE 1 END WHERE id=:i", i=rid)
-        db.audit(USER, "Справочник: архив/возврат", "refs", rid)
+        db.audit(tenant.user(), "Справочник: архив/возврат", "refs", rid)
         return redirect("/refs")
 
     @app.get("/audit")

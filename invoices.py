@@ -1,4 +1,5 @@
 """Накладные: фото -> распознавание Claude -> проверка -> приходная накладная в iiko."""
+import tenant
 import json
 import re
 import os
@@ -22,8 +23,7 @@ import match
 import ui
 
 core = None
-USER = os.getenv("APP_USER", "admin")
-_cache = {"t": 0.0}
+_caches = {}  # заведение -> справочники iiko
 PRICE_ALERT = 10.0  # % изменения цены, после которого показываем предупреждение
 
 UPLOAD = """<div class="ph"><h1>Накладные</h1><p>Загрузите фото для распознавания или создайте накладную вручную.</p></div>
@@ -93,6 +93,7 @@ RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div s
 
 
 def lookups(force=False):
+    _cache = _caches.setdefault(tenant.key(), {"t": 0.0})
     if force or time.time() - _cache["t"] > 600:
         with core.Iiko() as iiko:
             suppliers = sorted(iiko.suppliers(), key=lambda s: s["name"].lower())
@@ -150,7 +151,7 @@ def finish(supplier, number, date_, store_id, matched, learned, prices, total):
 
     def log(status, message):
         db.ex("INSERT INTO invoices_log (id, ts, usr, supplier_id, supplier_name, number, inv_date, total, status, message) "
-              "VALUES (:i,:t,:u,:s,:sn,:n,:d,:tt,:st,:m)", i=db.uid(), t=db.now(), u=USER, s=sid, sn=sname, n=number, d=date_, tt=total, st=status, m=message[:300])
+              "VALUES (:i,:t,:u,:s,:sn,:n,:d,:tt,:st,:m)", i=db.uid(), t=db.now(), u=tenant.user(), s=sid, sn=sname, n=number, d=date_, tt=total, st=status, m=message[:300])
 
     try:
         xml = core.build_xml({"number": number, "date": date_}, matched, sid, store_id)
@@ -173,7 +174,7 @@ def finish(supplier, number, date_, store_id, matched, learned, prices, total):
             db.ex("INSERT INTO mapping (k, product_id) VALUES (:k,:p)", k=f"{sid}|{k}", p=pid)
         for pid, price in prices:
             db.ex("INSERT INTO price_history (id, product_id, supplier_id, ts, price) VALUES (:i,:p,:s,:t,:pr)", i=db.uid(), p=pid, s=sid, t=db.now(), pr=price)
-        db.audit(USER, "Загружена приходная накладная", "invoice", number, {"поставщик": sname, "сумма": total})
+        db.audit(tenant.user(), "Загружена приходная накладная", "invoice", number, {"поставщик": sname, "сумма": total})
         return True, f"Накладная №{number} загружена в iiko. Откройте её в iiko Office, проверьте и проведите. {detail}"
     msg = f"iiko не принял накладную (HTTP {r.status_code}). {detail}"
     log("error", msg)
@@ -229,7 +230,7 @@ document.getElementById('add-row').addEventListener('click',add);add();
         c = lookups()
         return ui.render(MANUAL, "invoices", "Новая накладная", suppliers=c["suppliers"],
                          products=c["products"], stores=c["stores"],
-                         default_store=os.getenv("IIKO_STORE_ID", ""),
+                         default_store=tenant.cfg("IIKO_STORE_ID"),
                          today=datetime.now().strftime("%Y-%m-%d"))
 
     def review(inv, c):
@@ -270,7 +271,7 @@ document.getElementById('add-row').addEventListener('click',add);add();
                                      s=sid, n=str(inv.get("number")), d=str(inv.get("date"))))
         return ui.render(REVIEW, "invoices", "Проверка накладной", inv=inv, rows=rows, warnings=warnings, dup=dup, alert=PRICE_ALERT,
                          suppliers=c["suppliers"], supplier_id=sid,
-                         products=sorted(c["products"], key=lambda x: -hist[x["id"]]), stores=c["stores"], store_id=os.getenv("IIKO_STORE_ID", ""))
+                         products=sorted(c["products"], key=lambda x: -hist[x["id"]]), stores=c["stores"], store_id=tenant.cfg("IIKO_STORE_ID"))
 
     @app.post("/recognize")
     def recognize():

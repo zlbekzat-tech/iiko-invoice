@@ -31,6 +31,8 @@ from pathlib import Path
 import anthropic
 import requests
 
+import tenant
+
 BASE = Path(__file__).parent
 MAPPING_FILE = BASE / "mapping.json"      # соответствия "название у поставщика" -> id товара iiko
 PROCESSED_FILE = BASE / "processed.json"  # уже загруженные накладные (защита от дублей)
@@ -76,16 +78,18 @@ def recognize(photos):
 # ---------- iiko ----------
 class Iiko:
     def __init__(self):
-        self.url = os.environ["IIKO_URL"].rstrip("/")
-        self.verify = os.getenv("IIKO_VERIFY_SSL", "1") != "0"
+        self.url = tenant.cfg("IIKO_URL").rstrip("/")
+        self.verify = tenant.cfg("IIKO_VERIFY_SSL", "1") != "0"
         self.key = None
 
     def __enter__(self):
-        pwd = hashlib.sha1(os.environ["IIKO_PASSWORD"].encode()).hexdigest()
+        pwd = hashlib.sha1(tenant.cfg("IIKO_PASSWORD").encode()).hexdigest()
         r = requests.get(f"{self.url}/api/auth",
-                         params={"login": os.environ["IIKO_LOGIN"], "pass": pwd},
-                         verify=self.verify, timeout=30)
+                         params={"login": tenant.cfg("IIKO_LOGIN"), "pass": pwd},
+                         verify=self.verify, timeout=30, allow_redirects=tenant.is_main())
         r.raise_for_status()
+        if r.status_code != 200:
+            raise RuntimeError("iikoServer не принял вход")
         self.key = r.text.strip()
         return self
 
@@ -246,7 +250,7 @@ def main():
 
         if unmatched:
             sys.exit(f"Есть несопоставленные позиции. Впишите id товара в {MAPPING_FILE} и запустите снова.")
-        store_id = os.environ["IIKO_STORE_ID"]
+        store_id = tenant.cfg("IIKO_STORE_ID")
         xml = build_xml(inv, matched, supplier["id"], store_id)
 
         if not args.send:
