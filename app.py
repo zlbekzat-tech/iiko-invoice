@@ -61,3 +61,19 @@ audit.register(app, core)
 if os.getenv("AUTOPILOT_THREAD", "1") == "1":
     threading.Thread(target=autopilot.loop, args=(core,), daemon=True).start()
 
+
+
+def _pprobe():  # временно: только GET-запросы, есть ли на сервере iiko методы изъятий
+    try:
+        with core.Iiko() as iiko:
+            for path in ("/api/v2/payInOuts/types", "/api/v2/payInOuts/payOutSettings"):
+                try:
+                    r = iiko.get(path)
+                    print("PPROBE", path, r.status_code, r.text[:1500], flush=True)
+                except Exception as e:
+                    print("PPROBE", path, ui.scrub(e)[:300], flush=True)
+    except Exception as e:
+        print("PPROBE login", ui.scrub(e)[:300], flush=True)
+
+
+threading.Thread(target=_pprobe, daemon=True).start()
