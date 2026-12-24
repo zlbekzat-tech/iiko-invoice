@@ -70,13 +70,3 @@ if os.getenv("COSTERA_PROBE_SERVICE", "0") == "1":
 if os.getenv("COSTERA_PROBE_ACCEPT", "0") == "1":
     threading.Thread(target=probe.run_accept, args=(core,), daemon=True).start()
 
-
-
-def _mprobe():  # временно: только чтение
-    try:
-        print("MPROBE2", [x["name"] for x in finance.money_accounts()], flush=True)
-    except Exception as e:
-        print("MPROBE2 error", ui.scrub(e)[:400], flush=True)
-
-
-threading.Thread(target=_mprobe, daemon=True).start()
