@@ -34,7 +34,7 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 PUBLIC = ("/login", "/manifest.webmanifest", "/apple-touch-icon.png", "/icon-", "/health", "/cron/")
 FAILS = {}
 
-LOGIN = """<div style="text-align:center;margin-bottom:18px"><div style="width:76px;height:76px;margin:0 auto;background:#102536;border-radius:20px;padding:14px">{{ logo|safe }}</div>
+LOGIN = """<div style="text-align:center;margin-bottom:18px"><div style="width:76px;height:76px;margin:0 auto;background:#141414;color:#fff;border-radius:20px;padding:12px">{{ logo|safe }}</div>
 <h1 style="margin-top:14px">COSTERA</h1><p class="muted" style="margin:0">Финансы и закупки ресторана</p></div>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
 <form method="post" action="/login" class="card"><label>Логин<input name="user" autocomplete="username" autocapitalize="none" required></label>

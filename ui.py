@@ -6,8 +6,8 @@ from flask import abort, request, session
 from jinja2 import DictLoader, Environment
 from markupsafe import Markup
 
-LOGO = ('<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 55 18 32 32 9 18Z" fill="#F7FAFC"/>'
-        '<path d="m9 24 23 14 23-14v12L32 50 9 36Z" fill="#171717"/><path d="m9 42 23 14 23-14v9L32 64 9 51Z" fill="#F7FAFC"/></svg>')
+LOGO = ('<svg viewBox="27 27 106 106" aria-hidden="true" fill="currentColor"><path d="M34 29 80 55.5 126 29V50L80 76.5 34 50Z"/>'
+        '<path d="M36 66 76 89V131L36 108Z"/><path d="M124 66 84 89V131L124 108Z"/></svg>')
 
 ICONS = {
     "desk": '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
@@ -28,7 +28,7 @@ BASE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Overpass+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="COSTERA"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>{{ title or 'COSTERA' }} · COSTERA</title>
@@ -157,7 +157,7 @@ body{background:#fff;color:#171717;font-family:"Overpass Mono","SFMono-Regular",
 .top{background:#fff;border-bottom:1px solid #ededed}
 .top-in{max-width:760px;padding:15px 20px}
 .logo{color:#111;font-size:17px;letter-spacing:.14em;font-weight:700}
-.logo span{width:25px;height:25px;filter:grayscale(1)}
+.logo span{width:30px;height:30px}
 .logo svg{display:block}
 .wrap{max-width:760px;padding:22px 20px 120px}
 .ph{margin:10px 0 24px}.ph h1,h1{font-family:"Overpass Mono",monospace;font-weight:700;letter-spacing:-.07em;color:#111}
@@ -201,7 +201,7 @@ th{font-size:10px}.list a,.list div.li{min-height:56px;font-weight:500}
  .top-in{padding-top:10px!important;padding-bottom:10px!important}
  .logo{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;font-weight:800!important;letter-spacing:.18em!important;text-rendering:geometricPrecision!important;-webkit-font-smoothing:antialiased!important;transform:translateZ(0)}
  .logo,.logo *{filter:none!important;opacity:1!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;text-shadow:none!important;image-rendering:auto}
- .logo span svg{display:block;width:30px;height:30px}.logo span svg path:nth-child(2){fill:#171717!important}.logo span svg path:nth-child(1),.logo span svg path:nth-child(3){fill:#fff!important}
+ .logo span svg{display:block;width:30px;height:30px}
  .tabs{position:fixed!important;left:10px!important;right:10px!important;width:auto!important;bottom:max(10px,calc(env(safe-area-inset-bottom) - 8px))!important;z-index:1000!important;box-sizing:border-box!important;height:92px!important;min-height:92px!important;padding:6px!important;display:flex!important;align-items:center!important;gap:3px!important;border:1px solid #e7e7e7!important;border-radius:46px!important;background:rgba(255,255,255,.90)!important;backdrop-filter:blur(18px) saturate(1.15)!important;-webkit-backdrop-filter:blur(18px) saturate(1.15)!important;box-shadow:0 5px 24px #00000012!important;transform:translateZ(0)!important}
  .tabs a{box-sizing:border-box!important;min-height:78px!important;height:78px!important;flex:1 1 0!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:5px 2px!important;border-radius:40px!important;color:#171717!important;background:transparent!important}
  .tabs a.on{background:#222!important;color:#fff!important}
@@ -235,9 +235,8 @@ body.bare .wrap{max-width:420px;padding-top:12vh}
 /* iPhone с экрана «Домой»: на короткой странице окно считается ниже экрана, и панель поднимается */
 @media(display-mode:standalone) and (max-width:820px){html{min-height:calc(100% + env(safe-area-inset-top))}}
 
-/* Переходы между разделами: плавная смена и мгновенный отклик на нажатие */
-@view-transition{navigation:auto}
-::view-transition-old(root),::view-transition-new(root){animation-duration:.15s}
+/* Нижняя панель непрозрачная и без анимации перехода: иначе на iPhone она моргает */
+@media(max-width:820px){.tabs{background:#fff!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transform:none!important}}
 
 /* iOS размывает самый верх экрана: шапку держим ниже этой зоны и не прилепляем при прокрутке */
 @media(max-width:820px){
