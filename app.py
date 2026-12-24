@@ -115,24 +115,3 @@ if os.getenv("COSTERA_PROBE_SERVICE", "0") == "1":
 if os.getenv("COSTERA_PROBE_ACCEPT", "0") == "1":
     threading.Thread(target=probe.run_accept, args=(core,), daemon=True).start()
 
-
-
-def _probe_history():  # временно: проверить формат выгрузки накладных iiko (только чтение, в журнал только счётчики)
-    import time
-    import xml.etree.ElementTree as ET
-    from datetime import date, timedelta
-    time.sleep(5)
-    try:
-        with core.Iiko() as iiko:
-            r = iiko.get("/api/documents/export/incomingInvoice",
-                         **{"from": (date.today() - timedelta(days=60)).isoformat(), "to": date.today().isoformat()})
-        root = ET.fromstring(r.content)
-        docs = list(root)
-        items = [i for d in docs for i in d.iter("item")]
-        print("HPROBE", root.tag, "docs", len(docs), "items", len(items), "docTags", sorted({c.tag for d in docs[:20] for c in d}),
-              "itemTags", sorted({c.tag for i in items[:50] for c in i}), "persistent", db.PERSISTENT, flush=True)
-    except Exception as e:
-        print("HPROBE error", type(e).__name__, str(e)[:300], flush=True)
-
-
-threading.Thread(target=_probe_history, daemon=True).start()
