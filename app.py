@@ -61,3 +61,19 @@ audit.register(app, core)
 if os.getenv("AUTOPILOT_THREAD", "1") == "1":
     threading.Thread(target=autopilot.loop, args=(core,), daemon=True).start()
 
+
+
+def _vprobe():  # временно: открывает страницу расходов на сервере и считает варианты в списках
+    import re
+    time.sleep(20)
+    try:
+        with app.test_request_context("/finance?tab=expenses"):
+            html = app.view_functions["finance_page"]()
+        sizes = {m.group(1): m.group(2).count("<option") - 1 for m in re.finditer(r'<select name="(\w+)"[^>]*>(.*?)</select>', html, re.S)}
+        print("VPROBE error_shown", "Ошибка iiko" in html, "options", sizes, flush=True)
+    except Exception as e:
+        print("VPROBE fail", ui.scrub(e)[:300], flush=True)
+
+
+import time
+threading.Thread(target=_vprobe, daemon=True).start()
