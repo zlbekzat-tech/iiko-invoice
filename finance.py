@@ -123,7 +123,7 @@ def PAGE():
 <label style="display:block;margin-top:14px">Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
 <label style="display:block;margin-top:14px">Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
 <button class="btn full" style="margin-top:12px">Сохранить расход</button></form>
-<p class="muted">Расход сохраняется на сайте. В iiko его вносит бухгалтер по списку ниже. <a href="/finance?tab=chart">Добавить статью расходов</a></p></div>
+<p class="muted"><b>Сайт не отправляет расход в iiko.</b> Он только записывает его в список ниже, а в iikoOffice проводку нужно внести вручную. <a href="/finance?tab=chart">Добавить статью расходов</a></p></div>
 <details class="card"><summary><b>Расход от поставщика услуг (акт в iiko)</b></summary>
 <p class="muted">В iiko появится акт приёма услуг, непроведённый. Проверьте его в iikoOffice и проведите: тогда расход попадёт в отчёты и в долг поставщику. Оплату сайт не проводит.</p>
 {% if not service_list and not err %}<div class="note warn">В номенклатуре iiko нет ни одной услуги. Заведите её в iikoOffice (например, «Аренда», тип «Услуга»), и она появится здесь.</div>{% endif %}
@@ -140,8 +140,8 @@ def PAGE():
 <div class="card"><h2>Расходы</h2>
 {% if expense_requests %}<p><a class="btn sec full" href="/finance/expenses.xlsx">Скачать в Excel</a></p>
 {% for r in expense_requests %}<div class="check"><div style="flex:1;min-width:0"><b>{{ r.expense_account_name }}</b> · {{ r.amount|money }} ₸<br><small class="muted">{{ r.occurred_at[8:10] }}.{{ r.occurred_at[5:7] }} {{ r.occurred_at[11:16] }} · {{ r.financial_account_name }}{% if r.comment %} · {{ r.comment }}{% endif %}</small><br>
-{% if r.status == 'saved_local_only' %}<form method="post" action="/finance/expense/{{ r.id }}/done" style="display:inline">{{ csrf() }}<button class="btn sm">Внесено в iiko</button></form> <form method="post" action="/finance/expense/{{ r.id }}/delete" style="display:inline" onsubmit="return confirm('Удалить запись?')">{{ csrf() }}<button class="btn sec sm">Удалить</button></form>
-{% else %}<span class="pill ok">{{ 'Акт создан в iiko' if r.status == 'iiko_draft' else 'Внесено в iiko' }}</span>{% endif %}</div></div>{% endfor %}
+{% if r.status == 'saved_local_only' %}<span class="pill warn">В iiko ещё нет</span><br><form method="post" action="/finance/expense/{{ r.id }}/done" style="display:inline">{{ csrf() }}<button class="btn sm">Отметить: внёс вручную</button></form> <form method="post" action="/finance/expense/{{ r.id }}/delete" style="display:inline" onsubmit="return confirm('Удалить запись?')">{{ csrf() }}<button class="btn sec sm">Удалить</button></form>
+{% else %}<span class="pill ok">{{ 'Акт создан в iiko' if r.status == 'iiko_draft' else 'Отмечен как внесённый вручную' }}</span>{% if r.status == 'entered' %} <form method="post" action="/finance/expense/{{ r.id }}/undo" style="display:inline">{{ csrf() }}<button class="btn sec sm">Отменить отметку</button></form>{% endif %}{% endif %}</div></div>{% endfor %}
 {% else %}<p class="muted">Пока нет расходов.</p>{% endif %}</div>
 {% endif %}
 {% if cur == 'overview' %}
@@ -420,7 +420,7 @@ def register(app):
                 eaid=article["id"], eaname=article["name"], amount=amount,
                 comment=f.get("comment", "").strip()[:500], usr=tenant.user(), created=db.now(),
             )
-            ui.flash("ok", "Расход сохранён.")
+            ui.flash("ok", "Расход записан на сайте. В iiko его ещё нет.")
         except Exception as exc:
             ui.flash("err", "Не удалось сохранить расход: " + ui.scrub(exc)[:300])
         return redirect("/finance?tab=expenses")
@@ -431,9 +431,11 @@ def register(app):
         import db
         if action == "done":
             db.ex("UPDATE finance_expense_requests SET status='entered' WHERE id=:i AND status='saved_local_only'", i=eid)
+        elif action == "undo":
+            db.ex("UPDATE finance_expense_requests SET status='saved_local_only' WHERE id=:i AND status='entered'", i=eid)
         elif action == "delete":
             db.ex("DELETE FROM finance_expense_requests WHERE id=:i AND status='saved_local_only'", i=eid)
-        db.audit(tenant.user(), "Расход: " + ("внесён в iiko" if action == "done" else "удалён"), "expense", eid)
+        db.audit(tenant.user(), "Расход: " + {"done": "отмечен внесённым вручную", "undo": "отметка снята"}.get(action, "удалён"), "expense", eid)
         return redirect("/finance?tab=expenses")
 
     @app.get("/finance/expenses.xlsx")
