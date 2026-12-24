@@ -70,12 +70,17 @@ def registers(iiko, a, b):
 
 
 def journal(iiko, a, b):
-    """Журнал событий iiko с 05:00 первого дня до 05:00 после последнего."""
-    end = (date.fromisoformat(b) + timedelta(days=1)).isoformat()
-    root = ET.fromstring(iiko.get("/api/events", from_time=f"{a}T05:00:00.000", to_time=f"{end}T05:00:00.000").content)
-    return sorted(({"type": e.findtext("type") or "", "date": (e.findtext("date") or "")[:19],
-                    "attrs": {x.findtext("name"): x.findtext("value") for x in e.findall("attribute")}}
-                   for e in root.iter("event")), key=lambda e: e["date"])
+    """Журнал событий iiko с 05:00 первого дня до 05:00 после последнего, порциями по неделе."""
+    start, end = date.fromisoformat(a), date.fromisoformat(b) + timedelta(days=1)
+    out = []
+    while start < end:
+        stop = min(start + timedelta(days=7), end)
+        root = ET.fromstring(iiko.get("/api/events", from_time=f"{start}T05:00:00.000", to_time=f"{stop}T05:00:00.000").content)
+        out += [{"type": e.findtext("type") or "", "date": (e.findtext("date") or "")[:19],
+                 "attrs": {x.findtext("name"): x.findtext("value") for x in e.findall("attribute")}}
+                for e in root.iter("event")]
+        start = stop
+    return sorted(out, key=lambda e: e["date"])
 
 
 def staff(iiko):
@@ -250,7 +255,7 @@ def check_events(events, names, paytypes):
     def printed_before(oid, when):
         return [e for e in of(oid, "orderPrechequed") if e["date"] <= when]
 
-    out, cards = [], defaultdict(list)
+    out, cards, after_check = [], defaultdict(list), set()
     for e in events:
         kind, a, when, oid = e["type"], e["attrs"], e["date"], e["attrs"].get("orderId")
         if kind not in EVENT_NAMES:
@@ -306,6 +311,7 @@ def check_events(events, names, paytypes):
             reason = " / ".join(x for x in (a.get("reason"), comment) if x) or "причина не указана"
             title = f"Заказ {order}: удалено «{dishes}» на {money(amount)} ({reason})"
             if checks:
+                after_check.add(oid)
                 add(3, "Удаление после пречека", amount, title + ", когда гостю уже распечатали пречек.",
                     "Гость заплатил по пречеку полную сумму, потом позиции удалили, разницу забрали.",
                     "Гость вернул блюдо или услугу уже после счёта.", "Сравнить пречек с итоговым чеком, спросить гостя или официанта, посмотреть камеру.")
@@ -325,6 +331,8 @@ def check_events(events, names, paytypes):
             if not paid:
                 add(3, "Отмена пречека", amount, f"Заказ {order}: пречек на {money(amount)} отменён, оплаты в периоде нет.",
                     "Гостю показали счёт, взяли деньги и не провели оплату.", "Заказ ещё открыт или оплачен позже.", "Найти заказ на кассе и проверить, закрыт ли он.")
+            elif oid in after_check or any(printed_before(oid, x["date"]) for x in of(oid, "deletedPrintedItems")):
+                continue  # уменьшение суммы уже показано как удаление после пречека
             elif amount - left >= 1:
                 add(3, "Отмена пречека", amount - left, f"Заказ {order}: пречек был на {money(amount)}, после отмены оплачено {money(left)}.",
                     "Гость заплатил по первому счёту, в чек провели меньше.", "Гость отказался от части заказа, применили положенную скидку, разделили счёт.",
@@ -539,11 +547,16 @@ def probe(core, day):
     def log(*x):
         print("AUDIT_PROBE", *x, flush=True)
     try:
+        first = (date.fromisoformat(day) - timedelta(days=30)).isoformat()
+        started = datetime.now()
+        month = collect(core, first, day)
+        log("month", (datetime.now() - started).seconds, "sec", json.dumps(month["kinds"], ensure_ascii=False), month["errors"],
+            json.dumps(month["returns"], ensure_ascii=False))
         res = collect(core, day, day)
         log("v2 kinds", json.dumps(res["kinds"], ensure_ascii=False))
         log("v2 returns", json.dumps(res["returns"], ensure_ascii=False))
         log("v2 errors", res["errors"], "events", len(res["events"]), "levels", [sum(f["level"] == n for f in res["found"]) for n in (3, 2, 1)])
-        for f in res["found"][:45]:
+        for f in res["found"][:0]:
             log("v2 finding", f["level"], f["kind"], f["when"][11:16], int(f["amount"]), f["who"], "|", f["title"])
     except Exception as e:
         log("v2 error", ui.scrub(e)[:400])
