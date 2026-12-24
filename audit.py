@@ -20,8 +20,6 @@ GROUPS = ["OpenDate.Typed", "OrderNum", "CloseTime", "DishName", "Storned", "Del
           "FiscalChequeNumber", "OrderDiscount.Type", "OrderComment"]
 SUMS = ["DishSumInt", "DishDiscountSumInt", "DiscountSum", "DishReturnSum", "DishAmountInt"]
 CANCEL = re.compile(r"Отмена чека заказа №\s*(\d+) от ([\d.]+) ([\d:]+), кассир: (.*?), авторизовал: (.*)")
-# Слова в названии типа события журнала iiko, по которым оно считается рискованным.
-EVENT_WORDS = ("отмен", "удален", "удалён", "сторно", "возврат", "скидк", "денежн", "ящик", "пречек", "перенос", "изменени", "списани")
 
 
 def money(v):
@@ -72,17 +70,17 @@ def registers(iiko, a, b):
 
 
 def journal(iiko, a, b):
-    """Журнал событий iiko: только типы, похожие на рискованные."""
-    meta = ET.fromstring(iiko.get("/api/events/metadata").content)
-    names = {t.findtext("id"): t.findtext("name") or t.findtext("id") for t in meta.iter("type") if t.findtext("id")}
+    """Журнал событий iiko с 05:00 первого дня до 05:00 после последнего."""
     end = (date.fromisoformat(b) + timedelta(days=1)).isoformat()
-    root = ET.fromstring(iiko.get("/api/events", from_time=f"{a}T00:00:00.000", to_time=f"{end}T00:00:00.000").content)
-    out = []
-    for e in root.iter("event"):
-        kind = e.findtext("type") or ""
-        out.append({"type": kind, "name": names.get(kind, kind), "date": e.findtext("date") or "",
-                    "attrs": {x.findtext("name"): x.findtext("value") for x in e.findall("attribute")}})
-    return out
+    root = ET.fromstring(iiko.get("/api/events", from_time=f"{a}T05:00:00.000", to_time=f"{end}T05:00:00.000").content)
+    return sorted(({"type": e.findtext("type") or "", "date": (e.findtext("date") or "")[:19],
+                    "attrs": {x.findtext("name"): x.findtext("value") for x in e.findall("attribute")}}
+                   for e in root.iter("event")), key=lambda e: e["date"])
+
+
+def staff(iiko):
+    root = ET.fromstring(iiko.get("/api/employees").content)
+    return {e.findtext("id"): e.findtext("name") for e in root.iter("employee") if e.findtext("id")}
 
 
 # ---------- правила ----------
@@ -194,39 +192,241 @@ def check_registers(data):
     return out, cancels
 
 
-def check_events(events):
-    out = []
+# ---------- разбор журнала ----------
+PAID = ("orderPaid", "orderPaidNoCash", "orderPaidCredit")
+EVENT_NAMES = {"orderReturned": "Сторно чека", "deletedPrintedItems": "Удаление после кухни", "orderDeleted": "Удаление заказа",
+               "orderCancelPrecheque": "Отмена пречека", "orderDiscounted": "Скидка/надбавка", "orderDiscountDeleted": "Снятие скидки/надбавки",
+               "orderPaidNoCash": "Оплата без выручки", "orderPaidCredit": "Оплата в долг",
+               "startAfterIncorrectShutdown": "Касса выключилась некорректно"}
+NEW_NUMBER = re.compile(r"^\s*(\d+)\s*-\s*новый номер", re.I)
+
+
+def whole(v):
+    return str(int(num(v)))
+
+
+def order_day(e):
+    t = stamp(e["attrs"].get("openTime")) or stamp(e["date"])
+    return (t - timedelta(hours=5)).date().isoformat() if t else e["date"][:10]
+
+
+def order_sum(a):
+    return num(a.get("orderSumAfterDiscount") or a.get("sum"))
+
+
+def check_events(events, names, paytypes):
+    """Находки по журналу iiko. paytypes: {(день, номер заказа): типы оплат}."""
+    def name(uid):
+        return names.get(uid) or (f"сотрудник {uid[:8]}" if uid else "не указан")
+
+    by_order, by_number = defaultdict(list), defaultdict(list)
     for e in events:
-        label = f"{e['name']} {e['type']}".lower()
-        if not any(w in label for w in EVENT_WORDS):
-            continue
         a = e["attrs"]
-        who = next((v for k, v in a.items() if v and k and k.lower() in ("user", "username", "auth", "authuser", "cashier", "waiter")), None)
-        amount = next((abs(num(v)) for k, v in a.items() if k and k.lower() in ("sum", "ordersum", "rowsum", "paymentsum", "discountsum") and num(v)), 0)
-        details = "; ".join(f"{k}: {v}" for k, v in a.items() if v and len(str(v)) < 80)[:400]
-        out.append({"when": e["date"][:19], "name": e["name"], "who": who or "", "amount": amount, "details": details})
-    return sorted(out, key=lambda x: x["when"])
+        if a.get("orderId"):
+            by_order[a["orderId"]].append(e)
+        if a.get("orderNum"):
+            by_number[(order_day(e), whole(a["orderNum"]))].append(e)
+
+    def of(oid, *types):
+        return [e for e in by_order.get(oid, []) if e["type"] in types]
+
+    # Заказы, созданные взамен сторнированных: их судьба разбирается вместе с исходным чеком.
+    replaced = {}
+    for e in events:
+        m = NEW_NUMBER.match(e["attrs"].get("comment") or "")
+        if e["type"] == "orderReturned" and m:
+            replaced[(order_day(e), whole(e["attrs"].get("orderNum")))] = (order_day(e), m.group(1))
+    children = set(replaced.values())
+
+    def outcome(key, seen=()):
+        """Сколько денег в итоге осталось в выручке по заказу-замене."""
+        if key in replaced and key not in seen:
+            return outcome(replaced[key], (*seen, key))
+        rows = by_number.get(key, [])
+        if any(e["type"] == "orderReturned" for e in rows):
+            return key, 0, rows
+        return key, sum(order_sum(e["attrs"]) for e in rows if e["type"] in ("orderPaid", "orderPaidCredit")), rows
+
+    def printed_before(oid, when):
+        return [e for e in of(oid, "orderPrechequed") if e["date"] <= when]
+
+    out, cards = [], defaultdict(list)
+    for e in events:
+        kind, a, when, oid = e["type"], e["attrs"], e["date"], e["attrs"].get("orderId")
+        if kind not in EVENT_NAMES:
+            continue
+        day, order = order_day(e), whole(a.get("orderNum"))
+        user, auth = a.get("user") or a.get("cashier"), a.get("auth")
+        who, comment = name(user), (a.get("comment") or "").strip()
+        by = f" Разрешил: {name(auth)}." if auth and auth != user else (" Разрешил сам себе." if auth else "")
+        dishes = a.get("dishes") or "состав не указан"
+
+        def add(level, label, amount, title, risk, normal, check, extra=None):
+            f = finding(level, label, day, when, who, amount, title + by, risk, normal, check)
+            f.update(extra or {})
+            out.append(f)
+
+        if kind == "orderReturned":
+            amount = order_sum(a)
+            pay = paytypes.get((day, order)) or "тип оплаты не определён"
+            cash = "налич" in pay.lower()
+            paid = of(oid, *PAID)
+            delay = int((stamp(when) - stamp(paid[-1]["date"])).total_seconds() // 60) if paid else None
+            late = f" через {delay} мин после оплаты" if delay is not None and delay >= 30 else ""
+            note = f" Комментарий: «{comment}»." if comment else " Комментария нет."
+            risk = ("Гость заплатил наличными и ушёл, чек сторнировали, деньги забрали из кассы." if cash else
+                    "Возврат на карту гостю могли не сделать, а такую же сумму наличных забрать из кассы.")
+            check = ("Гость должен был получить наличные обратно: есть ли подпись, объяснительная, видео." if cash else
+                     "Найти в отчёте терминала или банка возврат на эту сумму. Нет возврата, значит деньги у банка остались.")
+            normal = "Чек пробили по ошибке, сменили формат или тип оплаты, вернули деньги гостю."
+            key = replaced.get((day, order))
+            if key:
+                final, left, rows = outcome(key)
+                reasons = sorted({(x["attrs"].get("comment") or "").strip() for x in rows if x["type"] == "deletedPrintedItems"} - {""})
+                lost = max(amount - left, 0)
+                why = f" Причина удаления в новом заказе: {', '.join(reasons)}." if reasons else ""
+                if lost < 1:
+                    add(1, "Чек перебит", 0, f"Заказ {order} ({money(amount)}, {pay}) сторнирован{late} и перебит в заказ {final[1]} на {money(left)}.{note}{why}",
+                        "Деньги в выручке остались. Проверить только, не поменяли ли тип оплаты (карта на наличные или наоборот).", normal,
+                        "Сравнить тип оплаты старого и нового чека.", {"returned": amount, "pay": pay})
+                else:
+                    state = f"в новом заказе {final[1]} оплачено только {money(left)}" if left else f"новый заказ {final[1]} не оплачен"
+                    add(3 if cash or lost >= 5000 else 2, "Сторно без повторной оплаты", lost,
+                        f"Заказ {order} ({money(amount)}, {pay}) сторнирован{late}, {state}.{note}{why}", risk, normal, check,
+                        {"returned": amount, "pay": pay})
+            else:
+                add(3 if cash or late else 2, "Сторно чека", amount, f"Заказ {order}: сторно {money(amount)} ({pay}){late}. {dishes}.{note}",
+                    risk, normal, check, {"returned": amount, "pay": pay})
+        elif (day, order) in children and kind in ("deletedPrintedItems", "orderDeleted"):
+            continue
+        elif kind == "deletedPrintedItems":
+            amount = num(a.get("sum"))
+            checks = printed_before(oid, when)
+            written = num(a.get("withWriteoff")) > 0 or (a.get("reason") or "").lower().startswith("со списанием")
+            reason = " / ".join(x for x in (a.get("reason"), comment) if x) or "причина не указана"
+            title = f"Заказ {order}: удалено «{dishes}» на {money(amount)} ({reason})"
+            if checks:
+                add(3, "Удаление после пречека", amount, title + ", когда гостю уже распечатали пречек.",
+                    "Гость заплатил по пречеку полную сумму, потом позиции удалили, разницу забрали.",
+                    "Гость вернул блюдо или услугу уже после счёта.", "Сравнить пречек с итоговым чеком, спросить гостя или официанта, посмотреть камеру.")
+            else:
+                add(2 if amount >= 5000 or not comment else 1, "Удаление после кухни", amount, title + ".",
+                    "Блюдо или услугу могли отдать гостю, взять деньги и убрать из чека.",
+                    "Отказ гостя, замена, ошибка официанта.", "Спросить кухню или администратора, готовили ли и отдавали ли это.")
+        elif kind == "orderDeleted":
+            amount = order_sum(a)
+            if amount:
+                add(3, "Удаление заказа", amount, f"Заказ {order} удалён с суммой {money(amount)}: {dishes}.",
+                    "Гостя обслужили без чека, деньги взяли себе.", "Гость ушёл, заказ открыт ошибочно.", "Камера и бронь на это время.")
+        elif kind == "orderCancelPrecheque":
+            amount = num(a.get("prechequeSum") or a.get("sum"))
+            paid = of(oid, *PAID)
+            left = sum(order_sum(x["attrs"]) for x in paid)
+            if not paid:
+                add(3, "Отмена пречека", amount, f"Заказ {order}: пречек на {money(amount)} отменён, оплаты в периоде нет.",
+                    "Гостю показали счёт, взяли деньги и не провели оплату.", "Заказ ещё открыт или оплачен позже.", "Найти заказ на кассе и проверить, закрыт ли он.")
+            elif amount - left >= 1:
+                add(3, "Отмена пречека", amount - left, f"Заказ {order}: пречек был на {money(amount)}, после отмены оплачено {money(left)}.",
+                    "Гость заплатил по первому счёту, в чек провели меньше.", "Гость отказался от части заказа, применили положенную скидку, разделили счёт.",
+                    "Сравнить первый пречек и чек.")
+            else:
+                add(1, "Отмена пречека", 0, f"Заказ {order}: пречек на {money(amount)} отменён, оплачено {money(left)}.",
+                    "Сумма не уменьшилась.", "Гость что-то дозаказал.", "Действий не требуется.")
+        elif kind in ("orderDiscounted", "orderDiscountDeleted"):
+            percent, base = num(a.get("percent")), num(a.get("sum"))
+            amount = abs(base * percent / 100)
+            late = bool(printed_before(oid, when))
+            card = a.get("cardNumber")
+            owner = f", карта {card} ({a.get('ownerName') or 'владелец не указан'})" if card else ""
+            if kind == "orderDiscounted" and percent < 0:
+                if card:
+                    cards[card].append((order, amount, a.get("ownerName")))
+                add(3 if late else (2 if amount >= 3000 else 1), "Скидка", amount,
+                    f"Заказ {order}: скидка {abs(percent):.0f}% = {money(amount)}{owner}" + (", уже после пречека." if late else "."),
+                    "Гость мог заплатить полную цену, а разницу после скидки забрали.", "Карта гостя, акция, скидка сотруднику.",
+                    "Проверить, был ли владелец карты среди гостей.")
+            elif kind == "orderDiscountDeleted" and percent > 0 and late:
+                add(2, "Снята надбавка после пречека", amount, f"Заказ {order}: после пречека сняли надбавку {percent:.0f}% = {money(amount)}.",
+                    "Гость заплатил с надбавкой, в чек провели без неё.", "Гость не согласился платить за обслуживание.", "Сравнить пречек и чек.")
+        elif kind == "orderPaidNoCash":
+            amount = num(a.get("sum"))
+            add(3 if amount >= 10000 else 2, "Отдано без выручки", amount,
+                f"Заказ {order}: закрыт без оплаты на {money(amount)}: {dishes}." + (f" Комментарий: «{comment}»." if comment else " Комментария нет."),
+                "Гость мог заплатить наличными, а заказ закрыли как бесплатный.", "Представительские, угощение с разрешения руководителя.",
+                "Подтверждает ли руководитель это угощение.")
+        elif kind == "orderPaidCredit":
+            amount = order_sum(a)
+            add(2 if amount >= 10000 else 1, "Запись в долг", amount, f"Заказ {order}: {money(amount)} записано в долг на «{name(a.get('counterAgent'))}».",
+                "Гость заплатил наличными, а заказ повесили долгом на чужое имя.", "Питание сотрудника или долг по договорённости.",
+                "Подтверждает ли этот человек свой долг и гасится ли он.")
+        elif kind == "startAfterIncorrectShutdown":
+            who = "касса"
+            f = finding(1, "Выключение кассы", when[:10], when, who, 0, "Терминал включился после некорректного выключения.",
+                        "Выключением можно прервать операцию на кассе.", "Не было света, завис компьютер.", "Сверить с отключениями электричества.")
+            out.append(f)
+
+    # Пречек есть, а заказ так и не оплачен и пречек не отменяли.
+    for oid, rows in by_order.items():
+        checks = [e for e in rows if e["type"] == "orderPrechequed"]
+        if not checks or of(oid, *PAID, "orderCancelPrecheque", "orderReturned"):
+            continue
+        e = checks[-1]
+        a, key = e["attrs"], (order_day(e), whole(e["attrs"].get("orderNum")))
+        amount = num(a.get("prechequeSum") or a.get("sum"))
+        if amount and key not in children:
+            out.append(finding(2, "Счёт без оплаты", key[0], e["date"], name(a.get("user")), amount,
+                               f"Заказ {key[1]}: пречек на {money(amount)} распечатан, оплаты в периоде нет.",
+                               "Гость заплатил по пречеку, деньги не провели.", "Заказ ещё открыт, оплачен позже или объединён с другим.",
+                               "Проверить открытые заказы на кассе."))
+
+    for card, uses in cards.items():
+        if len(uses) >= 3:
+            out.append(finding(2, "Одна скидочная карта много раз", "", "", f"карта {card}", sum(u[1] for u in uses),
+                               f"Карта {card} ({uses[0][2] or 'владелец не указан'}) применена в заказах {', '.join(u[0] for u in uses)}.",
+                               "Кассир мог подставлять свою или чужую карту и забирать разницу.", "Постоянный гость или большая компания.",
+                               "Спросить владельца карты и посмотреть камеру."))
+
+    log = [{"when": e["date"], "name": EVENT_NAMES[e["type"]], "who": name(e["attrs"].get("user") or e["attrs"].get("cashier")),
+            "amount": num(e["attrs"].get("sum")),
+            "details": "; ".join(f"{t}: {e['attrs'][k]}" for k, t in (("orderNum", "заказ"), ("dishes", "состав"), ("reason", "причина"), ("comment", "комментарий"))
+                                 if e["attrs"].get(k)).replace(".000000000", "")}
+           for e in events if e["type"] in EVENT_NAMES and (num(e["attrs"].get("sum")) or e["type"] == "startAfterIncorrectShutdown")]
+    return out, log
 
 
 def collect(core, a, b):
-    errors, found, cancels, events = [], [], {}, []
+    errors, found, cancels, rows, events, names = [], [], {}, [], None, {}
     with core.Iiko() as iiko:
         try:
             found, cancels = check_registers(registers(iiko, a, b))
         except Exception as e:
             errors.append("Кассовые смены не загрузились: " + ui.scrub(e)[:200])
         try:
-            found += check_sales(sales(iiko, a, b), cancels)
+            rows = sales(iiko, a, b)
         except Exception as e:
             errors.append("Продажи (OLAP) не загрузились: " + ui.scrub(e)[:200])
         try:
-            events = check_events(journal(iiko, a, b))
+            events = journal(iiko, a, b)
         except Exception as e:
-            errors.append("Журнал событий не загрузился: " + ui.scrub(e)[:200])
-    for (day, order), info in cancels.items():  # отмены, которых нет в продажах периода
-        found.append(cancel_finding(day, order, None, info["cashier"], "безнал", info["amount"], info))
+            errors.append("Журнал событий не загрузился, удаления и отмены разобраны только по продажам: " + ui.scrub(e)[:200])
+        try:
+            names = staff(iiko)
+        except Exception as e:
+            errors.append("Имена сотрудников не загрузились: " + ui.scrub(e)[:200])
+    log = []
+    if events:
+        paytypes = defaultdict(set)
+        for r in rows:
+            if r.get("PayTypes"):
+                paytypes[(str(r.get("OpenDate.Typed") or "")[:10], str(r.get("OrderNum")))].add(str(r["PayTypes"]))
+        more, log = check_events(events, names, {k: ", ".join(sorted(v)) for k, v in paytypes.items()})
+        found += more
+    else:
+        found += check_sales(rows, cancels)
+        for (day, order), info in cancels.items():  # отмены, которых нет в продажах периода
+            found.append(cancel_finding(day, order, None, info["cashier"], "безнал", info["amount"], info))
     found.sort(key=lambda f: (-f["level"], -f["amount"], f["when"]))
-    people, kinds = defaultdict(lambda: [0, 0.0, 0]), defaultdict(lambda: [0, 0.0])
+    people, kinds, returns = defaultdict(lambda: [0, 0.0, 0]), defaultdict(lambda: [0, 0.0]), defaultdict(float)
     for f in found:
         p = people[f["who"]]
         p[0] += 1
@@ -234,7 +434,9 @@ def collect(core, a, b):
         p[2] += f["level"] == 3
         kinds[f["kind"]][0] += 1
         kinds[f["kind"]][1] += f["amount"]
-    return {"found": found, "events": events, "errors": errors,
+        if f.get("returned"):
+            returns[f["pay"]] += f["returned"]
+    return {"found": found, "events": log, "errors": errors, "returns": sorted(returns.items(), key=lambda x: -x[1]),
             "people": sorted(people.items(), key=lambda x: (-x[1][2], -x[1][1])),
             "kinds": sorted(kinds.items(), key=lambda x: -x[1][1])}
 
@@ -259,13 +461,15 @@ PAGE = """<div class="ph"><h1>Контроль операций</h1><p>Дейс�
 {% if res %}
 <a class="btn sec full" href="/audit-check.xlsx?from={{ a }}&to={{ b }}">Скачать в Excel</a>
 <div class="grid" style="margin-top:14px">{% for k,v in res.kinds %}<div class="card metric"><small>{{ k }}: {{ v[0] }}</small><b>{{ v[1]|money0 }} ₸</b></div>{% endfor %}</div>
+{% if res.returns %}<div class="card"><h2>Сверить с терминалами и кассой</h2><p class="muted">По iiko эти деньги возвращали гостям (включая перебитые чеки). Столько же возвратов должно быть в отчётах банка и терминалов, а по наличным должны быть объяснения.</p>
+{% for p,v in res.returns %}<div class="check"><div style="flex:1">{{ p }}</div><b>{{ v|money0 }} ₸</b></div>{% endfor %}</div>{% endif %}
 {% if res.people %}<div class="card"><h2>По сотрудникам</h2>{% for n,v in res.people %}<div class="check"><i>👤</i><div style="flex:1"><b>{{ n }}</b><br><small class="muted">операций: {{ v[0] }}, высокий риск: {{ v[2] }}</small></div><b>{{ v[1]|money0 }} ₸</b></div>{% endfor %}
 <small class="muted">Больше операций часто значит больше смен. Суммы разных видов складываются только для сравнения.</small></div>{% endif %}
 {% for f in res.found %}<div class="card"><span class="pill {{ levels[f.level][1] }}">{{ levels[f.level][0] }} риск</span> <span class="pill">{{ f.kind }}</span>
 <h2 style="margin-top:10px">{{ f.title }}</h2><p class="muted" style="margin:0 0 8px">{{ f.when|when }} · {{ f.who }}{% if f.amount %} · под вопросом {{ f.amount|money0 }} ₸{% endif %}</p>
 <p style="margin:0 0 6px"><b>Что могло быть:</b> {{ f.risk }}</p><p style="margin:0 0 6px"><b>Обычное объяснение:</b> {{ f.normal }}</p><p style="margin:0"><b>Как проверить:</b> {{ f.check }}</p></div>
 {% else %}<div class="card empty"><b>По правилам ничего не найдено</b>Это не гарантирует, что нарушений не было.</div>{% endfor %}
-{% if res.events %}<details class="card"><summary><b>Журнал iiko: {{ res.events|length }} событий</b></summary>{% for e in res.events[:500] %}
+{% if res.events %}<details class="card"><summary><b>Все отмены, удаления и скидки по времени: {{ res.events|length }}</b></summary>{% for e in res.events[:500] %}
 <p style="margin:10px 0 0"><b>{{ e.when|when }} · {{ e.name }}</b> {{ e.who }}<br><small class="muted">{{ e.details }}</small></p>{% endfor %}
 {% if res.events|length > 500 %}<p class="muted">Показаны первые 500, остальные в Excel.</p>{% endif %}</details>{% endif %}
 <div class="card"><small class="muted">Что сюда не входит: продажи, которые вообще не пробили, и подмена наличных на терминале. Их видно только при сверке с терминалами, пересчётом кассы и камерами.</small></div>
@@ -331,43 +535,15 @@ def register(app, core):
 
 
 def probe(core, day):
-    """Разовая проверка на живых данных: в журнал сервиса идут только счётчики и названия полей."""
+    """Разовая проверка на живых данных: итоги и находки в журнал сервиса."""
     def log(*x):
         print("AUDIT_PROBE", *x, flush=True)
     try:
-        with core.Iiko() as iiko:
-            columns = iiko.get("/api/v2/reports/olap/columns", reportType="SALES").json()
-            log("missing", [f for f in GROUPS + SUMS if f not in columns])
-            log("similar", [k for k in columns if any(w in k for w in ("Remov", "Delet", "Auth", "Storn", "Precheque", "Return", "Discount"))])
-            try:
-                events = journal(iiko, day, day)
-                counts = defaultdict(int)
-                for e in events:
-                    counts[(e["type"], e["name"])] += 1
-                log("event_types", json.dumps(sorted([[t, n, c] for (t, n), c in counts.items()], key=lambda x: -x[2]), ensure_ascii=False)[:9000])
-                shown = set()
-                for e in events:
-                    if e["type"] not in shown and check_events([e]):
-                        shown.add(e["type"])
-                        log("event_keys", e["type"], sorted(k for k in e["attrs"] if k))
-            except Exception as e:
-                log("journal_error", ui.scrub(e)[:300])
-        with core.Iiko() as iiko:
-            seen = defaultdict(int)
-            limits = {"orderReturned": 13, "orderDeleted": 6, "deletedPrintedItems": 5, "orderPaid": 2, "orderPrechequed": 2,
-                      "orderCancelPrecheque": 2, "orderDiscounted": 3, "orderDiscountDeleted": 2, "orderPaidNoCash": 2,
-                      "orderPaidCredit": 2, "orderMoved": 2, "dishServedCancelled": 2, "permissionChecked": 3,
-                      "fiscalChequePrinted": 2, "startAfterIncorrectShutdown": 1, "deletedNewItems": 1}
-            for e in journal(iiko, day, day):
-                if seen[e["type"]] < limits.get(e["type"], 0):
-                    seen[e["type"]] += 1
-                    log("sample", e["type"], e["date"][:19], json.dumps(e["attrs"], ensure_ascii=False)[:700])
-            for s, pays in registers(iiko, day, day):
-                log("shift", s.get("sessionNumber"), s.get("cashDiff"), json.dumps({k: len(v) for k, v in pays.items() if isinstance(v, list)}))
         res = collect(core, day, day)
-        log("kinds", json.dumps(res["kinds"], ensure_ascii=False))
-        log("events_selected", len(res["events"]), "errors", res["errors"])
-        for f in res["found"][:40]:
-            log("finding", f["level"], f["kind"], f["when"][:19], f["amount"], f["title"])
+        log("v2 kinds", json.dumps(res["kinds"], ensure_ascii=False))
+        log("v2 returns", json.dumps(res["returns"], ensure_ascii=False))
+        log("v2 errors", res["errors"], "events", len(res["events"]), "levels", [sum(f["level"] == n for f in res["found"]) for n in (3, 2, 1)])
+        for f in res["found"][:45]:
+            log("v2 finding", f["level"], f["kind"], f["when"][11:16], int(f["amount"]), f["who"], "|", f["title"])
     except Exception as e:
-        log("error", ui.scrub(e)[:400])
+        log("v2 error", ui.scrub(e)[:400])
