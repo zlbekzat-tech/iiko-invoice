@@ -122,7 +122,8 @@ def check_sales(rows, cancels):
             amount = sum(abs(num(x.get("DishReturnSum"))) for x in stornos) or (info or {}).get("amount", 0)
             out.append(cancel_finding(day, order, when, who, pay, amount, info))
         deleted = [x for x in lines if x.get("DeletedWithWriteoff") not in (None, "", "NOT_DELETED")]
-        for x in deleted:
+        # Без типа удаления — позицию убрали до печати на кухню, это обычная правка заказа.
+        for x in [x for x in deleted if x.get("RemovalType") or x.get("DeletionComment")]:
             written = x.get("DeletedWithWriteoff") == "DELETED_WITH_WRITEOFF"
             amount = num(x.get("DishSumInt"))
             reason = " / ".join(str(x.get(k)) for k in ("RemovalType", "DeletionComment") if x.get(k)) or "причина не указана"
@@ -180,7 +181,7 @@ def cancel_finding(day, order, closed, who, pay, amount, info):
 
 def check_registers(data):
     """Изъятия и расхождения по кассе; отдельно — отмены по безналу для привязки к чекам."""
-    out, cancels = [], {}
+    out, cancels, unaccepted = [], {}, []
     for s, pays in data:
         day, n = str(s.get("openDate") or "")[:10], s.get("sessionNumber")
         for p in pays.get("cashlessRecords") or []:
@@ -205,6 +206,12 @@ def check_registers(data):
                 "Зарплата, развозка, хозяйственные расходы по ордеру.",
                 "Найти расходный ордер с подписью получателя и чек покупки."))
         diff = num(s.get("cashDiff"))
+        # Смену не приняли в офисе: iiko считает недостачей всю сумму, снятую при закрытии.
+        closing = sum(abs(num(p.get("actualSum"))) for p in pays.get("payOutsRecords") or []
+                      if "закрытие кассовой смены" in str((p.get("info") or {}).get("comment") or "").lower())
+        if closing and not num(s.get("payOut")) and diff < 0:
+            unaccepted.append((n, closing))
+            diff = min(diff + closing, 0)
         if abs(diff) >= 1:
             out.append(finding(
                 3 if diff <= -1000 else 2, "Расхождение кассы", day, s.get("closeDate") or s.get("openDate"), None, abs(diff),
@@ -212,6 +219,13 @@ def check_registers(data):
                 "Недостача: деньги взяты из кассы. Излишек: продажи могли идти мимо чека.",
                 "Ошибка со сдачей, не занесённое изъятие или внесение.",
                 "Пересчитать кассу по смене, проверить ордера."))
+    if unaccepted:
+        total = sum(c for _, c in unaccepted)
+        out.append(finding(2, "Смены не приняты", "", "", "офис", 0,
+                           f"Не приняты в iiko {len(unaccepted)} кассовых смен, при закрытии из касс снято {money(total)}.",
+                           "Никто не подтвердил в iiko, что эти наличные дошли до вас полностью.",
+                           "Деньги сдают и считают, но смены в офисе не закрывают.",
+                           "Сверить инкассацию по дням с тем, что реально получено, и принимать смены в iikoOffice."))
     return out, cancels
 
 
@@ -443,10 +457,12 @@ def _collect(core, a, b, progress):
             events = journal(iiko, a, b, progress)
         except Exception as e:
             errors.append("Журнал событий не загрузился, удаления и отмены разобраны только по продажам: " + ui.scrub(e)[:200])
+        since = min((order_day(e) for e in events), default="9999") if events is not None else a
         try:
             progress("Продажи и типы оплат")
             # С журналом из продаж нужны только типы оплат, без него — все подробности.
-            rows = sales(iiko, a, b, ["OpenDate.Typed", "OrderNum", "PayTypes"], ["DishDiscountSumInt"]) if events else sales(iiko, a, b)
+            full = events is None or since > a
+            rows = sales(iiko, a, b) if full else sales(iiko, a, b, ["OpenDate.Typed", "OrderNum", "PayTypes"], ["DishDiscountSumInt"])
         except Exception as e:
             errors.append("Продажи (OLAP) не загрузились: " + ui.scrub(e)[:200])
         try:
@@ -455,7 +471,14 @@ def _collect(core, a, b, progress):
         except Exception as e:
             errors.append("Имена сотрудников не загрузились: " + ui.scrub(e)[:200])
     log = []
-    if events:
+    if events is not None and since > a:
+        errors.append(("Журнал iiko за этот период пуст" if since > b else f"Журнал iiko начинается только с {since}") +
+                      " (iiko хранит его ограниченное время). Дни без журнала разобраны по продажам: менее точно, без пречеков и разрешивших.")
+    if events is not None:
+        old_cancels = {k: v for k, v in cancels.items() if k[0] < since}
+        found += check_sales([r for r in rows if str(r.get("OpenDate.Typed") or "")[:10] < since], old_cancels)
+        for (day, order), info in old_cancels.items():
+            found.append(cancel_finding(day, order, None, info["cashier"], "безнал", info["amount"], info))
         paytypes = defaultdict(set)
         for r in rows:
             if r.get("PayTypes"):
@@ -469,10 +492,11 @@ def _collect(core, a, b, progress):
     found.sort(key=lambda f: (-f["level"], -f["amount"], f["when"]))
     people, kinds, returns = defaultdict(lambda: [0, 0.0, 0]), defaultdict(lambda: [0, 0.0]), defaultdict(float)
     for f in found:
-        p = people[f["who"]]
-        p[0] += 1
-        p[1] += f["amount"]
-        p[2] += f["level"] == 3
+        if f["who"] not in ("не указан", "офис", "касса"):
+            p = people[f["who"]]
+            p[0] += 1
+            p[1] += f["amount"]
+            p[2] += f["level"] == 3
         kinds[f["kind"]][0] += 1
         kinds[f["kind"]][1] += f["amount"]
         if f.get("returned"):
@@ -535,7 +559,7 @@ PAGE = """<div class="ph"><h1>Контроль операций</h1><p>Дейс�
 <form class="card" method="get" action="/audit-check">
 <div class="two"><label>С<input type="date" name="from" value="{{ a }}" required></label><label>По<input type="date" name="to" value="{{ b }}" required></label></div>
 <input type="hidden" name="run" value="1"><input type="hidden" name="again" value="1"><button class="full btn" style="margin-top:14px" type="submit">Проверить (не больше 31 дня)</button></form>
-{% for e in errors %}<div class="note err">{{ e }} Проверка неполная.</div>{% endfor %}
+{% for e in errors %}<div class="note warn">{{ e }}</div>{% endfor %}
 {% if wait %}<div class="card"><h2>Проверяю операции…</h2><p>{{ wait.stage }}. Месяц может занять несколько минут, страница обновится сама.</p></div>
 <script>setTimeout(function(){location.replace("/audit-check?run=1&from={{ a }}&to={{ b }}")},4000)</script>{% endif %}
 {% if res %}
