@@ -61,26 +61,3 @@ audit.register(app, core)
 if os.getenv("AUTOPILOT_THREAD", "1") == "1":
     threading.Thread(target=autopilot.loop, args=(core,), daemon=True).start()
 
-
-
-def _bal_probe():  # временно, разрешено владельцем: остатки по счетам, только чтение
-    import json, requests
-    from iiko_invoice import Iiko
-    try:
-        with Iiko() as iiko:
-            body = {"reportType": "TRANSACTIONS", "buildSummary": False, "groupByRowFields": ["Account.Name"],
-                    "aggregateFields": ["Sum.ResignedSum"],
-                    "filters": {"DateTime.DateTyped": {"filterType": "DateRange", "periodType": "CUSTOM",
-                                "from": "2015-01-01", "to": "2026-12-25", "includeLow": True, "includeHigh": False}}}
-            r = requests.post(f"{iiko.url}/api/v2/reports/olap", params={"key": iiko.key}, json=body, verify=iiko.verify, timeout=150)
-            if not r.ok:
-                print("BAL_PROBE http", r.status_code, r.text[:200].replace(iiko.key, "[K]"), flush=True)
-                return
-            rows = r.json().get("data") or []
-            rows.sort(key=lambda x: -abs(x.get("Sum.ResignedSum") or 0))
-            print("BAL_PROBE", json.dumps([[x.get("Account.Name"), round(x.get("Sum.ResignedSum") or 0)] for x in rows[:40]], ensure_ascii=False), flush=True)
-    except Exception as e:
-        print("BAL_PROBE error", type(e).__name__, flush=True)
-
-
-threading.Thread(target=_bal_probe, daemon=True).start()
