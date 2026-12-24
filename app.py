@@ -61,32 +61,3 @@ audit.register(app, core)
 if os.getenv("AUTOPILOT_THREAD", "1") == "1":
     threading.Thread(target=autopilot.loop, args=(core,), daemon=True).start()
 
-
-
-def _kprobe():  # временно: только чтение, на какие счета ложатся безналичные оплаты
-    import time
-    from datetime import date, timedelta
-    time.sleep(10)
-    try:
-        chart = {a.get("id"): a.get("name") for a in finance.load("chart")}
-        with core.Iiko() as iiko:
-            types = {t.get("id"): t.get("name") for t in iiko.get("/api/v2/entities/list", rootType="PaymentType").json()}
-            d2, d1 = date.today().isoformat(), (date.today() - timedelta(days=8)).isoformat()
-            rows = shifts.rows_of(iiko.get("/api/v2/cashshifts/list", openDateFrom=d1, openDateTo=d2, status="ANY").json())
-            found = {}
-            for s in [r for r in rows if r.get("closeDate")]:
-                pays = iiko.get(f"/api/v2/cashshifts/payments/list/{s.get('id') or s.get('_id')}", hideAccepted="false").json()
-                for r in pays.get("cashlessRecords") or []:
-                    i = r.get("info") or {}
-                    k = (types.get(i.get("paymentTypeId"), i.get("paymentTypeId")), chart.get(i.get("accountId"), i.get("accountId")),
-                         chart.get(r.get("editedPayAccountId"), r.get("editedPayAccountId")) or "-", str(r.get("status")))
-                    n, total = found.get(k, (0, 0))
-                    found[k] = (n + 1, total + float(i.get("sum") or 0))
-        for k, v in sorted(found.items(), key=lambda x: -x[1][1]):
-            print("KPROBE", " | ".join(map(str, k)), "|", v[0], "|", round(v[1]), flush=True)
-        print("KPROBE end shifts", len(rows), "groups", len(found), flush=True)
-    except Exception as e:
-        print("KPROBE error", ui.scrub(e)[:300], flush=True)
-
-
-threading.Thread(target=_kprobe, daemon=True).start()
