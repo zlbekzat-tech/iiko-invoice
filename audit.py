@@ -352,6 +352,18 @@ def probe(core, day):
                         log("event_keys", e["type"], sorted(k for k in e["attrs"] if k))
             except Exception as e:
                 log("journal_error", ui.scrub(e)[:300])
+        with core.Iiko() as iiko:
+            seen = defaultdict(int)
+            limits = {"orderReturned": 13, "orderDeleted": 6, "deletedPrintedItems": 5, "orderPaid": 2, "orderPrechequed": 2,
+                      "orderCancelPrecheque": 2, "orderDiscounted": 3, "orderDiscountDeleted": 2, "orderPaidNoCash": 2,
+                      "orderPaidCredit": 2, "orderMoved": 2, "dishServedCancelled": 2, "permissionChecked": 3,
+                      "fiscalChequePrinted": 2, "startAfterIncorrectShutdown": 1, "deletedNewItems": 1}
+            for e in journal(iiko, day, day):
+                if seen[e["type"]] < limits.get(e["type"], 0):
+                    seen[e["type"]] += 1
+                    log("sample", e["type"], e["date"][:19], json.dumps(e["attrs"], ensure_ascii=False)[:700])
+            for s, pays in registers(iiko, day, day):
+                log("shift", s.get("sessionNumber"), s.get("cashDiff"), json.dumps({k: len(v) for k, v in pays.items() if isinstance(v, list)}))
         res = collect(core, day, day)
         log("kinds", json.dumps(res["kinds"], ensure_ascii=False))
         log("events_selected", len(res["events"]), "errors", res["errors"])
