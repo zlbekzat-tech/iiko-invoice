@@ -61,12 +61,16 @@ def recognize(photos):
     client = anthropic.Anthropic()
     resp = client.messages.create(
         model=os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5"),
-        max_tokens=4000,
+        max_tokens=16000,  # с запасом: сюда входят и размышления модели, и длинные накладные
         messages=[{"role": "user", "content": content}],
     )
     text = "".join(b.text for b in resp.content if b.type == "text")
-    text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
-    return json.loads(text)
+    if resp.stop_reason == "max_tokens":
+        raise RuntimeError("накладная слишком длинная: сфотографируйте её по частям")
+    i, j = text.find("{"), text.rfind("}")  # на случай пояснений или ``` вокруг JSON
+    if i < 0 or j <= i:
+        raise RuntimeError("не удалось прочитать накладную на фото")
+    return json.loads(text[i:j + 1])
 
 
 # ---------- iiko ----------

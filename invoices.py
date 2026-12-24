@@ -287,10 +287,13 @@ document.getElementById('add-row').addEventListener('click',add);add();
                     img.thumbnail((2200, 2200))
                     img.save(p, "JPEG", quality=85)
                     paths.append(str(p))
+                print(f"RECOGNIZE start: photos={len(paths)}", flush=True)
                 inv = core.recognize(paths)
+                print(f"RECOGNIZE ok: items={len(inv.get('items') or [])}", flush=True)
             c = lookups()
         except Exception as e:
             text = ui.scrub(e)
+            print(f"RECOGNIZE error: {type(e).__name__}: {text[:500]}", flush=True)
             if any(w in text.lower() for w in ("api_key", "api key", "authentication", "credit", "balance")):
                 text = "Распознавание по фото сейчас недоступно: не задан ключ Claude или нет баланса. Используйте бесплатный способ ниже (через ИИ-чат) или ручной ввод."
             return upload_page("Не удалось обработать фото: " + text[:300])
