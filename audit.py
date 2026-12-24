@@ -61,13 +61,14 @@ def sales(iiko, a, b, wanted=GROUPS, totals=SUMS):
     return r.json().get("data") or []
 
 
-def registers(iiko, a, b):
+def registers(iiko, a, b, progress=lambda text: None):
     """Кассовые смены периода и их операции."""
     raw = iiko.get("/api/v2/cashshifts/list", openDateFrom=a, openDateTo=b, status="ANY").json()
+    wanted = [s for s in shifts.rows_of(raw) if a <= str(s.get("openDate") or "")[:10] <= b]
     out = []
-    for s in shifts.rows_of(raw):
-        if a <= str(s.get("openDate") or "")[:10] <= b:
-            out.append((s, iiko.get(f"/api/v2/cashshifts/payments/list/{s['id']}", hideAccepted="false").json()))
+    for i, s in enumerate(wanted, 1):
+        progress(f"Кассовые смены: {i} из {len(wanted)}")
+        out.append((s, iiko.get(f"/api/v2/cashshifts/payments/list/{s['id']}", hideAccepted="false").json()))
     return out
 
 
@@ -79,12 +80,13 @@ KEEP_ATTRS = {"orderId", "orderNum", "openTime", "sum", "orderSumAfterDiscount",
               "comment", "reason", "dishes", "withWriteoff", "percent", "cardNumber", "ownerName", "counterAgent"}
 
 
-def journal(iiko, a, b, progress=lambda done: None):
+def journal(iiko, a, b, progress=lambda text: None):
     """Журнал событий iiko с 05:00 первого дня до 05:00 после последнего, по одному дню."""
     day, end = date.fromisoformat(a), date.fromisoformat(b) + timedelta(days=1)
     out = []
     while day < end:
         following = day + timedelta(days=1)
+        progress(f"Журнал iiko: день {(following - date.fromisoformat(a)).days} из {(end - date.fromisoformat(a)).days}")
         content = iiko.get("/api/events", from_time=f"{day}T05:00:00.000", to_time=f"{following}T05:00:00.000").content
         for _, e in ET.iterparse(io.BytesIO(content)):
             if e.tag != "event":
@@ -96,7 +98,6 @@ def journal(iiko, a, b, progress=lambda done: None):
                             "attrs": {k: v for k, v in attrs.items() if k in KEEP_ATTRS}})
             e.clear()
         day = following
-        progress((day - date.fromisoformat(a)).days)
     return sorted(out, key=lambda e: e["date"])
 
 
@@ -424,16 +425,18 @@ def check_events(events, names, paytypes):
 BUSY = threading.Lock()  # две проверки за месяц одновременно не помещаются в память
 
 
-def collect(core, a, b, progress=lambda done: None):
+def collect(core, a, b, progress=lambda text: None):
     with BUSY:
         return _collect(core, a, b, progress)
 
 
 def _collect(core, a, b, progress):
     errors, found, cancels, rows, events, names = [], [], {}, [], None, {}
+    progress("Подключение к iiko")
     with core.Iiko() as iiko:
         try:
-            found, cancels = check_registers(registers(iiko, a, b))
+            progress("Список кассовых смен")
+            found, cancels = check_registers(registers(iiko, a, b, progress))
         except Exception as e:
             errors.append("Кассовые смены не загрузились: " + ui.scrub(e)[:200])
         try:
@@ -441,11 +444,13 @@ def _collect(core, a, b, progress):
         except Exception as e:
             errors.append("Журнал событий не загрузился, удаления и отмены разобраны только по продажам: " + ui.scrub(e)[:200])
         try:
+            progress("Продажи и типы оплат")
             # С журналом из продаж нужны только типы оплат, без него — все подробности.
             rows = sales(iiko, a, b, ["OpenDate.Typed", "OrderNum", "PayTypes"], ["DishDiscountSumInt"]) if events else sales(iiko, a, b)
         except Exception as e:
             errors.append("Продажи (OLAP) не загрузились: " + ui.scrub(e)[:200])
         try:
+            progress("Имена сотрудников")
             names = staff(iiko)
         except Exception as e:
             errors.append("Имена сотрудников не загрузились: " + ui.scrub(e)[:200])
@@ -501,15 +506,25 @@ def job(core, a, b, restart=False):
         return j
     for key in [k for k, v in JOBS.items() if v["state"] != "run"][:-2]:
         JOBS.pop(key, None)
-    j = JOBS[(a, b)] = {"state": "run", "done": 0, "days": (date.fromisoformat(b) - date.fromisoformat(a)).days + 1,
-                        "res": None, "error": "", "ts": time.time()}
+    j = JOBS[(a, b)] = {"state": "run", "stage": "Жду очереди", "res": None, "error": "", "ts": time.time()}
 
     def work():
+        started = time.time()
+
+        def log(*x):  # по этим строкам видно, на каком шаге проверка застряла
+            print("CONTROL", a, b, f"{time.time() - started:.0f}s", *x, flush=True)
+
+        def progress(text):
+            j["stage"] = text
+            log(text)
+
         try:
-            j["res"] = collect(core, a, b, lambda done: j.update(done=done))
+            j["res"] = collect(core, a, b, progress)
             j["state"] = "ready"
+            log("готово", len(j["res"]["found"]), j["res"]["errors"])
         except Exception as e:
             j["error"], j["state"] = ui.scrub(e)[:250], "failed"
+            log("ошибка", j["error"])
         j["ts"] = time.time()
 
     threading.Thread(target=work, daemon=True).start()
@@ -521,7 +536,7 @@ PAGE = """<div class="ph"><h1>Контроль операций</h1><p>Дейс�
 <div class="two"><label>С<input type="date" name="from" value="{{ a }}" required></label><label>По<input type="date" name="to" value="{{ b }}" required></label></div>
 <input type="hidden" name="run" value="1"><input type="hidden" name="again" value="1"><button class="full btn" style="margin-top:14px" type="submit">Проверить (не больше 31 дня)</button></form>
 {% for e in errors %}<div class="note err">{{ e }} Проверка неполная.</div>{% endfor %}
-{% if wait %}<div class="card"><h2>Проверяю операции…</h2><p>Обработано дней: {{ wait.done }} из {{ wait.days }}. Месяц занимает около 3 минут, страница обновится сама.</p></div>
+{% if wait %}<div class="card"><h2>Проверяю операции…</h2><p>{{ wait.stage }}. Месяц может занять несколько минут, страница обновится сама.</p></div>
 <script>setTimeout(function(){location.replace("/audit-check?run=1&from={{ a }}&to={{ b }}")},4000)</script>{% endif %}
 {% if res %}
 <a class="btn sec full" href="/audit-check.xlsx?from={{ a }}&to={{ b }}">Скачать в Excel</a>
