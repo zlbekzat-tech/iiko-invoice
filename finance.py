@@ -56,7 +56,7 @@ def load(kind, force=False):
 def money_accounts():
     """Счета, с которых уходят деньги: кассы, наличные, банк из плана счетов и финансовые счета."""
     found = [i for i in load("chart") if pick(i, ("accountType", "type")).upper() in ("CASH", "BANK") and not i.get("isDeleted")]
-    found += [i for i in load("accounts") if not i.get("isDeleted")]
+    found += [i for i in load("accounts") if pick(i, ("accountType", "type")).upper() in ("CASH", "BANK") and not i.get("isDeleted")]
     unique = {}
     for item in named(found):
         unique.setdefault(item["name"].lower(), item)
