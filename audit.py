@@ -1,4 +1,4 @@
-"""Контроль операций: рискованные действия на кассе за период. Только чтение из iiko.
+"""Опасные операции за период: касса, склад, деньги. Только чтение из iiko.
 Находка — повод проверить, а не доказательство нарушения."""
 import tenant
 import io
@@ -14,6 +14,7 @@ import requests
 from flask import Response, redirect, request
 
 import shifts
+import stock_risks
 import ui
 
 MAX_DAYS = 31
@@ -437,6 +438,8 @@ def check_events(events, names, paytypes):
     return out, log
 
 
+AREAS = ("Касса", "Склад", "Деньги")
+MONEY_KINDS = ("Изъятие из кассы", "Расхождение кассы", "Смены не приняты")
 BUSY = threading.Lock()  # две проверки за месяц одновременно не помещаются в память
 
 
@@ -471,6 +474,9 @@ def _collect(core, a, b, progress):
             names = staff(iiko)
         except Exception as e:
             errors.append("Имена сотрудников не загрузились: " + ui.scrub(e)[:200])
+        stock, problems = stock_risks.collect(
+            iiko, a, b, progress, lambda *x: print("RISK", a, b, *x, flush=True))
+        errors += problems
     log = []
     if events is not None and since > a:
         errors.append(("Журнал iiko за этот период пуст" if since > b else f"Журнал iiko начинается только с {since}") +
@@ -490,6 +496,9 @@ def _collect(core, a, b, progress):
         found += check_sales(rows, cancels)
         for (day, order), info in cancels.items():  # отмены, которых нет в продажах периода
             found.append(cancel_finding(day, order, None, info["cashier"], "безнал", info["amount"], info))
+    found += stock
+    for f in found:
+        f.setdefault("area", "Деньги" if f["kind"] in MONEY_KINDS else "Касса")
     found.sort(key=lambda f: (-f["level"], -f["amount"], f["when"]))
     people, kinds, returns = defaultdict(lambda: [0, 0.0, 0]), defaultdict(lambda: [0, 0.0]), defaultdict(float)
     for f in found:
@@ -502,7 +511,8 @@ def _collect(core, a, b, progress):
         kinds[f["kind"]][1] += f["amount"]
         if f.get("returned"):
             returns[f["pay"]] += f["returned"]
-    return {"found": found, "events": log, "errors": errors, "returns": sorted(returns.items(), key=lambda x: -x[1]),
+    areas = [(name, sum(1 for f in found if f["area"] == name)) for name in AREAS]
+    return {"found": found, "areas": areas, "events": log, "errors": errors, "returns": sorted(returns.items(), key=lambda x: -x[1]),
             "people": sorted(people.items(), key=lambda x: (-x[1][2], -x[1][1])),
             "kinds": sorted(kinds.items(), key=lambda x: -x[1][1])}
 
@@ -556,7 +566,7 @@ def job(core, a, b, restart=False):
     return j
 
 
-PAGE = """<div class="ph"><h1>Контроль операций</h1><p>Действия, которые стоит проверить. Это не доказательство нарушения.</p></div>
+PAGE = """<div class="ph"><h1>Опасные операции</h1><p>Касса, склад и деньги за выбранный период. Это повод проверить, а не доказательство нарушения.</p></div>
 <form class="card" method="get" action="/audit-check">
 <div class="two"><label>С<input type="date" name="from" value="{{ a }}" required></label><label>По<input type="date" name="to" value="{{ b }}" required></label></div>
 <input type="hidden" name="run" value="1"><input type="hidden" name="again" value="1"><button class="full btn" style="margin-top:14px" type="submit">Проверить (не больше 31 дня)</button></form>
@@ -570,15 +580,16 @@ PAGE = """<div class="ph"><h1>Контроль операций</h1><p>Дейс�
 {% for p,v in res.returns %}<div class="check"><div style="flex:1">{{ p }}</div><b>{{ v|money0 }} ₸</b></div>{% endfor %}</div>{% endif %}
 {% if res.people %}<div class="card"><h2>По сотрудникам</h2>{% for n,v in res.people %}<div class="check"><i>👤</i><div style="flex:1"><b>{{ n }}</b><br><small class="muted">операций: {{ v[0] }}, высокий риск: {{ v[2] }}</small></div><b>{{ v[1]|money0 }} ₸</b></div>{% endfor %}
 <small class="muted">Больше операций часто значит больше смен. Суммы разных видов складываются только для сравнения.</small></div>{% endif %}
-{% if res.found|length > 300 %}<div class="note warn">Найдено {{ res.found|length }}. Здесь 300 самых важных, все остальные в Excel.</div>{% endif %}
-{% for f in res.found[:300] %}<div class="card"><span class="pill {{ levels[f.level][1] }}">{{ levels[f.level][0] }} риск</span> <span class="pill">{{ f.kind }}</span>
+<div class="chips"><a class="chip {{ 'on' if not area }}" href="/audit-check?run=1&from={{ a }}&to={{ b }}">Все: {{ res.found|length }}</a>{% for name, n in res.areas %}<a class="chip {{ 'on' if area == name }}" href="/audit-check?run=1&from={{ a }}&to={{ b }}&area={{ name }}">{{ name }}: {{ n }}</a>{% endfor %}</div>
+{% if shown|length > 300 %}<div class="note warn">Найдено {{ shown|length }}. Здесь 300 самых важных, все остальные в Excel.</div>{% endif %}
+{% for f in shown[:300] %}<div class="card"><span class="pill {{ levels[f.level][1] }}">{{ levels[f.level][0] }} риск</span> <span class="pill">{{ f.kind }}</span>
 <h2 style="margin-top:10px">{{ f.title }}</h2><p class="muted" style="margin:0 0 8px">{{ f.when|when }} · {{ f.who }}{% if f.amount %} · под вопросом {{ f.amount|money0 }} ₸{% endif %}</p>
 <p style="margin:0 0 6px"><b>Что могло быть:</b> {{ f.risk }}</p><p style="margin:0 0 6px"><b>Обычное объяснение:</b> {{ f.normal }}</p><p style="margin:0"><b>Как проверить:</b> {{ f.check }}</p></div>
 {% else %}<div class="card empty"><b>По правилам ничего не найдено</b>Это не гарантирует, что нарушений не было.</div>{% endfor %}
 {% if res.events %}<details class="card"><summary><b>Все отмены, удаления и скидки по времени: {{ res.events|length }}</b></summary>{% for e in res.events[:500] %}
 <p style="margin:10px 0 0"><b>{{ e.when|when }} · {{ e.name }}</b> {{ e.who }}<br><small class="muted">{{ e.details }}</small></p>{% endfor %}
 {% if res.events|length > 500 %}<p class="muted">Показаны первые 500, остальные в Excel.</p>{% endif %}</details>{% endif %}
-<div class="card"><small class="muted">Что сюда не входит: продажи, которые вообще не пробили, и подмена наличных на терминале. Их видно только при сверке с терминалами, пересчётом кассы и камерами.</small></div>
+<div class="card"><small class="muted">Что сюда не входит: продажи, которые вообще не пробили, подмена наличных на терминале, правки документов задним числом и работа под чужим паролем. Их видно только при сверке с терминалами, пересчётом кассы и склада, камерами.</small></div>
 {% endif %}"""
 
 
@@ -588,9 +599,9 @@ def workbook(res):
     wb = Workbook()
     ws = wb.active
     ws.title = "Находки"
-    ws.append(["Риск", "Вид", "Время", "Сотрудник", "Сумма", "Что произошло", "Что могло быть", "Обычное объяснение", "Как проверить"])
+    ws.append(["Риск", "Вид", "Время", "Сотрудник", "Сумма", "Что произошло", "Что могло быть", "Обычное объяснение", "Как проверить", "Раздел"])
     for f in res["found"]:
-        ws.append([LEVELS[f["level"]][0], f["kind"], f["when"][:19], f["who"], f["amount"], f["title"], f["risk"], f["normal"], f["check"]])
+        ws.append([LEVELS[f["level"]][0], f["kind"], f["when"][:19], f["who"], f["amount"], f["title"], f["risk"], f["normal"], f["check"], f["area"]])
     ev = wb.create_sheet("Журнал iiko")
     ev.append(["Время", "Событие", "Сотрудник", "Сумма", "Детали"])
     for e in res["events"]:
@@ -599,9 +610,9 @@ def workbook(res):
         er = wb.create_sheet("Не загрузилось")
         for e in res["errors"]:
             er.append([e])
-    for sheet, widths in ((ws, (10, 18, 20, 28, 12, 55, 55, 40, 45)), (ev, (20, 32, 28, 12, 100))):
+    for sheet, widths in ((ws, (10, 24, 20, 28, 12, 55, 55, 40, 45, 10)), (ev, (20, 32, 28, 12, 100))):
         for i, w in enumerate(widths):
-            sheet.column_dimensions["ABCDEFGHI"[i]].width = w
+            sheet.column_dimensions["ABCDEFGHIJ"[i]].width = w
         for row in sheet.iter_rows():
             for c in row:
                 if c.data_type == "f":  # текст из iiko не должен стать формулой
@@ -628,7 +639,9 @@ def register(app, core):
                 errors = ["Не удалось подключиться к iiko: " + j["error"]]
             else:
                 wait = j
-        return ui.render(PAGE, "control", "Контроль", a=a, b=b, res=res, wait=wait, errors=errors, levels=LEVELS)
+        area = request.args.get("area") if request.args.get("area") in AREAS else ""
+        shown = [f for f in res["found"] if not area or f["area"] == area] if res else []
+        return ui.render(PAGE, "control", "Опасные операции", area=area, shown=shown, a=a, b=b, res=res, wait=wait, errors=errors, levels=LEVELS)
 
     @app.get("/audit-check.xlsx")
     def control_xlsx():
@@ -637,4 +650,4 @@ def register(app, core):
         if j["state"] != "ready":  # результат устарел или сервер перезапускался — сначала проверка на странице
             return redirect(f"/audit-check?run=1&from={a}&to={b}")
         return Response(workbook(j["res"]), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers={"Content-Disposition": f'attachment; filename="control_{a}_{b}.xlsx"'})
+                        headers={"Content-Disposition": f'attachment; filename="operations_{a}_{b}.xlsx"'})
