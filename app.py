@@ -9,6 +9,7 @@ import accept
 import accounts
 import audit
 import autopilot
+import catalog
 import checks
 import db
 import desk
@@ -30,7 +31,7 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=os.getenv("INSECURE_COOKIES") != "1", PERMANENT_SESSION_LIFETIME=timedelta(days=90))
 
 MENU = """<div class="ph"><h1>Меню</h1></div>
-<div class="card list"><a href="/finance">Расходы и остатки<span class="arr">›</span></a><a href="/pnl">Прибыли и убытки<span class="arr">›</span></a><a href="/audit-check">Опасные операции<span class="arr">›</span></a><a href="/checks">Чеки за день<span class="arr">›</span></a><a href="/autopilot">Автопилот<span class="arr">›</span></a><a href="/refs">Справочники<span class="arr">›</span></a><a href="/audit">Журнал действий<span class="arr">›</span></a>
+<div class="card list"><a href="/add">Добавить товар или блюдо<span class="arr">›</span></a><a href="/finance">Расходы и остатки<span class="arr">›</span></a><a href="/pnl">Прибыли и убытки<span class="arr">›</span></a><a href="/audit-check">Опасные операции<span class="arr">›</span></a><a href="/checks">Чеки за день<span class="arr">›</span></a><a href="/autopilot">Автопилот<span class="arr">›</span></a><a href="/refs">Справочники<span class="arr">›</span></a><a href="/audit">Журнал действий<span class="arr">›</span></a>
 <a href="/diagnostics">Диагностика подключения<span class="arr">›</span></a><a href="/places">Заведения<span class="arr">›</span></a><a href="/logout">Выйти<span class="arr">›</span></a></div>
 <div class="card"><dl class="kv"><dt>Пользователь</dt><dd>{{ user }}</dd><dt>База данных</dt><dd>{{ dbname }}</dd></dl></div>"""
 
@@ -58,6 +59,7 @@ pnl.register(app, core)
 autopilot.register(app, core)
 checks.register(app, core)
 audit.register(app, core)
+catalog.register(app, core)
 if os.getenv("AUTOPILOT_THREAD", "1") == "1":
     threading.Thread(target=autopilot.loop, args=(core,), daemon=True).start()
 

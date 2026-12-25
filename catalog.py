@@ -1,0 +1,271 @@
+"""Добавление товаров и блюд (с техкартой) в номенклатуру iiko. Запись только после предпросмотра."""
+import time
+import uuid
+from collections import Counter
+from datetime import date
+
+import requests
+from flask import redirect, request
+
+import db
+import iiko_invoice as core
+import tenant
+import ui
+
+_cache = {}
+TYPES = {"GOODS": "Товар", "DISH": "Блюдо"}
+# эти поля берутся как у соседей по группе: так же, как iikoOffice подставляет их в новую карточку
+COPIED = ("taxCategory", "category", "accountingCategory", "cookingPlaceType", "placeType", "useBalanceForSell")
+
+
+def load(iiko_cls, force=False):
+    hit = _cache.get(tenant.key())
+    if hit and not force and time.time() - hit[0] < 180:
+        return hit[1]
+    with iiko_cls() as iiko:
+        data = {
+            "products": iiko.get("/api/v2/entities/products/list", includeDeleted="false").json(),
+            "groups": iiko.get("/api/v2/entities/products/group/list", includeDeleted="false").json(),
+            "units": iiko.get("/api/v2/entities/list", rootType="MeasureUnit", includeDeleted="false").json(),
+        }
+    _cache[tenant.key()] = (time.time(), data)
+    return data
+
+
+def group_names(groups):
+    by_id = {g["id"]: g for g in groups}
+
+    def path(g, depth=0):
+        parent = by_id.get(g.get("parent"))
+        return (path(parent, depth + 1) + " / " if parent and depth < 6 else "") + (g.get("name") or "")
+
+    return sorted(((g["id"], path(g)) for g in groups), key=lambda x: x[1].lower())
+
+
+def number(value):
+    try:
+        v = float(str(value or "").replace("\xa0", "").replace(" ", "").replace(",", "."))
+    except ValueError:
+        return None
+    return v if 0 <= v < 10_000_000 else None
+
+
+def parse(form, data):
+    """Разбирает и проверяет форму. Возвращает (черновик, список ошибок)."""
+    errors = []
+    kind = form.get("type") if form.get("type") in TYPES else "GOODS"
+    name = " ".join((form.get("name") or "").split())
+    if not 2 <= len(name) <= 120:
+        errors.append("Напишите название (от 2 до 120 знаков).")
+    units = {u["id"]: u.get("name") or "" for u in data["units"]}
+    groups = dict(group_names(data["groups"]))
+    unit = form.get("unit") if form.get("unit") in units else ""
+    if not unit:
+        errors.append("Выберите единицу измерения.")
+    parent = form.get("parent") if form.get("parent") in groups else ""
+    price = number(form.get("price") or "0")
+    if price is None:
+        errors.append("Цена должна быть числом.")
+        price = 0
+    by_name = {}
+    for p in data["products"]:
+        by_name.setdefault(core.norm(p.get("name")), p)
+    items = []
+    if kind == "DISH":
+        for ing, amount, out in zip(form.getlist("ing"), form.getlist("amount"), form.getlist("out")):
+            if not ing.strip() and not amount.strip():
+                continue
+            product = by_name.get(core.norm(ing))
+            qty, after = number(amount), number(out) if out.strip() else None
+            if not product:
+                errors.append(f"Нет такого ингредиента: «{ing[:60]}». Выберите из подсказки.")
+            elif not qty:
+                errors.append(f"«{product['name']}»: укажите количество.")
+            else:
+                items.append({"id": product["id"], "name": product["name"], "unit": units.get(product.get("mainUnit"), ""),
+                              "amount": qty, "out": after if after is not None else qty})
+    if core.norm(name) in by_name:
+        errors.append(f"«{by_name[core.norm(name)]['name']}» уже есть в номенклатуре. Дубль не создаю.")
+    words = {w for w in core.norm(name).split() if len(w) > 3}
+    similar = [p["name"] for p in data["products"] if words and words <= set(core.norm(p.get("name")).split())][:6]
+    return {"type": kind, "name": name, "unit": unit, "unit_name": units.get(unit, ""), "parent": parent,
+            "parent_name": groups.get(parent, "без группы"), "price": price, "items": items, "similar": similar}, errors
+
+
+def defaults(draft, products):
+    """Служебные поля как у большинства таких же карточек в этой группе (или во всей номенклатуре)."""
+    same = [p for p in products if p.get("type") == draft["type"]]
+    near = [p for p in same if p.get("parent") == (draft["parent"] or None)] or same
+    out = {}
+    for field in COPIED:
+        values = [p.get(field) for p in near if field in p]
+        if values:
+            value = Counter(values).most_common(1)[0][0]
+            if value is not None:
+                out[field] = value
+    return out
+
+
+def payload(draft, products):
+    body = {**defaults(draft, products), "name": draft["name"], "type": draft["type"], "mainUnit": draft["unit"],
+            "defaultSalePrice": draft["price"], "defaultIncludedInMenu": draft["price"] > 0}
+    if draft["parent"]:
+        body["parent"] = draft["parent"]
+    return body
+
+
+class Refused(RuntimeError):
+    pass
+
+
+def post(iiko, path, body, **params):
+    r = requests.post(f"{iiko.url}{path}", params={"key": iiko.key, **params}, json=body, verify=iiko.verify,
+                      timeout=60, allow_redirects=False)
+    try:
+        answer = r.json()
+    except ValueError:
+        answer = None
+    if r.ok and isinstance(answer, dict) and answer.get("result") == "SUCCESS":
+        return answer.get("response") or {}
+    reason = str((answer or {}).get("errors") or r.text or "")[:300].replace(iiko.key, "[ключ]")
+    print("CATALOG refused", path, r.status_code, reason, flush=True)
+    if r.ok and answer is None:
+        raise RuntimeError("iiko ответила непонятно")
+    raise Refused(f"iiko отказала (HTTP {r.status_code}): {reason}")
+
+
+def create(iiko_cls, draft, products):
+    """(id карточки, сообщение о техкарте или None). Техкарта создаётся вторым запросом."""
+    with iiko_cls() as iiko:
+        made = post(iiko, "/api/v2/entities/products/save", payload(draft, products),
+                    generateNomenclatureCode="true", generateFastCode="false")
+        pid = made.get("id")
+        if not pid:
+            raise RuntimeError("iiko не вернула номер новой карточки")
+        if not draft["items"]:
+            return pid, None
+        chart = {"assembledProductId": pid, "dateFrom": date.today().isoformat(), "assembledAmount": 1,
+                 "productWriteoffStrategy": "ASSEMBLE", "productSizeAssemblyStrategy": "COMMON",
+                 "items": [{"sortWeight": n, "productId": i["id"], "amountIn": i["amount"],
+                            "amountMiddle": i["out"], "amountOut": i["out"]} for n, i in enumerate(draft["items"])]}
+        try:
+            post(iiko, "/api/v2/assemblyCharts/save", chart)
+        except Exception as exc:
+            print("CATALOG chart error", ui.scrub(exc)[:300], flush=True)
+            return pid, "Карточка создана, а техкарта нет: " + ui.scrub(exc)[:200] + " Добавьте техкарту в iikoOffice."
+        return pid, None
+
+
+FORM = """<div class="ph"><h1>Добавить</h1><p>Новый товар или блюдо в номенклатуру iiko.</p></div>
+{% for e in errors %}<div class="note err">{{ e }}</div>{% endfor %}
+{% if not allow %}<div class="note warn">Запись в iiko для этого заведения выключена.</div>{% endif %}
+<form method="post" action="/add/preview" id="addform" data-busy="Проверяю…">{{ csrf() }}
+<div class="card">
+<label>Что добавляем<select name="type" id="type"><option value="GOODS" {{ 'selected' if f.get('type') != 'DISH' }}>Товар (продукт для склада)</option><option value="DISH" {{ 'selected' if f.get('type') == 'DISH' }}>Блюдо (продаётся на кассе)</option></select></label>
+<label>Название<input name="name" required maxlength="120" value="{{ f.get('name', '') }}" autocomplete="off"></label>
+<label>Группа<select name="parent"><option value="">Без группы</option>{% for id, n in groups %}<option value="{{ id }}" {{ 'selected' if f.get('parent') == id }}>{{ n }}</option>{% endfor %}</select></label>
+<label>Единица измерения<select name="unit" id="unit" required><option value="">Выберите</option>{% for u in units %}<option value="{{ u.id }}" data-n="{{ u.name }}" {{ 'selected' if f.get('unit') == u.id }}>{{ u.name }}</option>{% endfor %}</select></label>
+<label>Цена продажи, ₸<input name="price" inputmode="decimal" value="{{ f.get('price', '') }}" placeholder="0"></label>
+<p class="muted">С ценой карточка попадёт в меню всех точек продаж.</p>
+</div>
+<div class="card" id="recipe"><h2>Техкарта на 1 единицу</h2>
+<p class="muted">Количество пишите в единицах ингредиента: 200 г = 0,2 кг.</p>
+<div id="rows">{% for ing, amount, out in rows %}<div class="ingrow" style="border-top:1px solid var(--line,#e5e5e5);padding:10px 0">
+<input name="ing" list="ingredients" value="{{ ing }}" placeholder="Ингредиент" autocomplete="off">
+<div style="display:flex;gap:8px;margin-top:8px"><input name="amount" inputmode="decimal" value="{{ amount }}" placeholder="Брутто"><input name="out" inputmode="decimal" value="{{ out }}" placeholder="Выход (можно пусто)"></div>
+<span class="muted unit"></span></div>{% endfor %}</div>
+<button type="button" class="btn sec full" id="more">+ ингредиент</button></div>
+<datalist id="ingredients">{% for p in ingredients %}<option value="{{ p.name }}">{{ p.unit }}</option>{% endfor %}</datalist>
+<button class="btn full" type="submit" {{ 'disabled' if not allow }}>Предпросмотр</button></form>
+<script>
+(function(){
+var units={{ unit_of|tojson }},type=document.getElementById('type'),recipe=document.getElementById('recipe'),rows=document.getElementById('rows'),unit=document.getElementById('unit');
+function show(){recipe.style.display=type.value==='DISH'?'':'none';if(!unit.value){var want=type.value==='DISH'?'порц':'кг';for(var i=0;i<unit.options.length;i++){if((unit.options[i].dataset.n||'').toLowerCase()===want){unit.selectedIndex=i;break}}}}
+type.addEventListener('change',function(){unit.value='';show()});show();
+rows.addEventListener('input',function(e){if(e.target.name==='ing'){var u=units[e.target.value];e.target.parentNode.querySelector('.unit').textContent=u?'единица: '+u:''}});
+document.getElementById('more').addEventListener('click',function(){var n=rows.lastElementChild.cloneNode(true);n.querySelectorAll('input').forEach(function(i){i.value=''});n.querySelector('.unit').textContent='';rows.appendChild(n)});
+})();
+</script>"""
+
+PREVIEW = """<div class="ph"><h1>Проверьте</h1><p>После отправки изменить или удалить можно только в iikoOffice.</p></div>
+{% if d.similar %}<div class="note warn">Есть похожие: {{ d.similar|join(', ') }}. Убедитесь, что это не то же самое.</div>{% endif %}
+<div class="card"><div class="check"><div style="flex:1">{{ types[d.type] }}</div><b>{{ d.name }}</b></div>
+<div class="check"><div style="flex:1">Группа</div><b>{{ d.parent_name }}</b></div>
+<div class="check"><div style="flex:1">Единица</div><b>{{ d.unit_name }}</b></div>
+<div class="check"><div style="flex:1">Цена</div><b>{% if d.price %}{{ d.price|money }} ₸, в меню{% else %}нет, не в меню{% endif %}</b></div></div>
+{% if d.type == 'DISH' %}<div class="card"><h2>Техкарта</h2>{% for i in d['items'] %}<div class="check"><div style="flex:1;min-width:0">{{ i.name }}</div><b>{{ i.amount }} {{ i.unit }}{% if i.out != i.amount %} → {{ i.out }}{% endif %}</b></div>{% else %}<p class="muted">Без техкарты: продукты со склада списываться не будут.</p>{% endfor %}</div>{% endif %}
+<form method="post" action="/add/save" data-busy="Создаю в iiko…">{{ csrf() }}<input type="hidden" name="token" value="{{ token }}">
+{% for k, v in f %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<button class="btn full" type="submit">Создать в iiko</button></form>
+<button type="button" class="btn sec full" onclick="history.back()">Назад, исправить</button>"""
+
+
+def register(app, iiko_mod):
+    def page(data, form, errors=()):
+        units = {u["id"]: u.get("name") or "" for u in data["units"]}
+        ingredients = sorted(({"name": p["name"], "unit": units.get(p.get("mainUnit"), "")} for p in data["products"]
+                              if p.get("type") in ("GOODS", "PREPARED", "DISH")), key=lambda p: p["name"].lower())
+        rows = list(zip(form.getlist("ing"), form.getlist("amount"), form.getlist("out"))) if form else []
+        rows += [("", "", "")] * max(0, 3 - len(rows))
+        return ui.render(FORM, "add", "Добавить", errors=list(errors), f=form or {}, rows=rows, ingredients=ingredients,
+                         unit_of={p["name"]: p["unit"] for p in ingredients}, groups=group_names(data["groups"]),
+                         units=sorted(data["units"], key=lambda u: (u.get("name") or "").lower()), allow=tenant.can_write())
+
+    def fail(exc):
+        print("CATALOG error", ui.scrub(exc)[:300], flush=True)
+        ui.flash("err", "Ошибка iiko: " + ui.scrub(exc)[:300])
+        return redirect("/")
+
+    @app.get("/add")
+    def add_form():
+        try:
+            return page(load(iiko_mod.Iiko), None)
+        except Exception as exc:
+            return fail(exc)
+
+    @app.post("/add/preview")
+    def add_preview():
+        ui.check_csrf()
+        try:
+            data = load(iiko_mod.Iiko)
+            draft, errors = parse(request.form, data)
+        except Exception as exc:
+            return fail(exc)
+        if errors:
+            return page(data, request.form, errors)
+        hidden = [(k, v) for k, v in request.form.items(multi=True) if k != "_csrf"]
+        return ui.render(PREVIEW, "add", "Проверка", d=draft, f=hidden, types=TYPES, token=uuid.uuid4().hex)
+
+    @app.post("/add/save")
+    def add_save():
+        ui.check_csrf()
+        token = request.form.get("token") or ""
+        if not tenant.can_write() or len(token) != 32:
+            ui.flash("err", "Запись в iiko выключена.")
+            return redirect("/add")
+        try:
+            data = load(iiko_mod.Iiko, force=True)  # заново: вдруг такую карточку уже успели создать
+            draft, errors = parse(request.form, data)
+        except Exception as exc:
+            return fail(exc)
+        if errors:
+            return page(data, request.form, errors)
+        with db.conn() as c:  # двойное нажатие не должно создать две карточки
+            fresh = c.execute(db.text("INSERT INTO kv (k, v) VALUES (:k, '1') ON CONFLICT (k) DO NOTHING"), {"k": "add:" + token}).rowcount
+        if not fresh:
+            ui.flash("err", "Это уже отправлено. Проверьте в iikoOffice.")
+            return redirect("/add")
+        try:
+            pid, warning = create(iiko_mod.Iiko, draft, data["products"])
+        except Refused as exc:
+            ui.flash("err", ui.scrub(exc)[:300])
+            return page(data, request.form)
+        except Exception as exc:
+            print("CATALOG unknown", ui.scrub(exc)[:300], flush=True)
+            ui.flash("err", "Нет ясного ответа от iiko. Проверьте в iikoOffice, появилась ли карточка, прежде чем повторять.")
+            return redirect("/add")
+        _cache.pop(tenant.key(), None)
+        db.audit(tenant.user(), "Номенклатура: создано", "product", pid, {"название": draft["name"], "тип": TYPES[draft["type"]], "цена": draft["price"]})
+        print("CATALOG created", draft["type"], pid, "chart", bool(draft["items"]) and not warning, flush=True)
+        ui.flash("err" if warning else "ok", warning or f"«{draft['name']}» создано в iiko. Проверьте в iikoOffice.")
+        return redirect("/add")
