@@ -6,6 +6,7 @@ import requests
 from flask import redirect, request
 
 import iiko_cloud  # сразу при запуске: подгрузка на ходу из фоновых потоков ломала раздел
+import iiko_post
 import tenant
 import ui
 
@@ -91,7 +92,7 @@ def PAGE():
 <label style="display:block;margin-top:14px">Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
 <label style="display:block;margin-top:14px">Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
 <button class="btn full" style="margin-top:12px">Сохранить расход</button></form>
-<p class="muted"><b>Сайт не отправляет расход в iiko.</b> Он только записывает его в список ниже, а в iikoOffice проводку нужно внести вручную. </p></div>
+<p class="muted">Расход сначала сохраняется в списке ниже. В iiko он уходит только по кнопке «Отправить в iiko».</p></div>
 <div class="card"><h2>Остатки по счетам</h2>
 {% if balance %}{% for r in balance %}<div class="check"><div style="flex:1;min-width:0">{{ r.name }}</div><b>{{ r.sum|money }} ₸</b></div>{% endfor %}
 <p class="muted">По учёту iiko. С выпиской банка может не совпадать.</p>
@@ -99,8 +100,9 @@ def PAGE():
 <div class="card"><h2>Записанные расходы</h2>
 {% if expense_requests %}<p><a class="btn sec full" href="/finance/expenses.xlsx">Скачать в Excel</a></p>
 {% for r in expense_requests %}<div class="check"><div style="flex:1;min-width:0"><b>{{ r.expense_account_name }}</b> · {{ r.amount|money }} ₸<br><small class="muted">{{ r.occurred_at[8:10] }}.{{ r.occurred_at[5:7] }} {{ r.occurred_at[11:16] }} · {{ r.financial_account_name }}{% if r.comment %} · {{ r.comment }}{% endif %}</small><br>
-{% if r.status == 'saved_local_only' %}<span class="pill warn">В iiko ещё нет</span><br><form method="post" action="/finance/expense/{{ r.id }}/done" style="display:inline">{{ csrf() }}<button class="btn sm">Отметить: внёс вручную</button></form> <form method="post" action="/finance/expense/{{ r.id }}/delete" style="display:inline" onsubmit="return confirm('Удалить запись?')">{{ csrf() }}<button class="btn sec sm">Удалить</button></form>
-{% else %}<span class="pill ok">{{ 'Акт создан в iiko' if r.status == 'iiko_draft' else 'Отмечен как внесённый вручную' }}</span>{% if r.status == 'entered' %} <form method="post" action="/finance/expense/{{ r.id }}/undo" style="display:inline">{{ csrf() }}<button class="btn sec sm">Отменить отметку</button></form>{% endif %}{% endif %}</div></div>{% endfor %}
+{% if r.status == 'saved_local_only' %}<span class="pill warn">В iiko ещё нет</span><br><a class="btn sm" href="/finance/expense/{{ r.id }}/send">Отправить в iiko</a> <form method="post" action="/finance/expense/{{ r.id }}/done" style="display:inline">{{ csrf() }}<button class="btn sec sm">Внёс вручную</button></form> <form method="post" action="/finance/expense/{{ r.id }}/delete" style="display:inline" onsubmit="return confirm('Удалить запись?')">{{ csrf() }}<button class="btn sec sm">Удалить</button></form>
+{% elif r.status in ('sending', 'send_unknown') %}<span class="pill bad">Проверьте в iikoOffice</span><br><form method="post" action="/finance/expense/{{ r.id }}/found" style="display:inline">{{ csrf() }}<button class="btn sec sm">Проводка есть</button></form> <form method="post" action="/finance/expense/{{ r.id }}/missing" style="display:inline" onsubmit="return confirm('Точно нет в iikoOffice? Иначе будет двойная проводка.')">{{ csrf() }}<button class="btn sec sm">Проводки нет</button></form>
+{% else %}<span class="pill ok">{{ {'iiko_draft': 'Акт создан в iiko', 'sent': 'Отправлено в iiko'}.get(r.status, 'Отмечен как внесённый вручную') }}</span>{% if r.status == 'entered' %} <form method="post" action="/finance/expense/{{ r.id }}/undo" style="display:inline">{{ csrf() }}<button class="btn sec sm">Отменить отметку</button></form>{% endif %}{% endif %}</div></div>{% endfor %}
 {% else %}<p class="muted">Пока нет расходов.</p>{% endif %}</div>
 <details class="card"><summary><b>Добавить статью расходов</b></summary>
 <p class="muted">Статья появится в плане счетов iiko.</p>
@@ -109,6 +111,17 @@ def PAGE():
 <label>Родительская статья <span class="muted">(необязательно)</span><select name="parent_id"><option value="">Без родительской статьи</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
 <button class="btn full" style="margin-top:12px">Создать статью в iiko</button></form></details>
 <a class="btn sec full" href="/pnl">Отчёт о прибылях и убытках →</a>"""
+
+
+PREVIEW = """<p><a href="/finance">← Назад</a></p><div class="ph"><h1>Отправить в iiko</h1><p>Проверьте проводку. Отменить с сайта нельзя, только удалить в iikoOffice.</p></div>
+<div class="card"><div class="check"><div style="flex:1">Дата и время</div><b>{{ r.occurred_at[8:10] }}.{{ r.occurred_at[5:7] }}.{{ r.occurred_at[:4] }} {{ r.occurred_at[11:16] }}</b></div>
+<div class="check"><div style="flex:1">Откуда деньги</div><b>{{ r.financial_account_name }}</b></div>
+<div class="check"><div style="flex:1">Статья расхода</div><b>{{ r.expense_account_name }}</b></div>
+<div class="check"><div style="flex:1">Сумма</div><b>{{ r.amount|money }} ₸</b></div>
+<div class="check"><div style="flex:1">Комментарий</div><b>{{ r.comment or '—' }}</b></div></div>
+{% if allow %}<form method="post" action="/finance/expense/{{ r.id }}/send" data-busy="Отправляю проводку в iiko…">{{ csrf() }}
+<label style="display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--text);font-weight:500"><input type="checkbox" name="confirm" value="1" style="width:24px;height:24px;min-height:0;margin:0">Проверил(а): в iiko появится проводка.</label>
+<button class="btn full" style="margin-top:12px" type="submit">Отправить проводку</button></form>{% else %}<div class="note warn">Запись в iiko выключена.</div>{% endif %}"""
 
 
 def register(app):
@@ -247,6 +260,52 @@ def register(app):
             ui.flash("err", "Не удалось сохранить расход: " + ui.scrub(exc)[:300])
         return redirect("/finance")
 
+    def pending(eid):
+        import db
+        rows = db.q("SELECT * FROM finance_expense_requests WHERE id=:i AND status='saved_local_only'", i=eid)
+        return rows[0] if rows else None
+
+    @app.get("/finance/expense/<eid>/send")
+    def finance_expense_preview(eid):
+        row = pending(eid)
+        if not row:
+            ui.flash("err", "Этот расход уже отправлен или удалён.")
+            return redirect("/finance")
+        return ui.render(PREVIEW, "finance", "Отправка в iiko", r=row, allow=tenant.can_write())
+
+    @app.post("/finance/expense/<eid>/send")
+    def finance_expense_send(eid):
+        ui.check_csrf()
+        import db
+        row = pending(eid)
+        if not row or not request.form.get("confirm") or not tenant.can_write():
+            ui.flash("err", "Не отправлено: поставьте галочку подтверждения." if row else "Этот расход уже отправлен или удалён.")
+            return redirect(f"/finance/expense/{eid}/send" if row else "/finance")
+        with db.conn() as c:  # занять запись: двойное нажатие не создаст две проводки
+            taken = c.execute(db.text("UPDATE finance_expense_requests SET status='sending' WHERE id=:i AND status='saved_local_only'"),
+                              {"i": eid}).rowcount
+        if not taken:
+            return redirect("/finance")
+        status, record = "send_unknown", ""
+        try:
+            record = iiko_post.send(row)
+            status = "sent"
+            _cache.pop("balances", None)
+            ui.flash("ok", "Проводка отправлена в iiko. Проверьте её в iikoOffice.")
+        except iiko_post.Rejected as exc:
+            status = "saved_local_only"
+            ui.flash("err", ui.scrub(exc)[:300])
+        except iiko_post.Unknown as exc:
+            ui.flash("err", f"{exc} Проверьте в iikoOffice, появилась ли проводка, и не отправляйте повторно без проверки.")
+        except Exception as exc:  # не дошло до отправки: например, не открылся вход в iiko
+            status = "saved_local_only"
+            print("POSTING error", ui.scrub(exc)[:300], flush=True)
+            ui.flash("err", "Не отправлено: " + ui.scrub(exc)[:250])
+        db.ex("UPDATE finance_expense_requests SET status=:s WHERE id=:i", s=status, i=eid)
+        db.audit(tenant.user(), "Расход: отправка проводки в iiko (" + status + ")", "expense", record or eid,
+                 {"сумма": float(row["amount"]), "откуда": row["financial_account_name"], "статья": row["expense_account_name"]})
+        return redirect("/finance")
+
     @app.post("/finance/expense/<eid>/<action>")
     def finance_expense_change(eid, action):
         ui.check_csrf()
@@ -257,7 +316,15 @@ def register(app):
             db.ex("UPDATE finance_expense_requests SET status='saved_local_only' WHERE id=:i AND status='entered'", i=eid)
         elif action == "delete":
             db.ex("DELETE FROM finance_expense_requests WHERE id=:i AND status='saved_local_only'", i=eid)
-        db.audit(tenant.user(), "Расход: " + {"done": "отмечен внесённым вручную", "undo": "отметка снята"}.get(action, "удалён"), "expense", eid)
+        elif action == "found":
+            db.ex("UPDATE finance_expense_requests SET status='sent' WHERE id=:i AND status IN ('sending','send_unknown')", i=eid)
+        elif action == "missing":
+            db.ex("UPDATE finance_expense_requests SET status='saved_local_only' WHERE id=:i AND status IN ('sending','send_unknown')", i=eid)
+        else:
+            if action != "delete":
+                return redirect("/finance")
+        db.audit(tenant.user(), "Расход: " + {"done": "отмечен внесённым вручную", "undo": "отметка снята", "found": "проводка найдена в iiko",
+                                              "missing": "проводки в iiko нет"}.get(action, "удалён"), "expense", eid)
         return redirect("/finance")
 
     @app.get("/finance/expenses.xlsx")
@@ -272,7 +339,7 @@ def register(app):
         sheet.append(["Дата и время", "Откуда деньги", "Статья расхода", "Сумма", "Комментарий", "Внесено в iiko"])
         for r in db.q("SELECT * FROM finance_expense_requests ORDER BY occurred_at"):
             sheet.append([r["occurred_at"][:16].replace("T", " "), r["financial_account_name"], r["expense_account_name"],
-                          float(r["amount"]), r["comment"], "нет" if r["status"] == "saved_local_only" else "да"])
+                          float(r["amount"]), r["comment"], {"saved_local_only": "нет", "sending": "проверить", "send_unknown": "проверить"}.get(r["status"], "да")])
             if str(sheet.cell(sheet.max_row, 5).value or "").startswith("="):
                 sheet.cell(sheet.max_row, 5).data_type = "s"  # комментарий не должен стать формулой
         for col, width in zip("ABCDEF", (18, 24, 30, 14, 40, 16)):
