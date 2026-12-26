@@ -19,6 +19,7 @@ except ImportError:
     pass
 
 import db
+import dups
 import match
 import ui
 
@@ -87,6 +88,13 @@ function auto(c,n){var q=num(c.querySelector('[name=qty]').value),p=num(c.queryS
 if((n==='qty'||n==='price')&&q&&p)c.querySelector('[name=sum]').value=Math.round(q*p*100)/100;}
 document.querySelectorAll('.item').forEach(function(c){c.addEventListener('input',function(e){auto(c,e.target.name);if(e.target.name==='product'){var ch=c.querySelector('.chip-s'),ok=names.has(e.target.value);
 ch.className='pill chip-s '+(ok?'ok':'bad');ch.textContent=ok?'найден':'выберите';}recalc();});});recalc();})();</script>"""
+
+CONFIRM = """<div class="ph"><h1>Похоже на дубль</h1><p>Накладная ещё не загружена в iiko.</p></div>
+{% for w in found %}<div class="note warn">⚠️ {{ w }}</div>{% endfor %}
+<form method="post" action="/send" data-busy="Загружаю накладную в iiko…">{% for k, v in fields %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<input type="hidden" name="dup_ok" value="1">
+<div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="javascript:history.back()">Назад, не загружать</a>
+<button class="btn sec" type="submit">Это не дубль, загрузить</button></div></form>"""
 
 RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:54px;line-height:1">{{ '✅' if ok else '⚠️' }}</div>
 <h2 style="margin-top:12px;font-size:21px">{{ 'Готово' if ok else 'Не получилось' }}</h2><p>{{ message }}</p>
@@ -276,6 +284,9 @@ document.getElementById('add-row').addEventListener('click',add);add();
             warnings.append("Поставщик не найден в iiko автоматически. Выберите его из списка.")
         dup = bool(supplier and db.q("SELECT 1 FROM invoices_log WHERE supplier_id=:s AND number=:n AND inv_date=:d AND status='ok'",
                                      s=sid, n=str(inv.get("number")), d=str(inv.get("date"))))
+        if not dup:
+            total = inv.get("total") or calc
+            warnings += dups.find(core, sid, inv.get("number"), inv.get("date"), total)
         return ui.render(REVIEW, "invoices", "Проверка накладной", inv=inv, rows=rows, warnings=warnings, dup=dup, alert=PRICE_ALERT,
                          suppliers=c["suppliers"], supplier_id=sid,
                          products=sorted(c["products"], key=lambda x: -hist[x["id"]]), stores=c["stores"], store_id=tenant.cfg("IIKO_STORE_ID"))
@@ -359,6 +370,10 @@ document.getElementById('add-row').addEventListener('click',add);add();
             errors.append("Нет ни одной позиции для загрузки.")
         if errors:
             return ui.render(RESULT, "invoices", "Накладная", ok=False, message=" ".join(errors))
+        if f.get("dup_ok") != "1":
+            found = dups.find(core, supplier["id"], number, date_, round(total, 2))
+            if found:
+                return ui.render(CONFIRM, "invoices", "Возможный дубль", found=found, fields=list(f.items(multi=True)))
         ok, msg = finish(supplier, number, date_, store_id, matched, learned, prices, round(total, 2))
         return ui.render(RESULT, "invoices", "Накладная", ok=ok, message=msg)
 
