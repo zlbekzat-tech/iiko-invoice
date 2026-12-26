@@ -83,7 +83,7 @@ REVIEW = """<div class="ph"><h1>Проверьте накладную</h1><p>И�
 <button class="btn" type="submit">Загрузить в iiko</button></div></form>
 <script>(function(){var names=new Set(Array.prototype.map.call(document.querySelectorAll('#prod option'),function(o){return o.value}));
 var iikoUnit={};document.querySelectorAll('#prod option').forEach(function(o){iikoUnit[o.value]=o.dataset.unit||''});
-var alias={'штука':'шт','штук':'шт','штуки':'шт','pcs':'шт','дана':'шт','kg':'кг','килограмм':'кг','гр':'г','грамм':'г','литр':'л','литров':'л','l':'л','дм3':'л','ml':'мл','кега':'кег','кегов':'кег','кеги':'кег','упак':'уп','упаковка':'уп','упаковок':'уп'};
+var alias={'штука':'шт','штук':'шт','штуки':'шт','pcs':'шт','дана':'шт','бут':'шт','бутылка':'шт','бутылок':'шт','бутылки':'шт','бан':'шт','банка':'шт','банок':'шт','банки':'шт','kg':'кг','килограмм':'кг','гр':'г','грамм':'г','литр':'л','литров':'л','l':'л','дм3':'л','ml':'мл','кега':'кег','кегов':'кег','кеги':'кег','упак':'уп','упаковка':'уп','упаковок':'уп'};
 function un(s){s=String(s||'').trim().toLowerCase().replace(/\\.+$/,'');return alias[s]||s}
 function conv(c){var a=c.dataset.unit,b=c.dataset.iiko,need=!!(un(a)&&un(b)&&un(a)!==un(b)),box=c.querySelector('.conv'),k=1,q=num(c.querySelector('[name=qty]').value);
 box.hidden=!need;if(need){k=num(c.querySelector('[name=factor]').value);box.querySelector('.conv-q').textContent='Сколько '+b+' в одной единице «'+a+'»';
