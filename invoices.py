@@ -22,6 +22,7 @@ import db
 import dups
 import match
 import ui
+import units
 
 core = None
 _caches = {}  # заведение -> справочники iiko
@@ -56,37 +57,49 @@ document.getElementById('go').disabled=!p.files.length;});})();</script>"""
 REVIEW = """<div class="ph"><h1>Проверьте накладную</h1><p>Исправьте, если что-то прочиталось неверно, и выберите товар iiko для каждой позиции.</p></div>
 {% if dup %}<div class="note err">Накладная №{{ inv.number }} от этого поставщика уже загружалась. Если она есть в iiko, повторная загрузка будет заблокирована.</div>{% endif %}
 {% for w in warnings %}<div class="note warn">⚠️ {{ w }}</div>{% endfor %}
-<form method="post" action="/send" data-busy="Загружаю накладную в iiko…">{{ csrf() }}
+<form method="post" action="/send" data-busy="Загружаю накладную в iiko…">{{ csrf() }}<input type="hidden" name="inv_supplier" value="{{ inv.supplier_name or '' }}">
 <div class="card"><label>Поставщик<select name="supplier" required>{% if not supplier_id %}<option value="">Выберите (в накладной: {{ inv.supplier_name }})</option>{% endif %}
 {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if s.id == supplier_id }}>{{ s.name }}</option>{% endfor %}</select></label>
 <div class="row" style="margin-top:12px"><label>Номер<input name="number" value="{{ inv.number or '' }}" required></label>
 <label>Дата<input type="date" name="date" value="{{ inv.date or '' }}" required></label></div>
 <label style="margin-top:12px">Склад<select name="store" required>{% for sid, sname in stores %}<option value="{{ sid }}" {{ 'selected' if sid == store_id }}>{{ sname }}</option>{% endfor %}</select></label></div>
 <h2 style="margin:18px 2px 10px">Позиции ({{ rows|length }})</h2>
-{% for r in rows %}<div class="card item"><div class="sh"><b style="font-size:16px">{{ r.name }}</b>
+{% for r in rows %}<div class="card item" data-unit="{{ r.unit or '' }}" data-iiko="{{ r.iiko_unit }}" data-last="{{ r.last or '' }}"><div class="sh"><b style="font-size:16px">{{ r.name }}</b>
 <span class="pill chip-s {{ {'ok':'ok','guess':'warn','none':'bad'}[r.status] }}">{{ {'ok':'найден','guess':'проверьте','none':'выберите'}[r.status] }}</span></div>
-{% if r.delta is not none and (r.delta >= alert or r.delta <= -alert) %}<div style="margin-top:6px"><span class="pill warn">Цена {{ '+' if r.delta > 0 }}{{ r.delta|round(1) }}% к прошлой закупке ({{ r.last|money }})</span></div>{% endif %}
+<div class="delta" style="margin-top:6px" data-alert="{{ alert }}">{% if r.delta is not none and (r.delta >= alert or r.delta <= -alert) %}<span class="pill warn">Цена {{ '+' if r.delta > 0 }}{{ r.delta|round(1) }}% к прошлой закупке ({{ r.last|money }})</span>{% endif %}</div>
 <div style="display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;margin:12px 0">
 <label>Кол-во{% if r.unit %}, {{ r.unit }}{% endif %}<input inputmode="decimal" name="qty" value="{{ r.qty if r.qty is not none else '' }}"></label>
 <label>Цена<input inputmode="decimal" name="price" value="{{ r.price if r.price is not none else '' }}"></label>
 <label>Сумма<input inputmode="decimal" name="sum" value="{{ r.sum if r.sum is not none else '' }}"></label></div>
+<input type="hidden" name="unit" value="{{ r.unit or '' }}">
+<div class="conv" style="margin-bottom:12px" hidden><label><span class="conv-q"></span><input inputmode="decimal" name="factor" value="{{ r.factor if r.factor is not none else '' }}"></label>
+<small class="muted conv-note">{{ r.note }}</small><div><b class="conv-out"></b></div></div>
 <label>Товар в iiko<input name="product" list="prod" value="{{ r.product }}" placeholder="начните вводить название" autocomplete="off"></label>
 {% if r.why %}<small class="muted">{{ r.why }}</small>{% endif %}
 <label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:500"><input type="checkbox" name="skip" value="{{ loop.index0 }}" style="width:22px;height:22px;min-height:0;margin:0">Не загружать эту строку</label>
 <input type="hidden" name="orig" value="{{ r.name }}"></div>{% endfor %}
-<datalist id="prod">{% for p in products %}<option value="{{ p.name }}">{% endfor %}</datalist>
+<datalist id="prod">{% for p in products %}<option value="{{ p.name }}" data-unit="{{ p.unit }}">{% endfor %}</datalist>
 <div class="actionbar"><div class="tot"><b id="tot">—</b><span id="hint" data-total="{{ inv.total if inv.total is not none else '' }}">Итого по позициям</span></div>
 <button class="btn" type="submit">Загрузить в iiko</button></div></form>
 <script>(function(){var names=new Set(Array.prototype.map.call(document.querySelectorAll('#prod option'),function(o){return o.value}));
+var iikoUnit={};document.querySelectorAll('#prod option').forEach(function(o){iikoUnit[o.value]=o.dataset.unit||''});
+var alias={'штука':'шт','штук':'шт','штуки':'шт','pcs':'шт','дана':'шт','kg':'кг','килограмм':'кг','гр':'г','грамм':'г','литр':'л','литров':'л','l':'л','дм3':'л','ml':'мл','кега':'кег','кегов':'кег','кеги':'кег','упак':'уп','упаковка':'уп','упаковок':'уп'};
+function un(s){s=String(s||'').trim().toLowerCase().replace(/\\.+$/,'');return alias[s]||s}
+function conv(c){var a=c.dataset.unit,b=c.dataset.iiko,need=!!(un(a)&&un(b)&&un(a)!==un(b)),box=c.querySelector('.conv'),k=1,q=num(c.querySelector('[name=qty]').value);
+box.hidden=!need;if(need){k=num(c.querySelector('[name=factor]').value);box.querySelector('.conv-q').textContent='Сколько '+b+' в одной единице «'+a+'»';
+box.querySelector('.conv-out').textContent=k&&q?'В iiko: '+(+(q*k).toFixed(3))+' '+b+' по '+(num(c.querySelector('[name=sum]').value)/(q*k)).toFixed(2):'Впишите, иначе не загрузится';}
+var d=c.querySelector('.delta'),last=parseFloat(c.dataset.last),price=num(c.querySelector('[name=price]').value),p=k?price/k:0,x=last>0&&p?(p-last)/last*100:0;d.textContent='';
+if(Math.abs(x)>=parseFloat(d.dataset.alert)){var s=document.createElement('span');s.className='pill warn';s.textContent='Цена '+(x>0?'+':'')+x.toFixed(1)+'% к прошлой закупке ('+last.toFixed(2)+')';d.appendChild(s);}}
 function num(v){v=parseFloat(String(v||'').replace(/\\s/g,'').replace(',','.'));return isNaN(v)?0:v}
-function recalc(){var t=0;document.querySelectorAll('.item').forEach(function(c){var off=c.querySelector('[name=skip]').checked;c.style.opacity=off?.45:1;
+function recalc(){var t=0;document.querySelectorAll('.item').forEach(function(c){conv(c);var off=c.querySelector('[name=skip]').checked;c.style.opacity=off?.45:1;
 if(!off)t+=num(c.querySelector('[name=sum]').value);});document.getElementById('tot').textContent=t.toFixed(2);
 var h=document.getElementById('hint'),inv=parseFloat(h.dataset.total);
 if(!isNaN(inv)&&Math.abs(inv-t)>0.05){h.textContent='В накладной: '+inv.toFixed(2)+' — не сходится';h.className='bad';}
 else{h.textContent=isNaN(inv)?'Итого по позициям':'Итого сходится с накладной';h.className='';}}
 function auto(c,n){var q=num(c.querySelector('[name=qty]').value),p=num(c.querySelector('[name=price]').value);
 if((n==='qty'||n==='price')&&q&&p)c.querySelector('[name=sum]').value=Math.round(q*p*100)/100;}
-document.querySelectorAll('.item').forEach(function(c){c.addEventListener('input',function(e){auto(c,e.target.name);if(e.target.name==='product'){var ch=c.querySelector('.chip-s'),ok=names.has(e.target.value);
+document.querySelectorAll('.item').forEach(function(c){c.addEventListener('input',function(e){auto(c,e.target.name);if(e.target.name==='factor')c.querySelector('.conv-note').textContent='';
+if(e.target.name==='product'){var u=iikoUnit[e.target.value]||'';if(u!==c.dataset.iiko){c.dataset.iiko=u;c.dataset.last='';c.querySelector('[name=factor]').value='';c.querySelector('.conv-note').textContent='';}var ch=c.querySelector('.chip-s'),ok=names.has(e.target.value);
 ch.className='pill chip-s '+(ok?'ok':'bad');ch.textContent=ok?'найден':'выберите';}recalc();});});recalc();})();</script>"""
 
 CONFIRM = """<div class="ph"><h1>Похоже на дубль</h1><p>Накладная ещё не загружена в iiko.</p></div>
@@ -109,6 +122,13 @@ def lookups(force=False):
             suppliers = sorted(iiko.suppliers(), key=lambda s: s["name"].lower())
             products = sorted(iiko.products(), key=lambda p: p["name"].lower())
             stores = sorted(iiko.stores(), key=lambda s: (s[1] or "").lower())
+            try:
+                names = iiko.units()
+            except Exception as e:
+                print(f"UNITS error: {type(e).__name__}", flush=True)
+                names = {}
+        for p in products:
+            p["unit"] = names.get(p.get("unit_id"), "")
         _cache.update(suppliers=suppliers, products=products, stores=stores, t=time.time())
     return _cache
 
@@ -257,6 +277,9 @@ document.getElementById('add-row').addEventListener('click',add);add();
             elif it.get("price") is None and it.get("qty") and it.get("sum") is not None:
                 it["price"] = round(it["sum"] / it["qty"], 2)
         supplier = core.find_supplier(inv, c["suppliers"])
+        if not supplier:  # этого поставщика уже выбирали вручную
+            known = units.get("supplier|" + core.bare_name(inv.get("supplier_name")))
+            supplier = next((s for s in c["suppliers"] if s["id"] == known), None)
         sid = supplier["id"] if supplier else ""
         mapping = {m["k"]: m["product_id"] for m in db.q("SELECT k, product_id FROM mapping")}
         hist = match.history(core, sid)
@@ -273,19 +296,24 @@ document.getElementById('add-row').addEventListener('click',add);add();
                 print(f"AI match error: {type(e).__name__}: {ui.scrub(e)[:300]}", flush=True)
         rows = []
         for it, (p, status, why) in zip(items, found):
-            last = delta = None
+            last = delta = factor = None
+            note = ""
             if p:
+                factor, note = units.suggest(sid, core.norm(it.get("name", "")), it.get("name", ""), it.get("unit"), p.get("unit"))
                 prev = db.q("SELECT price FROM price_history WHERE product_id=:p ORDER BY ts DESC LIMIT 1", p=p["id"])
                 if prev and it.get("price") and float(prev[0]["price"]) > 0:
                     last = float(prev[0]["price"])
-                    delta = (float(it["price"]) - last) / last * 100
-            rows.append({**it, "why": why, "product": p["name"] if p else "", "status": status, "last": last, "delta": delta})
+                    delta = (float(it["price"]) / factor - last) / last * 100 if factor else None
+            rows.append({**it, "why": why, "product": p["name"] if p else "", "status": status, "last": last, "delta": delta,
+                         "factor": factor, "note": note, "iiko_unit": p.get("unit", "") if p else ""})
         warnings = []
         calc = round(sum(i.get("sum") or 0 for i in items), 2)
         if inv.get("total") and abs(calc - inv["total"]) > 0.05:
             warnings.append(f"Сумма позиций {calc} не равна итогу накладной {inv['total']}. Сверьте с оригиналом.")
         if any(None in (i.get("qty"), i.get("price"), i.get("sum")) for i in items):
             warnings.append("У некоторых позиций не прочитано количество, цена или сумма. Заполните вручную.")
+        if c["products"] and not any(p.get("unit") for p in c["products"]):
+            warnings.append("iiko не отдала единицы измерения: проверьте количество в кг и литрах вручную.")
         if not supplier:
             warnings.append("Поставщик не найден в iiko автоматически. Выберите его из списка.")
         dup = bool(supplier and db.q("SELECT 1 FROM invoices_log WHERE supplier_id=:s AND number=:n AND inv_date=:d AND status='ok'",
@@ -353,6 +381,7 @@ document.getElementById('add-row').addEventListener('click',add);add();
         if not any(sid == store_id for sid, _ in c["stores"]):
             errors.append("Выберите склад из списка iiko.")
         cols = zip(f.getlist("orig"), f.getlist("qty"), f.getlist("price"), f.getlist("sum"), f.getlist("product"))
+        inv_units, factors, to_learn = f.getlist("unit"), f.getlist("factor"), []
         for i, (orig, qty, price, sm, pname) in enumerate(cols):
             if str(i) in skip:
                 continue
@@ -368,6 +397,18 @@ document.getElementById('add-row').addEventListener('click',add);add();
             if it["qty"] <= 0 or it["price"] < 0 or it["sum"] < 0:
                 errors.append(f"«{orig}»: количество должно быть больше нуля, цена и сумма не могут быть отрицательными.")
                 continue
+            inv_unit = inv_units[i] if i < len(inv_units) else ""
+            a, b = units.unit(inv_unit), units.unit(p.get("unit"))
+            if a and b and a != b:
+                try:
+                    factor = to_num(factors[i])
+                    assert 0 < factor < 100000
+                except (IndexError, ValueError, AssertionError):
+                    errors.append(f"«{orig}»: укажите, сколько {p['unit']} в одной единице «{inv_unit}».")
+                    continue
+                to_learn.append((core.norm(orig), p["unit"], inv_unit, factor))
+                it["qty"] = round(it["qty"] * factor, 4)
+                it["price"] = round(it["sum"] / it["qty"], 4)
             matched.append((it, p["id"]))
             learned[core.norm(orig)] = p["id"]
             prices.append((p["id"], it["price"]))
@@ -381,6 +422,11 @@ document.getElementById('add-row').addEventListener('click',add);add();
             if found:
                 return ui.render(CONFIRM, "invoices", "Возможный дубль", found=found, fields=list(f.items(multi=True)))
         ok, msg = finish(supplier, number, date_, store_id, matched, learned, prices, round(total, 2))
+        if ok:
+            for name_key, iiko_unit, inv_unit, factor in to_learn:
+                units.remember(supplier["id"], name_key, iiko_unit, inv_unit, factor)
+            if f.get("inv_supplier"):
+                units.put("supplier|" + core.bare_name(f["inv_supplier"]), supplier["id"])
         return ui.render(RESULT, "invoices", "Накладная", ok=ok, message=msg)
 
     app.add_url_rule("/check", "old_check", lambda: __import__("flask").redirect("/diagnostics"))

@@ -47,7 +47,8 @@ PROMPT = """Это фото приходной накладной (товарн�
   "items": [{"name": "...", "unit": "...", "qty": число, "price": число, "sum": число}]
 }
 Правила: числа без пробелов и с точкой как разделителем; price и sum бери как в документе
-(с НДС или без, как указано в колонках); ничего не выдумывай, нечитаемое ставь null."""
+(с НДС или без, как указано в колонках); qty и unit бери из колонок документа и не пересчитывай
+в литры или килограммы; в name сохраняй объём и вес упаковки; ничего не выдумывай, нечитаемое ставь null."""
 
 
 # ---------- распознавание ----------
@@ -118,8 +119,13 @@ class Iiko:
 
     def products(self):
         items = self.get("/api/v2/entities/products/list", includeDeleted="false").json()
-        return [{"id": p["id"], "name": p["name"], "code": p.get("code") or p.get("num")}
+        return [{"id": p["id"], "name": p["name"], "code": p.get("code") or p.get("num"), "unit_id": p.get("mainUnit")}
                 for p in items if p.get("type") == "GOODS"]
+
+    def units(self):
+        """{id единицы измерения: название}."""
+        data = self.get("/api/v2/entities/list", rootType="MeasureUnit").json()
+        return {u["id"]: u.get("name") or "" for u in data}
 
     def import_invoice(self, xml_bytes):
         r = requests.post(f"{self.url}/api/documents/import/incomingInvoice",
@@ -149,9 +155,29 @@ def find_supplier(inv, suppliers):
         for s in suppliers:
             if s["inn"] == inn:
                 return s
-    names = {norm(s["name"]): s for s in suppliers}
-    hit = difflib.get_close_matches(norm(inv.get("supplier_name")), names, n=1, cutoff=0.8)
-    return names[hit[0]] if hit else None
+    full = norm(inv.get("supplier_name"))
+    exact = [s for s in suppliers if norm(s["name"]) == full]
+    if exact:
+        return exact[0]
+    names = {}
+    for s in suppliers:
+        names.setdefault(bare_name(s["name"]), []).append(s)
+    hit = difflib.get_close_matches(bare_name(inv.get("supplier_name")), names, n=1, cutoff=0.85)
+    return names[hit[0]][0] if hit and len(names[hit[0]]) == 1 else None  # двух однофамильцев не угадываем
+
+
+LEGAL = ("товарищество с ограниченной ответственностью", "жауапкершілігі шектеулі серіктестігі",
+         "общество с ограниченной ответственностью", "индивидуальный предприниматель", "акционерное общество",
+         "крестьянское хозяйство", "жшс", "тоо", "ооо", "ип", "ао")
+
+
+def bare_name(s):
+    """«Товарищество с ограниченной ответственностью "АРПА"» и «ТОО Арпа» дают одно «арпа»."""
+    s = re.sub(r"[^\w]+", " ", (s or "").lower().replace("ё", "е"))
+    s = f" {' '.join(s.split())} "
+    for form in LEGAL:
+        s = s.replace(f" {form} ", " ")
+    return s.strip()
 
 
 def match_items(inv, products, supplier_key, mapping):
