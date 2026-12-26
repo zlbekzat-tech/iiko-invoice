@@ -57,6 +57,22 @@ def compare(content, supplier_id, number, day, total):
     return out
 
 
+def exists(core, supplier_id, number, day):
+    """Есть ли в iiko неудалённая накладная с этим номером. None: проверить не удалось."""
+    day = to_date(day)
+    if not day:
+        return None
+    try:
+        with core.Iiko() as iiko:
+            r = iiko.get("/api/documents/export/incomingInvoice", supplierId=supplier_id,
+                         **{"from": (day - timedelta(days=NUMBER_DAYS)).isoformat(),
+                            "to": (day + timedelta(days=NUMBER_DAYS)).isoformat()})
+        return bool(compare(r.content, supplier_id, number, day, 0))
+    except Exception as e:
+        print(f"DUP exists error: {type(e).__name__}", flush=True)
+        return None
+
+
 def find(core, supplier_id, number, day, total):
     """Пустой список: похожих нет. Если проверить не вышло, об этом тоже сообщаем строкой."""
     day = to_date(day)

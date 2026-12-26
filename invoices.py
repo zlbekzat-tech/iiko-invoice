@@ -54,7 +54,7 @@ Array.prototype.forEach.call(p.files,function(f){var i=new Image();i.src=URL.cre
 document.getElementById('go').disabled=!p.files.length;});})();</script>"""
 
 REVIEW = """<div class="ph"><h1>Проверьте накладную</h1><p>Исправьте, если что-то прочиталось неверно, и выберите товар iiko для каждой позиции.</p></div>
-{% if dup %}<div class="note err">Накладная №{{ inv.number }} от этого поставщика уже загружалась. Повторная загрузка будет заблокирована.</div>{% endif %}
+{% if dup %}<div class="note err">Накладная №{{ inv.number }} от этого поставщика уже загружалась. Если она есть в iiko, повторная загрузка будет заблокирована.</div>{% endif %}
 {% for w in warnings %}<div class="note warn">⚠️ {{ w }}</div>{% endfor %}
 <form method="post" action="/send" data-busy="Загружаю накладную в iiko…">{{ csrf() }}
 <div class="card"><label>Поставщик<select name="supplier" required>{% if not supplier_id %}<option value="">Выберите (в накладной: {{ inv.supplier_name }})</option>{% endif %}
@@ -156,8 +156,14 @@ def to_num(s):
 def finish(supplier, number, date_, store_id, matched, learned, prices, total):
     """Отправка накладной в iiko. Возвращает (успех, текст). История и запоминание пишутся в базу."""
     sid, sname = supplier["id"], supplier["name"]
-    if db.q("SELECT 1 FROM invoices_log WHERE supplier_id=:s AND number=:n AND inv_date=:d AND status='ok'", s=sid, n=number, d=date_):
-        return False, f"Накладная №{number} от {date_} уже загружалась."
+    old = db.q("SELECT ts, usr FROM invoices_log WHERE supplier_id=:s AND number=:n AND inv_date=:d AND status='ok' ORDER BY ts DESC",
+               s=sid, n=number, d=date_)
+    if old:
+        # Журнал помнит загрузку, даже если накладную потом удалили в iiko. Поэтому спрашиваем iiko.
+        found = dups.exists(core, sid, number, date_)
+        if found is not False:  # есть в iiko или проверить не вышло: не рискуем
+            why = "Она есть в iiko: ищите в iikoOffice." if found else "Проверить в iiko не удалось, попробуйте позже."
+            return False, f"Накладная №{number} от {date_} ({sname}) уже загружалась: {old[0]['ts']}, {old[0]['usr']}. {why}"
 
     def log(status, message):
         db.ex("INSERT INTO invoices_log (id, ts, usr, supplier_id, supplier_name, number, inv_date, total, status, message) "
@@ -196,7 +202,7 @@ def register(app, core_mod):
     core = core_mod
 
     def upload_page(error=None):
-        recent = db.q("SELECT * FROM invoices_log ORDER BY ts DESC LIMIT 8")
+        recent = db.q("SELECT * FROM invoices_log ORDER BY ts DESC LIMIT 50")
         return ui.render(UPLOAD, "invoices", "Накладные", error=error, recent=recent, prompt=getattr(core, "PROMPT", ""))
 
     @app.get("/invoices")
