@@ -83,7 +83,9 @@ if(!off)t+=num(c.querySelector('[name=sum]').value);});document.getElementById('
 var h=document.getElementById('hint'),inv=parseFloat(h.dataset.total);
 if(!isNaN(inv)&&Math.abs(inv-t)>0.05){h.textContent='В накладной: '+inv.toFixed(2)+' — не сходится';h.className='bad';}
 else{h.textContent=isNaN(inv)?'Итого по позициям':'Итого сходится с накладной';h.className='';}}
-document.querySelectorAll('.item').forEach(function(c){c.addEventListener('input',function(e){if(e.target.name==='product'){var ch=c.querySelector('.chip-s'),ok=names.has(e.target.value);
+function auto(c,n){var q=num(c.querySelector('[name=qty]').value),p=num(c.querySelector('[name=price]').value);
+if((n==='qty'||n==='price')&&q&&p)c.querySelector('[name=sum]').value=Math.round(q*p*100)/100;}
+document.querySelectorAll('.item').forEach(function(c){c.addEventListener('input',function(e){auto(c,e.target.name);if(e.target.name==='product'){var ch=c.querySelector('.chip-s'),ok=names.has(e.target.value);
 ch.className='pill chip-s '+(ok?'ok':'bad');ch.textContent=ok?'найден':'выберите';}recalc();});});recalc();})();</script>"""
 
 RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:54px;line-height:1">{{ '✅' if ok else '⚠️' }}</div>
@@ -235,6 +237,11 @@ document.getElementById('add-row').addEventListener('click',add);add();
 
     def review(inv, c):
         items = inv.get("items") or []
+        for it in items:  # чего нет в накладной, досчитываем: сумма = кол-во × цена, цена = сумма / кол-во
+            if it.get("sum") is None and it.get("qty") is not None and it.get("price") is not None:
+                it["sum"] = round(it["qty"] * it["price"], 2)
+            elif it.get("price") is None and it.get("qty") and it.get("sum") is not None:
+                it["price"] = round(it["sum"] / it["qty"], 2)
         supplier = core.find_supplier(inv, c["suppliers"])
         sid = supplier["id"] if supplier else ""
         mapping = {m["k"]: m["product_id"] for m in db.q("SELECT k, product_id FROM mapping")}
