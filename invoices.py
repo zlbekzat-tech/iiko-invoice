@@ -29,7 +29,7 @@ _caches = {}  # заведение -> справочники iiko
 PRICE_ALERT = 10.0  # % изменения цены, после которого показываем предупреждение
 
 UPLOAD = """<div class="ph"><h1>Накладные</h1><p>Загрузите фото для распознавания или создайте накладную вручную.</p></div>
-<div class="row" style="margin-bottom:14px"><a class="btn full" href="/manual">＋ Ввести накладную вручную</a></div>
+<div class="row" style="margin-bottom:14px"><a class="btn full" href="/manual">＋ Ввести накладную вручную</a><a class="btn full sec" href="/inventory">📋 Инвентаризация по фото</a></div>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
 <form method="post" action="/recognize" enctype="multipart/form-data" data-busy="Читаю накладную…<br><small>обычно 10–30 секунд</small>">
 <div class="card"><label for="photos" style="display:block;text-align:center;border:2px dashed var(--brand);border-radius:16px;padding:30px 16px;cursor:pointer;color:var(--text);font-size:16px">
