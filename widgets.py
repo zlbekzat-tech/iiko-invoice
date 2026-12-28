@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 import requests
 from flask import redirect, request
 
+import openbills
 import tenant
 import ui
 
@@ -32,6 +33,8 @@ PART = CSS + """<div class="cells">
 {% for c in cells %}<a class="cell" href="{{ c.href }}"><small>{{ c.name }}</small><b>{{ c.value }}</b>{% if c.note %}<em>{{ c.note }}</em>{% endif %}</a>{% endfor %}</div>"""
 
 BACK = """<p><a href="{{ back }}" onclick="if(history.length>1){history.back();return false}">← Назад</a></p>"""
+
+ONE_ERROR = CSS + BACK + """<div class="ph"><h1>Открытые счета</h1></div><div class="note err">Не удалось получить открытые счета: {{ e }}</div>"""
 
 LIST = CSS + BACK + """<div class="ph"><h1>{{ title }}</h1></div>
 {% if err %}<div class="note err">{{ err }}</div>{% else %}<p class="muted" style="text-align:center">{{ label }}</p>
@@ -175,7 +178,11 @@ def cells(core, a, b, ctx):
     """Ячейки рабочего стола; каждая открывается глубже."""
     all_orders = orders(olap(core, a, b, ORDER, SUMS))
     closed = [o for o in all_orders if not o["open"]]
-    opened = [o for o in all_orders if o["open"]]
+    try:  # открытые счета: только «сейчас»; если облако не ответило, показываем прочерк, а не ноль
+        opened = openbills.fetch()
+    except Exception as exc:
+        print("OPEN error", ui.scrub(exc)[:300], flush=True)
+        opened = None
     pa, pb = previous(a, b)
     prev = sum(o["sum"] for o in closed_of(core, pa, pb))
     total, cost, discount = (sum(o[k] for o in closed) for k in ("sum", "cost", "discount"))
@@ -190,7 +197,7 @@ def cells(core, a, b, ctx):
 
     found = [cell("Выручка", money(total), ctx["label"], "/desk/revenue"),
              cell("К прошлому периоду", "—" if not prev else f"{(total - prev) / prev * 100:+.1f}%", "было " + money(prev), "/desk/compare"),
-             cell("Открытые счета", money(sum(o["sum"] for o in opened)), f"{len(opened)} шт", "/desk/orders", state="open"),
+             cell("Открытые счета", "—" if opened is None else money(sum(o["sum"] for o in opened)), "нажмите, чтобы узнать почему" if opened is None else f"сейчас: {len(opened)} шт", "/desk/open"),
              cell("Закрытые счета", f"{len(closed)} шт", money(total), "/desk/orders", state="closed"),
              cell("Средний чек", money(total / len(closed) if closed else 0), "по официантам", "/desk/waiters"),
              cell("Официанты", str(len(waiters)), "лучший: " + waiters[0]["name"].split()[0] if waiters else "", "/desk/waiters"),
@@ -289,9 +296,8 @@ def register(app, core):
     @detail("/desk/orders")
     def orders_list(a, b, ctx):
         arg = request.args.get
-        opened = arg("state") == "open"
-        found = [o for o in orders(olap(core, a, b, ORDER, SUMS)) if o["open"] == opened]
-        title, amount = "Открытые счета" if opened else "Закрытые счета", lambda o: o["sum"]
+        found = closed_of(core, a, b)
+        title, amount = "Закрытые счета", lambda o: o["sum"]
         if arg("pay"):
             title, amount = arg("pay")[:60], lambda o: dict(o["pays"]).get(arg("pay"), 0.0)
             found = [o for o in found if arg("pay") in dict(o["pays"])]
@@ -307,6 +313,25 @@ def register(app, core):
         total = sum(amount(o) for o in found)
         cap = f"Показаны последние {LIMIT}" if len(found) > LIMIT else ""
         return title, [("Сумма", money(total)), ("Счетов", len(found))], [(cap, bill_rows(found, ctx, amount))], "Таких счетов нет."
+
+    @app.get("/desk/open")
+    def open_list():
+        back = "/desk"
+        try:
+            found = openbills.fetch()
+        except Exception as exc:
+            print("OPEN error", ui.scrub(exc)[:300], flush=True)
+            return ui.render(ONE_ERROR, "desk", "Открытые счета", back=back, e=ui.scrub(exc)[:300])
+        ident = request.args.get("id")
+        if ident:
+            o = next((o for o in found if o["id"] == ident), None)
+            if o:
+                return ui.render(ONE, "desk", "Счёт", err=None, num=o["num"], o=o, back="/desk/open", dishes=o["dishes"])
+        rows = [row(f"№ {o['num']}" + (f" · стол {o['table']}" if o["table"] else ""), money(o["sum"]),
+                    " · ".join(x for x in (o["waiter"], o["opened"], "пречек" if o["bill"] else "") if x),
+                    "/desk/open?" + urlencode({"id": o["id"]})) for o in found]
+        return ui.render(LIST, "desk", "Открытые счета", err=None, back=back, label="Сейчас на кассе", empty="Открытых счетов нет.",
+                         top=[("Сумма", money(sum(o["sum"] for o in found))), ("Счетов", len(found))], sections=[("", rows)])
 
     @detail("/desk/waiters")
     def waiters(a, b, ctx):
