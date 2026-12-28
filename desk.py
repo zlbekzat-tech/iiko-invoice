@@ -11,17 +11,22 @@ import shifts
 import ui
 
 DESK = """<style>
-.seg{display:flex;gap:2px;padding:4px;margin:0 0 12px;background:#f2f2f2;border-radius:14px}
-.seg>a,.seg>button{flex:1;display:flex;align-items:center;justify-content:center;min-height:40px;padding:0 4px;border-radius:11px;background:none;color:#666;text-decoration:none;font-size:13px;font-weight:600}
-.seg>button{flex:0 0 46px}.seg>button:active{background:#e4e4e4}.seg>.on{background:#fff;color:#151515;box-shadow:0 1px 4px #0000001a}
-.seg svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
-.dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}.dates input{min-width:0}.dates button{grid-column:1/-1}
+.desk-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 20px}.desk-head h1{margin:0;font-size:28px;white-space:nowrap}
+.period{position:relative;flex:none}
+.period>summary{list-style:none;display:flex;align-items:center;gap:7px;min-height:40px;padding:0 12px;border-radius:999px;background:#151515;color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.period>summary::-webkit-details-marker{display:none}
+.period svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.period summary svg.chev{width:13px;height:13px;transition:transform .2s}.period[open] summary svg.chev{transform:rotate(180deg)}
+.period-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:50;width:min(280px,calc(100vw - 40px));padding:8px;background:#fff;border:1px solid #ececec;border-radius:20px;box-shadow:0 16px 44px #00000024}
+.period-panel a{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;color:#151515;text-decoration:none;font-size:15px;font-weight:500}
+.period-panel a.on{background:#f2f2f2;font-weight:700}.period-panel a.on:after{content:"✓"}
+.dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px;padding:10px 4px 4px;border-top:1px solid #eee}
+.dates input{min-width:0;padding:8px;font-size:14px!important;min-height:42px}.dates button{grid-column:1/-1;min-height:44px}
 </style>
-<div class="ph"><h1>Рабочий стол</h1></div>
-<nav class="seg">{% for key,name in (('today','Сегодня'),('yesterday','Вчера'),('week','Неделя'),('month','Месяц')) %}<a class="{{ 'on' if preset==key }}" href="/desk?p={{ key }}">{{ name }}</a>{% endfor %}
-<button type="button" class="{{ 'on' if preset=='custom' }}" id="cal" aria-label="Выбрать даты"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg></button></nav>
-<form class="dates" id="dates" method="get" action="/desk" {{ 'hidden' if preset!='custom' }}><label>С<input type="date" name="from" value="{{ d1 }}" required></label><label>По<input type="date" name="to" value="{{ d2 }}" required></label><button type="submit">Показать</button></form>
-<script>document.getElementById('cal').addEventListener('click',function(){var f=document.getElementById('dates');f.hidden=!f.hidden;});</script>
+<div class="desk-head"><h1>Рабочий стол</h1>
+<details class="period" id="period"><summary><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>{{ short }}<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+<div class="period-panel">{% for key,name in (('today','Сегодня'),('yesterday','Вчера'),('week','Последние 7 дней'),('month','С начала месяца')) %}<a class="{{ 'on' if preset==key }}" href="/desk?p={{ key }}">{{ name }}</a>{% endfor %}
+<form class="dates" method="get" action="/desk"><label>С<input type="date" name="from" value="{{ d1 }}" required></label><label>По<input type="date" name="to" value="{{ d2 }}" required></label><button type="submit">Показать</button></form></div></details></div>
+<script>document.addEventListener('click',function(e){var p=document.getElementById('period');if(p.open&&!p.contains(e.target))p.open=false;});</script>
 {% if not persistent %}<div class="note warn">База данных не подключена: комментарии, разнесение расходов и журнал пропадут при перезапуске сервиса.</div>{% endif %}
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
 <section class="desk-summary"><div class="desk-total"><small>ВЫРУЧКА · {{ period_label|upper }}</small><strong>{{ total|money0 }} ₸</strong></div>
@@ -71,7 +76,7 @@ def register(app, core):
             err = "Не удалось получить смены из iiko: " + ui.scrub(e)
         for r in rows:
             cash += shifts.num(r, "salesCash"); card += shifts.num(r, "salesCard"); credit += shifts.num(r, "salesCredit")
-        return ui.render(DESK,"desk","Рабочий стол",d1=d1,d2=d2,preset=preset,period_label=period_label,err=err,total=cash+card+credit,cash=cash,card=card,credit=credit,persistent=db.PERSISTENT)
+        return ui.render(DESK,"desk","Рабочий стол",d1=d1,d2=d2,preset=preset,short={"week":"7 дней","month":"Месяц"}.get(preset,period_label),period_label=period_label,err=err,total=cash+card+credit,cash=cash,card=card,credit=credit,persistent=db.PERSISTENT)
 
     def diagnostics():
         results, today = [], date.today().isoformat()
