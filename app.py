@@ -16,6 +16,7 @@ import desk
 import finance
 import ledger
 import inventory
+import stock
 import invoices
 import pnl
 import pwa
@@ -55,6 +56,7 @@ accept.register(app, core)
 desk.register(app, core)
 invoices.register(app, core)
 inventory.register(app, core)
+stock.register(app, core)
 finance.register(app)
 pnl.register(app, core)
 ledger.register(app, core)

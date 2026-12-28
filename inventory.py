@@ -34,7 +34,8 @@ PROMPT = """Это фото бланка инвентаризации склад
 если графа остатка пустая или там прочерк, ставь пустую строку; "0" ставь, только если написан ноль;
 если цифру или название читаешь неуверенно, unsure = true; следи, чтобы остаток не съехал на соседнюю строку; ничего не выдумывай."""
 
-START = """<div class="ph"><h1>Инвентаризация</h1></div>
+START = """<div class="ph"><h1>Склад</h1></div>
+<nav class="tabseg"><a href="/inventory">Остатки</a><a class="on" href="/inventory/new">Инвентаризация</a></nav>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
 """ + ui.uploader("/inventory/recognize", "Читаю бланк…<br><small>может занять минуту</small>", "/inventory/manual", "Ввести инвентаризацию вручную")
 
@@ -69,7 +70,7 @@ REVIEW = """<div class="ph"><h1>Проверьте остатки</h1><p>Пус�
 
 RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:54px">{{ mark(ok, 64) }}</div>
 <h2>{{ 'Готово' if ok else 'Не получилось' }}</h2><p>{{ message }}</p>
-<div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="/inventory">К инвентаризации</a>
+<div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="/inventory/new">К инвентаризации</a>
 {% if not ok %}<a class="btn sec" href="javascript:history.back()">Назад и исправить</a>{% endif %}</div></div>"""
 
 
@@ -181,7 +182,7 @@ def register(app, core_mod):
         return ui.render(MANUAL, "inventory", "Ввод вручную", doc=db.uid(), products=products,
                          units={p["name"]: p.get("unit", "") for p in products}, **place_fields())
 
-    @app.get("/inventory")
+    @app.get("/inventory/new")
     def inventory_page():
         return start()
 

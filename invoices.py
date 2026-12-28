@@ -30,6 +30,7 @@ _caches = {}  # заведение -> справочники iiko
 PRICE_ALERT = 10.0  # % изменения цены, после которого показываем предупреждение
 
 UPLOAD = """<div class="ph"><h1>Накладные</h1></div>
+<nav class="tabseg"><a href="/invoices">Просмотр</a><a class="on" href="/invoices/new">Приход</a></nav>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
 """ + ui.uploader("/recognize", "Читаю накладную…<br><small>обычно 10–30 секунд</small>", "/manual", "Ввести накладную вручную") + """"""
 
@@ -95,7 +96,7 @@ CONFIRM = """<div class="ph"><h1>Похоже на дубль</h1><p>Накла�
 
 RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:54px;line-height:1">{{ mark(ok, 64) }}</div>
 <h2 style="margin-top:12px;font-size:21px">{{ 'Готово' if ok else 'Не получилось' }}</h2><p>{{ message }}</p>
-<div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="/invoices">{{ 'Следующая накладная' if ok else 'К накладным' }}</a>
+<div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="/invoices/new">{{ 'Следующая накладная' if ok else 'К накладным' }}</a>
 {% if not ok %}<a class="btn sec" href="javascript:history.back()">Назад и исправить</a>{% endif %}</div></div>"""
 
 
@@ -218,7 +219,7 @@ def register(app, core_mod):
         recent = db.q("SELECT * FROM invoices_log ORDER BY ts DESC LIMIT 50")
         return ui.render(UPLOAD, "invoices", "Накладные", error=error, recent=recent, prompt=getattr(core, "PROMPT", ""))
 
-    @app.get("/invoices")
+    @app.get("/invoices/new")
     def invoices_page():
         return upload_page()
 
