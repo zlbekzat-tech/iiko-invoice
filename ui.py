@@ -473,7 +473,21 @@ def mark(ok, size=20):
 _PERIOD = """<details class="period{{ ' wide' if wide }}" id="period"><summary><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>{{ label }}<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
 <div class="period-panel">{% for name, href, on in options %}<a class="{{ 'on' if on }}" href="{{ href }}">{{ name }}</a>{% endfor %}
 <form class="dates" method="get" action="{{ action }}">{% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<div><input type="date" name="from" value="{{ d1 }}" required aria-label="Начало периода"></div><span class="dash">–</span><div><input type="date" name="to" value="{{ d2 }}" required aria-label="Конец периода"></div><button type="submit">Показать</button></form></div></details>
-<script>document.addEventListener('click',function(e){var p=document.getElementById('period');if(p.open&&!p.contains(e.target))p.open=false;});</script>"""
+<script>(function(){var p=document.getElementById('period'),links=[].slice.call(p.querySelectorAll('.period-panel>a')),f=p.querySelector('form'),from=f.elements.from,to=f.elements.to,
+was={on:links.filter(function(a){return a.classList.contains('on');})[0],a:from.value,b:to.value},pick=null,quiet=false;
+function mark(x){links.forEach(function(a){a.classList.toggle('on',a===x);});}
+function iso(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+function set(a,b){quiet=true;from.value=a;to.value=b;from.dispatchEvent(new Event('change'));to.dispatchEvent(new Event('change'));quiet=false;}
+/* даты в полях сразу показывают выбранный вариант */
+function range(u){var q=new URL(u,location.href).searchParams,k=q.get('p'),n=+q.get('days'),t=new Date(),y=t.getFullYear(),m=t.getMonth(),d=t.getDate(),day=function(yy,mm,dd){return iso(new Date(yy,mm,dd));},now=iso(t);
+if(n)return [day(y,m,d-n),now];
+return {today:[now,now],yesterday:[day(y,m,d-1),day(y,m,d-1)],week:[day(y,m,d-6),now],month:[day(y,m,1),now],m0:[day(y,m,1),now],m1:[day(y,m-1,1),day(y,m,0)],q:[day(y,m-3,1),day(y,m,0)],y:[day(y,0,1),now]}[k];}
+/* выбор только ставит галочку, переход по кнопке «Показать» */
+links.forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();pick=a;mark(a);var r=range(a.href);if(r)set(r[0],r[1]);});});
+[from,to].forEach(function(i){i.addEventListener('change',function(){if(!quiet){pick=null;mark(null);}});});
+f.addEventListener('submit',function(e){if(pick){e.preventDefault();location.href=pick.href;}});
+p.addEventListener('toggle',function(){if(!p.open){pick=null;mark(was.on);set(was.a,was.b);}});
+document.addEventListener('click',function(e){if(p.open&&!p.contains(e.target)&&!e.target.closest('.pick-back')&&e.target.isConnected)p.open=false;});})();</script>"""
 
 
 MONTHS = ("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
