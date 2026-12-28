@@ -24,7 +24,7 @@ PAGE = """<style>
 <div><span>Валовая прибыль<small>{{ t.gross_pct }}% выручки</small></span><b>{{ t.gross|money0 }} ₸</b></div>
 <div><span>Чистая прибыль<small>{{ t.net_pct }}% выручки</small></span><b>{{ t.net|money0 }} ₸</b></div>
 <div><span>Food cost<small>себестоимость к выручке</small></span><b>{{ t.food_pct }}%</b></div></div>
-<div class="card">{% for r in rows %}<div style="display:flex;justify-content:space-between;gap:12px;padding:{{ '12px 0' if r.kind != 'line' else '8px 0' }};border-bottom:1px solid var(--line);{{ 'font-size:17px;' if r.kind == 'result' }}">
+<div class="card">{% for r in rows %}<div style="display:flex;justify-content:space-between;gap:12px;padding:{{ '12px 0' if r.kind != 'line' else '8px 0' }};border-bottom:1px solid var(--line);">
 <div style="min-width:0;padding-left:{{ '14px' if r.kind == 'line' else '0' }}"><span style="{{ 'font-weight:700' if r.kind != 'line' }}">{{ r.label }}</span><br><small class="muted">{{ r.sub }}</small></div>
 <div class="num" style="{{ 'font-weight:700' if r.kind != 'line' }}">{{ r.cur|money0 }}</div></div>{% endfor %}</div>
 <a class="btn sec full" href="/pnl.xlsx?p={{ p }}&from={{ a.isoformat() }}&to={{ last.isoformat() }}">Скачать в Excel</a>{% endif %}"""
