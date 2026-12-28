@@ -72,11 +72,12 @@ PAGE = """<style>.undo{display:inline-flex;align-items:center;justify-content:ce
 def mark_own(rows, account):
     """Отмечает проводки, заведённые с сайта: только их можно отменить отсюда (для них известны оба счёта)."""
     import db
-    mine = db.q("SELECT * FROM finance_expense_requests WHERE expense_account_name=:a AND status IN ('sent','send_unknown','cancelled','cancelling','cancel_unknown')", a=account)
+    mine = db.q("SELECT * FROM finance_expense_requests WHERE (expense_account_name=:a OR financial_account_name=:a) AND status IN ('sent','send_unknown','cancelled','cancelling','cancel_unknown')", a=account)
     for row in rows:
         for m in mine:
             size = min(16, len(row["stamp"]))
-            if m["occurred_at"][:size] == row["stamp"][:size] and abs(float(m["amount"]) - row["sum"]) < 0.005 and (m["comment"] or "") == row["comment"]:
+            amount = float(m["amount"]) * (1 if m["expense_account_name"] == account else -1)  # на счёте-источнике сумма с минусом
+            if m["occurred_at"][:size] == row["stamp"][:size] and abs(amount - row["sum"]) < 0.005 and (m["comment"] or "") == row["comment"]:
                 row["own"], row["state"] = m["id"], m["status"]
                 mine.remove(m)
                 break

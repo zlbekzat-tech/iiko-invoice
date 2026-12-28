@@ -92,16 +92,16 @@ def balances():
 
 def PAGE():
     return """<div class="ph"><h1>Финансы</h1></div>
-<nav class="tabseg">{% for k, n in (('new','Новый расход'),('money','Денежные средства'),('list','Проводки')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
+<nav class="tabseg">{% for k, n in (('new','Новая проводка'),('money','Денежные средства'),('list','Проводки')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 {% if view == 'new' %}<div class="card">
 <form method="post" action="/finance/expense/save" id="expense" data-busy="Провожу в iiko…">{{ csrf() }}
 <label>Дата и время проводки<input type="datetime-local" name="occurred_at" value="{{ datetime_local }}" required></label>
-<label style="display:block;margin-top:14px">Откуда деньги<select name="financial_account_id" required><option value="">Выберите счёт</option>{% for a in money_list %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
-<label style="display:block;margin-top:14px">Статья расхода<select name="expense_account_id" required data-add="article" data-add-text="Новая статья расхода"><option value="">Выберите статью</option>{% for a in chart_accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == picked }}>{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
+<label style="display:block;margin-top:14px">Откуда<select name="financial_account_id" required><option value="">Выберите счёт</option>{% for a in money_list %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
+<label style="display:block;margin-top:14px">Куда<select name="expense_account_id" required data-add="article" data-add-text="Новая статья расхода"><option value="">Выберите счёт или статью</option><optgroup label="Денежные счета">{% for a in money_list %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</optgroup><optgroup label="Статьи расходов">{% for a in chart_accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == picked }}>{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</optgroup></select></label>
 <label style="display:block;margin-top:14px">Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
 <label style="display:block;margin-top:14px">Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
-<button class="btn full" style="margin-top:16px" {{ 'disabled' if not allow }}>Провести расход</button>{% if not allow %}<p class="muted">Запись в iiko для этого заведения выключена.</p>{% endif %}</form></div>
+<button class="btn full" style="margin-top:16px" {{ 'disabled' if not allow }}>Провести</button>{% if not allow %}<p class="muted">Запись в iiko для этого заведения выключена.</p>{% endif %}</form></div>
 <dialog class="sheet" id="article"><h2>Новая статья расхода</h2>
 <form method="post" action="/finance/chart/create">{{ csrf() }}
 <label>Название статьи<input name="name" required maxlength="120" placeholder="Например, Реклама"></label>
@@ -109,7 +109,7 @@ def PAGE():
 <button class="btn full" style="margin-top:16px">Создать статью в iiko</button>
 <button type="button" class="btn sec full" style="margin-top:8px" onclick="this.closest('dialog').close()">Отмена</button></form></dialog>
 <script>(function(){var f=document.getElementById('expense'),d=document.getElementById('article'),names=['occurred_at','financial_account_id','amount','comment'],K='costera-expense';
-/* пока создаётся статья, уже набранное в расходе не теряется */
+/* пока создаётся статья, уже набранное в проводке не теряется */
 try{var v=JSON.parse(sessionStorage.getItem(K)||'null');if(v)names.forEach(function(n){if(v[n])f.elements[n].value=v[n];});sessionStorage.removeItem(K);}catch(e){}
 d.querySelector('form').addEventListener('submit',function(){var v={};names.forEach(function(n){v[n]=f.elements[n].value;});try{sessionStorage.setItem(K,JSON.stringify(v));}catch(e){}});})();</script>
 {% elif view == 'money' %}<div class="card">
@@ -261,11 +261,15 @@ def register(app):
             if not 0 < amount < 1e11:
                 raise ValueError("Проверьте сумму.")
             source = next((i for i in money_accounts() if i["id"] == f.get("financial_account_id")), None)
-            article = next((i for i in named(expense_accounts()) if i["id"] == f.get("expense_account_id")), None)
+            target = f.get("expense_account_id")
+            money = next((i for i in money_accounts() if i["id"] == target), None)
+            article = money or next((i for i in named(expense_accounts()) if i["id"] == target), None)
             if not tenant.can_write():
                 raise ValueError("Запись в iiko выключена.")
             if not source or not article:
-                raise ValueError("Выберите счёт и статью из списка.")
+                raise ValueError("Выберите «Откуда» и «Куда» из списка.")
+            if source["id"] == article["id"]:
+                raise ValueError("«Откуда» и «Куда» должны различаться.")
             eid = db.uid()
             db.ex(
                 """INSERT INTO finance_expense_requests
@@ -277,13 +281,13 @@ def register(app):
                 comment=f.get("comment", "").strip()[:500], usr=tenant.user(), created=db.now(),
             )
         except Exception as exc:
-            ui.flash("err", "Не удалось сохранить расход: " + ui.scrub(exc)[:300])
+            ui.flash("err", "Не удалось сохранить проводку: " + ui.scrub(exc)[:300])
             return redirect("/finance")
         status = post_expense(eid)
         if status == "saved_local_only":  # iiko не приняла: записи-черновики на сайте больше не показываются
             db.ex("DELETE FROM finance_expense_requests WHERE id=:i AND status='saved_local_only'", i=eid)
             return redirect("/finance")
-        return redirect("/finance?tab=list")
+        return redirect("/finance?tab=money" if money else "/finance?tab=list")
 
     def pending(eid):
         import db
@@ -294,7 +298,7 @@ def register(app):
         import db
         row = pending(eid)
         if not row:
-            ui.flash("err", "Этот расход уже проведён или удалён.")
+            ui.flash("err", "Эта проводка уже проведена или удалена.")
             return
         with db.conn() as c:  # занять запись: двойное нажатие не создаст две проводки
             taken = c.execute(db.text("UPDATE finance_expense_requests SET status='sending' WHERE id=:i AND status='saved_local_only'"),
@@ -317,8 +321,8 @@ def register(app):
             print("POSTING error", ui.scrub(exc)[:300], flush=True)
             ui.flash("err", "Не проведено: " + ui.scrub(exc)[:250])
         db.ex("UPDATE finance_expense_requests SET status=:s WHERE id=:i", s=status, i=eid)
-        db.audit(tenant.user(), "Расход: проведение в iiko (" + status + ")", "expense", record or eid,
-                 {"сумма": float(row["amount"]), "откуда": row["financial_account_name"], "статья": row["expense_account_name"]})
+        db.audit(tenant.user(), "Проводка: проведение в iiko (" + status + ")", "expense", record or eid,
+                 {"сумма": float(row["amount"]), "откуда": row["financial_account_name"], "куда": row["expense_account_name"]})
         return status
 
     @app.post("/finance/expense/<eid>/cancel")
@@ -337,7 +341,7 @@ def register(app):
             return redirect(nxt)
         row = dict(db.q("SELECT * FROM finance_expense_requests WHERE id=:i", i=eid)[0])
         back = {**row, "id": row["id"] + ":storno", "amount": -float(row["amount"]),
-                "comment": ("Отмена расхода с сайта. " + (row["comment"] or "")).strip()[:500]}
+                "comment": ("Отмена проводки с сайта. " + (row["comment"] or "")).strip()[:500]}
         status, record = "cancel_unknown", ""
         try:
             record = iiko_post.send(back)
@@ -354,6 +358,6 @@ def register(app):
             print("POSTING error", ui.scrub(exc)[:300], flush=True)
             ui.flash("err", "Не отменено: " + ui.scrub(exc)[:250])
         db.ex("UPDATE finance_expense_requests SET status=:s WHERE id=:i", s=status, i=eid)
-        db.audit(tenant.user(), "Расход: отмена в iiko (" + status + ")", "expense", record or eid,
-                 {"сумма": float(row["amount"]), "откуда": row["financial_account_name"], "статья": row["expense_account_name"]})
+        db.audit(tenant.user(), "Проводка: отмена в iiko (" + status + ")", "expense", record or eid,
+                 {"сумма": float(row["amount"]), "откуда": row["financial_account_name"], "куда": row["expense_account_name"]})
         return redirect(nxt)
