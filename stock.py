@@ -23,11 +23,11 @@ def tabs(items, on):
 
 
 def invoice_tabs(on):
-    return tabs((("/invoices", "Просмотр"), ("/invoices/new", "Приход")), on)
+    return tabs((("/invoices", "Все накладные"), ("/invoices/new", "Приход")), on)
 
 
 def stock_tabs(on):
-    return tabs((("/inventory", "Остатки"), ("/inventory/new", "Инвентаризация")), on)
+    return tabs((("/inventory", "Остатки на складах"), ("/inventory/new", "Инвентаризация")), on)
 
 
 def cached(key, seconds, load):
