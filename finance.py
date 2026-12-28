@@ -118,7 +118,7 @@ d.querySelector('form').addEventListener('submit',function(){var v={};names.forE
 {% else %}<p class="muted">Пока нет расходов.</p>{% endif %}</div></section></div>{% endif %}"""
 
 
-PREVIEW = """<p><a href="/finance?tab=list">← Назад</a></p><div class="ph"><h1>Провести в iiko</h1><p>Отменить с сайта нельзя, только удалить в iikoOffice.</p></div>
+PREVIEW = """<p><a href="/finance?tab=list">← Назад</a></p><div class="ph"><h1>Провести в iiko</h1></div>
 <div class="card"><div class="check"><div style="flex:1">Дата и время</div><b>{{ r.occurred_at[8:10] }}.{{ r.occurred_at[5:7] }}.{{ r.occurred_at[:4] }} {{ r.occurred_at[11:16] }}</b></div>
 <div class="check"><div style="flex:1">Откуда деньги</div><b>{{ r.financial_account_name }}</b></div>
 <div class="check"><div style="flex:1">Статья расхода</div><b>{{ r.expense_account_name }}</b></div>
