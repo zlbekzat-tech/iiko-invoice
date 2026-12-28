@@ -23,14 +23,24 @@ CSS = """<style>
 .cell small{display:block;font-size:12px;color:#888;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cell b{display:block;font-size:18px;margin-top:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cell em{display:block;font-style:normal;font-size:12px;color:#888;margin-top:2px}
-a.cell small:after{content:" ›"}a.cell:active,a.ln:active{background:#f4f4f4}
+a.cell{height:100px;box-sizing:border-box;overflow:hidden;padding:12px}
+a.cell small{display:flex;align-items:center;justify-content:space-between;gap:4px;color:#141414;font-size:12px;font-weight:700;line-height:18px}
+a.cell small span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+a.cell small:after{content:"›";flex:none;width:16px;height:16px;border-radius:50%;background:#f1f1f1;font-size:13px;line-height:14px;text-align:center}
+a.cell b{margin-top:10px;line-height:24px;font-size:19px}
+a.cell em{line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+a.cell.wait b,a.cell.wait em{font-size:0;border-radius:6px;background:linear-gradient(90deg,#f0f0f0 25%,#e2e2e2 45%,#f0f0f0 65%);background-size:300% 100%;animation:wait 1.2s linear infinite}
+a.cell.wait b{height:18px;width:70%;margin:13px 0 3px}a.cell.wait em{height:10px;width:45%;margin-top:5px}
+@keyframes wait{from{background-position:100% 0}to{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){a.cell.wait b,a.cell.wait em{animation:none}}
+a.cell:active,a.ln:active{background:#f4f4f4}
 .ln{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
 .card>.ln:last-child{border-bottom:0}.card:has(>.ln:last-child){padding-bottom:0}
 .ln>div{min-width:0}.ln>b{white-space:nowrap;font-variant-numeric:tabular-nums}
 </style>"""
 
 PART = CSS + """<div class="cells">
-{% for c in cells %}<a class="cell" href="{{ c.href }}"{% if c.lazy %} data-lazy="{{ c.lazy }}"{% endif %}><small>{{ c.name }}</small><b>{{ c.value }}</b>{% if c.note %}<em>{{ c.note }}</em>{% endif %}</a>{% endfor %}</div>"""
+{% for c in cells %}<a class="cell{% if c.wait or c.lazy %} wait{% endif %}" href="{{ c.href }}"{% if c.lazy %} data-lazy="{{ c.lazy }}"{% endif %}><small><span>{{ c.name }}</span></small><b>{{ c.value }}</b><em>{{ c.note }}</em></a>{% endfor %}</div>"""
 
 BACK = """<p><a href="{{ back }}" onclick="if(history.length>1){history.back();return false}">← Назад</a></p>"""
 
@@ -191,7 +201,7 @@ def cells(core, a, b, ctx):
         return {"name": name, "value": value, "note": note, "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
 
     found = [cell("Выручка", money(total), ctx["label"], "/desk/revenue"),
-             cell("К прошлому периоду", "—" if not prev else f"{(total - prev) / prev * 100:+.1f}%", "было " + money(prev), "/desk/compare"),
+             cell("Динамика", "—" if not prev else f"{(total - prev) / prev * 100:+.1f}%", "было " + money(prev), "/desk/compare"),
              dict(cell("Открытые счета", "…", "", "/desk/open"), lazy="/desk/open/cell"),
              cell("Закрытые счета", f"{len(closed)} шт", money(total), "/desk/orders", state="closed"),
              cell("Средний чек", money(total / len(closed) if closed else 0), "по официантам", "/desk/waiters"),
@@ -203,7 +213,7 @@ def cells(core, a, b, ctx):
     return found + [cell(name, money(v), percent(v, total), "/desk/orders", state="closed", pay=name) for name, v in sorted(pays.items(), key=lambda p: -p[1])]
 
 
-NAMES = (("Выручка", "/desk/revenue", {}), ("К прошлому периоду", "/desk/compare", {}), ("Открытые счета", "/desk/open", {}),
+NAMES = (("Выручка", "/desk/revenue", {}), ("Динамика", "/desk/compare", {}), ("Открытые счета", "/desk/open", {}),
          ("Закрытые счета", "/desk/orders", {"state": "closed"}), ("Средний чек", "/desk/waiters", {}), ("Официанты", "/desk/waiters", {}),
          ("Фудкост", "/desk/food", {}), ("Валовая прибыль", "/desk/food", {"by": "profit"}), ("Блюда", "/desk/sales", {}),
          ("Скидки", "/desk/orders", {"state": "closed", "only": "discount"}))
@@ -212,7 +222,7 @@ NAMES = (("Выручка", "/desk/revenue", {}), ("К прошлому пери
 def blank(a, b):
     """Стол до ответа iiko: все ячейки на местах, вместо цифр многоточие."""
     q = urlencode({"from": a, "to": b})
-    found = [{"name": name, "value": "…", "note": "", "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
+    found = [{"name": name, "value": "…", "note": "…", "wait": True, "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
              for name, path, extra in NAMES]
     return ui.env.from_string(PART).render(cells=found)
 

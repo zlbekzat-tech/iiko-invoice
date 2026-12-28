@@ -19,9 +19,14 @@ DESK = """<style>
 <div id="widgets" data-url="/desk/widgets?from={{ d1 }}&to={{ d2 }}">{{ blank|safe }}</div>
 <script>(function(){var w=document.getElementById('widgets');
 function get(u){return fetch(u,{credentials:'same-origin'}).then(function(r){if(!r.ok||r.redirected)throw 0;return r;});}
-function fail(c){c.querySelector('b').textContent='—';}
-get(w.dataset.url).then(function(r){return r.text();}).then(function(h){w.innerHTML=h;w.querySelectorAll('[data-lazy]').forEach(function(c){
-get(c.dataset.lazy).then(function(r){return r.json();}).then(function(x){c.querySelector('b').textContent=x.value;var n=c.querySelector('em')||c.appendChild(document.createElement('em'));n.textContent=x.note;}).catch(function(){fail(c);});});
+function fail(c){c.classList.remove('wait');c.querySelector('b').textContent='—';c.querySelector('em').textContent='';}
+function count(el){var t=el.textContent,m=t.match(/^([+\-−]?)(\d[\d\s]*?(?:\.\d+)?)(\s*[₸%]|\s*шт)?$/);if(!m||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+var to=parseFloat(m[2].replace(/\s/g,'')),d=(m[2].split('.')[1]||'').length,start;
+function step(now){start=start||now;var k=Math.min((now-start)/700,1),v=(to*(1-Math.pow(1-k,3))).toFixed(d).split('.');
+el.textContent=k<1?m[1]+v[0].replace(/\B(?=(\d{3})+$)/g,'\u00a0')+(v[1]?'.'+v[1]:'')+(m[3]||''):t;if(k<1)requestAnimationFrame(step);}
+requestAnimationFrame(step);}
+get(w.dataset.url).then(function(r){return r.text();}).then(function(h){w.innerHTML=h;w.querySelectorAll('.cell:not(.wait) b').forEach(count);w.querySelectorAll('[data-lazy]').forEach(function(c){
+get(c.dataset.lazy).then(function(r){return r.json();}).then(function(x){c.classList.remove('wait');var b=c.querySelector('b');b.textContent=x.value;c.querySelector('em').textContent=x.note;count(b);}).catch(function(){fail(c);});});
 }).catch(function(){w.querySelectorAll('.cell').forEach(fail);w.insertAdjacentHTML('afterbegin','<p class="muted" style="text-align:center">Показатели не загрузились. Обновите страницу.</p>');});})();</script>"""
 
 DIAG = """<h1>Диагностика подключения</h1><p class="muted">Проверка идёт только на чтение. Если метод недоступен, функция, которая на него опирается, работать не будет, и мы увидим это сразу, а не по неверным данным.</p>
