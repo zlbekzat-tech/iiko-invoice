@@ -37,7 +37,7 @@ PART = CSS + """<div class="cells">
 
 ORDERS = CSS + """<p><a href="/desk?{{ q }}">← Назад</a></p><div class="ph"><h1>{{ 'Открытые счета' if state == 'open' else 'Закрытые счета' }}</h1></div>
 {% if err %}<div class="note err">{{ err }}</div>{% else %}<p class="muted" style="text-align:center">{{ label }} · {{ count }} шт · {{ total|money0 }} ₸</p>
-<div class="card">{% for o in rows %}<a class="ln" href="/desk/order?{{ o.link }}"><div><b>№ {{ o.num }}</b>{% if o.table %} · стол {{ o.table }}{% endif %}<br><small class="muted">{{ o.waiter }} · {{ o.when }}{% if o.pays %}<br>{{ o.pays|map(attribute=0)|join(', ') }}{% endif %}</small></div><b>{{ o.sum|money0 }} ₸</b></a>{% else %}<p class="muted">Таких счетов нет.</p>{% endfor %}
+<div class="card">{% for o in rows %}<a class="ln" href="/desk/order?{{ o.link }}&{{ q }}"><div><b>№ {{ o.num }}</b>{% if o.table %} · стол {{ o.table }}{% endif %}<br><small class="muted">{{ o.waiter }} · {{ o.when }}{% if o.pays %}<br>{{ o.pays|map(attribute=0)|join(', ') }}{% endif %}</small></div><b>{{ o.sum|money0 }} ₸</b></a>{% else %}<p class="muted">Таких счетов нет.</p>{% endfor %}
 {% if count > rows|length %}<p class="muted">Показаны последние {{ rows|length }}.</p>{% endif %}</div>{% endif %}"""
 
 ONE = CSS + """<p><a href="{{ back }}">← Назад</a></p><div class="ph"><h1>Счёт № {{ num }}</h1></div>
@@ -192,7 +192,11 @@ def register(app, core):
         except ValueError:
             return redirect("/desk")
         number, stamp = request.args.get("num", ""), request.args.get("t", "")
-        back = "/desk?" + urlencode({"from": day, "to": day})
+        try:
+            a, b = span()
+        except (KeyError, ValueError):
+            a = b = day
+        back = "/desk?" + urlencode({"from": a, "to": b})
         try:
             rows = [x for x in olap(core, day, day, ORDER + ["DishName"], [MONEY, COST, QTY])
                     if str(x.get("OrderNum") or "") == number and (str(x.get("OpenTime") or "") or str(day)) == stamp]
@@ -204,7 +208,7 @@ def register(app, core):
                 d = dishes.setdefault(str(x.get("DishName") or "—"), [0.0, 0.0])
                 d[0] += num(x.get(QTY))
                 d[1] += num(x.get(MONEY))
-            back = "/desk/orders?" + urlencode({"state": "open" if o["open"] else "closed", "from": day, "to": day})
+            back = "/desk/orders?" + urlencode({"state": "open" if o["open"] else "closed", "from": a, "to": b})
             return page(ONE, "Счёт", err=None, num=number, o=o, back=back, dishes=[(n, whole(q), v) for n, (q, v) in dishes.items()])
         except Exception as exc:
             return page(ONE, "Счёт", err=failed(exc), num=number, back=back)

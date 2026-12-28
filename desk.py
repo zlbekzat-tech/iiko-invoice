@@ -40,13 +40,16 @@ def register(app, core):
             elif request.args.get("from") and request.args.get("to"):
                 start, end = date.fromisoformat(request.args["from"]), date.fromisoformat(request.args["to"])
                 if start > end or (end - start).days > 366: raise ValueError("Некорректный диапазон")
-                preset = "custom"
+                ready = {(today, today): "today", (today - timedelta(days=1),) * 2: "yesterday",
+                         (today - timedelta(days=6), today): "week", (today.replace(day=1), today): "month"}
+                preset = ready.get((start, end), "custom")
             else:
                 start, end, preset = today, today, "today"
         except ValueError:
             start, end, preset = today, today, "today"
         d1, d2 = start.isoformat(), end.isoformat()
         period_label = f"{start.day:02d}.{start.month:02d} — {end.day:02d}.{end.month:02d}"
+        if start == end: period_label = f"{start.day:02d}.{start.month:02d}"
         if preset == "today": period_label = "Сегодня"
         elif preset == "yesterday": period_label = "Вчера"
         elif preset == "week": period_label = "Последние 7 дней"
