@@ -137,10 +137,8 @@ def pay_view(pays, names):
 
 
 LIST = """<div class="ph"><h1>Кассовые смены</h1><p>Данные из iiko. Статус проверки ведётся в COSTERA и не меняет учёт в iiko.</p></div>
-<div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
-<details class="period" id="period"><summary><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>{{ days }} дней<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
-<div class="period-panel" style="left:0;right:auto">{% for d in (7, 14, 30) %}<a class="{{ 'on' if days==d }}" href="/shifts?days={{ d }}{{ '&problems=1' if problems }}">{{ d }} дней</a>{% endfor %}</div></details>
-<a class="chip {{ 'on' if problems }}" style="display:flex;align-items:center;min-height:40px;margin:0;border-radius:999px" href="/shifts?days={{ days }}{{ '' if problems else '&problems=1' }}">Требуют внимания</a></div>
+<details class="period" id="period" style="margin-bottom:14px"><summary style="justify-content:center;min-height:48px;font-size:15px"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>Последние {{ days }} дней<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+<div class="period-panel" style="left:0;right:0;width:auto">{% for d in (7, 14, 30) %}<a class="{{ 'on' if days==d }}" href="/shifts?days={{ d }}">Последние {{ d }} дней</a>{% endfor %}</div></details>
 <script>document.addEventListener('click',function(e){var p=document.getElementById('period');if(p.open&&!p.contains(e.target))p.open=false;});</script>
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
 {% if acceptable %}<form method="post" action="/shifts/accept-all" data-busy="Запускаю приём смен…"><input type="hidden" name="days" value="{{ days }}">{{ csrf() }}<button class="btn full" style="margin-bottom:14px" type="submit">Принять все непринятые ({{ acceptable }})</button></form>{% endif %}
@@ -217,15 +215,13 @@ def register(app, core):
         days = request.args.get("days", type=int) or 7
         days = days if days in (7, 14, 30) else 7
         d2, d1 = date.today().isoformat(), (date.today() - timedelta(days=days)).isoformat()
-        problems, err, rows = bool(request.args.get("problems")), None, []
+        err, rows = None, []
         try:
             rows = enrich(load_list(core, d1, d2))
             rows.sort(key=lambda r: str(r.get("openDate")), reverse=True)
-            if problems:
-                rows = [r for r in rows if r["_attention"]]
         except Exception as e:
             err = "Не удалось получить смены из iikoServer: " + ui.scrub(e)
-        return ui.render(LIST, "shifts", "Смены", days=days, problems=problems, err=err, rows=rows, acceptable=sum(1 for r in rows if r['_acceptable']), review=REVIEW, iiko_status=IIKO_STATUS)
+        return ui.render(LIST, "shifts", "Смены", days=days, err=err, rows=rows, acceptable=sum(1 for r in rows if r['_acceptable']), review=REVIEW, iiko_status=IIKO_STATUS)
 
     @app.get("/shifts/<sid>")
     def shift_detail(sid):
