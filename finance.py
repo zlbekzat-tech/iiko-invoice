@@ -92,7 +92,7 @@ def balances():
 
 def PAGE():
     return """<div class="ph"><h1>Финансы</h1></div>
-<nav class="tabseg">{% for k, n in (('new','Новая проводка'),('money','Денежные средства'),('list','Проводки')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
+<nav class="tabseg">{% for k, n in (('new','Операция'),('money','Счета'),('list','История')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 {% if view == 'new' %}<div class="card">
 <form method="post" action="/finance/expense/save" id="expense" data-busy="Провожу в iiko…">{{ csrf() }}
