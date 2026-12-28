@@ -123,19 +123,17 @@ body.bare .wrap{padding:0 24px!important;min-height:100dvh;display:flex;flex-dir
 .pl{flex:1;display:flex;flex-direction:column;width:100%}.pl *{box-sizing:border-box}.pl form{margin:0}
 .pl .mid{margin:auto 0 0}.pl .word{display:block;margin:0 auto 44px;width:88%;max-width:312px;height:auto;overflow:visible;color:#111}
 .pl .go{width:100%;height:56px;border-radius:16px;font-size:16px;margin-top:10px}
-.pl .cfg{display:block;text-align:center}
-.pl a.lk{color:#888;font-size:14px;font-weight:400;text-decoration:none;padding:8px 0}
-.pl .mid>a.lk{display:block;text-align:center;margin-top:12px}
-.pl .foot{margin-top:auto;display:flex;justify-content:center;gap:28px;padding:20px 0 calc(32px + env(safe-area-inset-bottom))}
+.pl .btn{width:100%;height:56px;display:flex;align-items:center;justify-content:center;border-radius:16px;font-size:16px;font-weight:600;margin-top:10px;text-decoration:none}
+.pl .foot{margin-top:auto;padding:20px 0 calc(24px + env(safe-area-inset-bottom))}
 .pl .none{text-align:center}
 </style>
 <div class="pl"><div class="mid">{{ wordmark|safe }}
-{% if admin %}<form method="post" action="/places/main/open">{{ csrf() }}<button class="btn go">{{ main }}</button></form>{% endif %}
-{% for p in places %}<form method="post" action="/places/{{ p.id }}/open">{{ csrf() }}<button class="btn go">{{ p.name }}</button></form>
-<a class="lk cfg" href="/places/{{ p.id }}/edit">Настроить подключение</a>{% endfor %}
+{% if admin %}<form method="post" action="/places/main/open">{{ csrf() }}<button class="btn">{{ main }}</button></form>{% endif %}
+{% for p in places %}<form method="post" action="/places/{{ p.id }}/open">{{ csrf() }}<button class="btn">{{ p.name }}</button></form>
+<a class="btn sec" href="/places/{{ p.id }}/edit">Настроить подключение</a>{% endfor %}
 {% if not admin and not places %}<p class="muted none">Пока нет ни одного заведения.</p>{% endif %}
-{% if can_add %}<a class="lk" href="/places/new">+ Добавить заведение</a>{% elif not admin %}<p class="muted none">Чтобы добавить ещё заведение, обратитесь к владельцу платформы.</p>{% endif %}
-</div><div class="foot">{% if admin %}<a class="lk" href="/users">Пользователи</a>{% else %}<a class="lk" href="/password">Сменить пароль</a>{% endif %}<a class="lk" href="/logout">Выйти</a></div></div>"""
+{% if can_add %}<a class="btn sec" href="/places/new">+ Добавить заведение</a>{% elif not admin %}<p class="muted none">Чтобы добавить ещё заведение, обратитесь к владельцу платформы.</p>{% endif %}
+</div><div class="foot">{% if not admin %}<a class="btn sec" href="/password">Сменить пароль</a>{% endif %}<a class="btn sec" href="/logout">Выйти</a></div></div>"""
 
 PLACE_FORM = """<div class="ph"><h1>{{ 'Подключение iiko' if not p else p.name }}</h1><p>Те же данные, что на экране входа в iikoOffice. Вход занимает лицензию iiko, поэтому лучше отдельный пользователь.</p></div>
 <form method="post" class="card" data-busy="Проверяю подключение…">{{ csrf() }}
