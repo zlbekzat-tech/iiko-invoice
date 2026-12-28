@@ -118,12 +118,30 @@ body.bare .wrap{padding:0 24px!important;min-height:100dvh;display:flex;flex-dir
 <input type="password" name="password" placeholder="Пароль" aria-label="Пароль" autocomplete="current-password" required></div>
 <button class="btn" type="submit">Войти</button></form>"""
 
-PLACES = """<div class="ph"><h1>Заведения</h1></div>
-{% if admin %}<form method="post" action="/places/main/open" class="card">{{ csrf() }}<button class="btn full">{{ main }}</button></form>{% endif %}
-{% for p in places %}<div class="card"><form method="post" action="/places/{{ p.id }}/open">{{ csrf() }}<button class="btn full">{{ p.name }}</button></form>
-<p style="margin:10px 0 0"><a href="/places/{{ p.id }}/edit">Настроить подключение</a></p></div>{% else %}{% if not admin %}<p class="muted">Пока нет ни одного заведения.</p>{% endif %}{% endfor %}
-{% if can_add %}<a class="btn sec full" href="/places/new">+ Добавить заведение</a>{% else %}<p class="muted">Чтобы добавить ещё заведение, обратитесь к владельцу платформы.</p>{% endif %}
-<p style="margin-top:18px">{% if admin %}<a href="/users">Пользователи</a> · {% else %}<a href="/password">Сменить пароль</a> · {% endif %}<a href="/logout">Выйти</a></p>"""
+PLACES = """<style>
+body.bare .wrap{padding:0 24px!important;min-height:100dvh;display:flex;flex-direction:column;box-sizing:border-box}
+.hero{margin:auto 0 0;text-align:center;color:#111}.hero .word{display:block;margin:0 auto;width:88%;max-width:312px;height:auto;overflow:visible}
+.pl{margin:44px 0 auto;width:100%}.pl *{box-sizing:border-box}
+.pl .box{border:1px solid #e2e2e2;border-radius:16px;overflow:hidden}
+.pl .pr{display:flex;align-items:stretch}.pl .pr+.pr{border-top:1px solid #e2e2e2}
+.pl .pr form{flex:1;min-width:0;margin:0}
+.pl .pr button{width:100%;min-height:60px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px;background:#fff;color:#111;border:0;border-radius:0;font-size:16px;text-align:left;cursor:pointer}
+.pl .pr button:active{background:#ececec}
+.pl .pr button:after{content:"";flex:none;width:8px;height:8px;border:solid #999;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.pl .cfg{flex:none;width:56px;display:flex;align-items:center;justify-content:center;border-left:1px solid #e2e2e2;color:#777}
+.pl .cfg svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.pl>.btn{width:100%;height:56px;display:flex;align-items:center;justify-content:center;border-radius:16px;font-size:15px;margin-top:12px}
+.pl .links{display:flex;justify-content:center;gap:28px;margin-top:22px}.pl .links a{color:#777;text-decoration:none;font-size:14px;padding:8px 0}
+.pl .none{text-align:center}
+</style>
+<div class="hero">{{ wordmark|safe }}</div>
+<div class="pl">{% if admin or places %}<div class="box">
+{% if admin %}<div class="pr"><form method="post" action="/places/main/open">{{ csrf() }}<button>{{ main }}</button></form></div>{% endif %}
+{% for p in places %}<div class="pr"><form method="post" action="/places/{{ p.id }}/open">{{ csrf() }}<button>{{ p.name }}</button></form>
+<a class="cfg" href="/places/{{ p.id }}/edit" aria-label="Настроить подключение"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></a></div>{% endfor %}
+</div>{% else %}<p class="muted none">Пока нет ни одного заведения.</p>{% endif %}
+{% if can_add %}<a class="btn sec" href="/places/new">+ Добавить заведение</a>{% elif not admin %}<p class="muted none">Чтобы добавить ещё заведение, обратитесь к владельцу платформы.</p>{% endif %}
+<div class="links">{% if admin %}<a href="/users">Пользователи</a>{% else %}<a href="/password">Сменить пароль</a>{% endif %}<a href="/logout">Выйти</a></div></div>"""
 
 PLACE_FORM = """<div class="ph"><h1>{{ 'Подключение iiko' if not p else p.name }}</h1><p>Те же данные, что на экране входа в iikoOffice. Вход занимает лицензию iiko, поэтому лучше отдельный пользователь.</p></div>
 <form method="post" class="card" data-busy="Проверяю подключение…">{{ csrf() }}
