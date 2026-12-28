@@ -137,8 +137,11 @@ def pay_view(pays, names):
 
 
 LIST = """<div class="ph"><h1>Кассовые смены</h1><p>Данные из iiko. Статус проверки ведётся в COSTERA и не меняет учёт в iiko.</p></div>
-<div class="chips">{% for d,l in [(7,'7 дней'),(14,'14 дней'),(30,'30 дней')] %}<a class="chip {{ 'on' if days==d }}" href="/shifts?days={{ d }}{{ '&problems=1' if problems }}">{{ l }}</a>{% endfor %}
-<a class="chip {{ 'on' if problems }}" href="/shifts?days={{ days }}{{ '' if problems else '&problems=1' }}">Требуют внимания</a></div>
+<div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
+<details class="period" id="period"><summary><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>{{ days }} дней<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+<div class="period-panel" style="left:0;right:auto">{% for d in (7, 14, 30) %}<a class="{{ 'on' if days==d }}" href="/shifts?days={{ d }}{{ '&problems=1' if problems }}">{{ d }} дней</a>{% endfor %}</div></details>
+<a class="chip {{ 'on' if problems }}" style="display:flex;align-items:center;min-height:40px;margin:0;border-radius:999px" href="/shifts?days={{ days }}{{ '' if problems else '&problems=1' }}">Требуют внимания</a></div>
+<script>document.addEventListener('click',function(e){var p=document.getElementById('period');if(p.open&&!p.contains(e.target))p.open=false;});</script>
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
 {% if acceptable %}<form method="post" action="/shifts/accept-all" data-busy="Запускаю приём смен…"><input type="hidden" name="days" value="{{ days }}">{{ csrf() }}<button class="btn full" style="margin-bottom:14px" type="submit">Принять все непринятые ({{ acceptable }})</button></form>{% endif %}
 <div class="cards">{% for s in rows %}{% set st = ('Открыта', '') if not s.closeDate else iiko_status.get(s.sessionStatus, (s.sessionStatus or '—', '')) %}

@@ -290,6 +290,14 @@ dialog.sheet{width:min(440px,calc(100vw - 32px));border:0;border-radius:22px;pad
 .tabseg{display:flex;gap:2px;padding:4px;margin:0 0 16px;background:#f2f2f2;border-radius:14px}
 .tabseg a{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;min-height:40px;padding:4px;border-radius:11px;color:#666;text-decoration:none;font-size:12.5px;font-weight:600;line-height:1.2}
 .tabseg a.on{background:#fff;color:#151515;box-shadow:0 1px 4px #0000001a}
+.desk-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0 0 20px}.desk-head h1{margin:0;font-size:28px;white-space:nowrap}
+.period{position:relative;flex:none}
+.period>summary{list-style:none;display:flex;align-items:center;gap:7px;min-height:40px;padding:0 12px;border-radius:999px;background:#151515;color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.period>summary::-webkit-details-marker{display:none}
+.period svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.period summary svg.chev{width:13px;height:13px;transition:transform .2s}.period[open] summary svg.chev{transform:rotate(180deg)}
+.period-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:50;width:min(280px,calc(100vw - 40px));padding:8px;background:#fff;border:1px solid #ececec;border-radius:20px;box-shadow:0 16px 44px #00000024}
+.period-panel a{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;color:#151515;text-decoration:none;font-size:15px;font-weight:500}
+.period-panel a.on{background:#f2f2f2;font-weight:700}.period-panel a.on:after{content:"✓"}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk">{{ wordmark|safe }}</a>
 <nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places">{{ place_name() }} ▾</a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
