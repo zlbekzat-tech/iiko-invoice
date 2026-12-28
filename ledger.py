@@ -11,7 +11,7 @@ import ui
 DATE_FIELDS = ("DateTime.Typed", "DateTime.DateTyped")
 # какие подробности спрашивать; берутся только те, что iiko отдаёт в этом отчёте
 EXTRA = ("Document", "TransactionType", "Contr-Account.Name", "Counteragent.Name", "Comment")
-TYPES = {"INVOICE": "Приходная накладная", "OUTGOING_INVOICE": "Расходная накладная", "WRITEOFF": "Списание",
+TYPES = {"CUSTOM": "Проводка", "INVOICE": "Приходная накладная", "OUTGOING_INVOICE": "Расходная накладная", "WRITEOFF": "Списание",
          "PAYOUT": "Изъятие из кассы", "PAYIN": "Внесение в кассу", "CASH_ORDER": "Кассовый ордер", "PAYMENT": "Оплата",
          "INVENTORY_CORRECTION": "Инвентаризация", "SESSION_ACCEPTANCE": "Приём смены", "OPENING_BALANCE": "Начальный остаток"}
 LIMIT = 300
