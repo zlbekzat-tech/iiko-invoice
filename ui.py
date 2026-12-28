@@ -96,9 +96,8 @@ details.card summary{cursor:pointer;font-weight:700}
 border-radius:18px;padding:12px 14px;box-shadow:0 6px 24px #10253630;margin-top:10px}
 .actionbar .tot{flex:1;min-width:0}.actionbar .tot b{font-size:20px;display:block;line-height:1.1}.actionbar .tot span{font-size:12.5px;color:var(--muted)}.actionbar .tot span.bad{color:var(--bad);font-weight:700}
 .busy{position:fixed;inset:0;z-index:2000;background:#ffffffb3;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;flex-direction:column;color:#151515;text-align:center;padding:24px;font-size:15px;font-weight:600}
-.busy.on{display:flex}.spin{box-sizing:border-box;width:68px;height:68px;border-radius:20px;background:#151515;box-shadow:0 10px 30px #00000033;display:flex;align-items:center;justify-content:center}
-.spin:before{content:"";width:28px;height:28px;border-radius:50%;background:conic-gradient(#fff0 10%,#fff);-webkit-mask:radial-gradient(farthest-side,#0000 calc(100% - 3px),#000 calc(100% - 2.5px));mask:radial-gradient(farthest-side,#0000 calc(100% - 3px),#000 calc(100% - 2.5px));animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
-#busyText:not(:empty){margin-top:14px}
+.busy.on{display:flex}.spin{width:34px;height:34px;background:#151515;animation:sp 1.6s ease-in-out infinite}@keyframes sp{0%{border-radius:8px;transform:rotate(0)}50%{border-radius:50%;transform:rotate(180deg) scale(.8)}100%{border-radius:8px;transform:rotate(360deg)}}
+#busyText:not(:empty){margin-top:18px}
 .tabs{display:none}
 @media(max-width:820px){
  .dnav,.out{display:none}.top-in{justify-content:center;padding:9px 16px}
