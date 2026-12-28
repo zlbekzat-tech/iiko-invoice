@@ -16,15 +16,15 @@ WORDMARK = ('<svg class="word" viewBox="1.3 0 208.7 28" role="img" aria-label="C
 
 ICONS = {
     "desk": '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
-    "shifts": '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M7 6V4h10v2M7 11h2m3 0h2m3 0h1M8 15h8"/>',
+    "shifts": '<path d="M4 7a2 2 0 0 1 2-2h11v4M4 7v10a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2zM16 14h.01"/>',
     "invoices": '<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h4"/>',
-    "inventory": '<path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM8 13l2 2 5-5"/>',
+    "inventory": '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9M8 5.2l8 4.6"/>',
     "finance": '<path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"/>',
-    "menu": '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
 }
 TABS = [("desk", "/desk", "Стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
         ("inventory", "/inventory", "Инвентаризация"),
-        ("menu", "/menu", "Профиль")]
+        ("menu", "/menu", "Меню")]
 DNAV = [("desk", "/desk", "Рабочий стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
         ("inventory", "/inventory", "Инвентаризация"), ("add", "/add", "Добавить"), ("finance", "/finance", "Финансы"), ("control", "/audit-check", "Опасные операции"), ("pnl", "/pnl", "Прибыли и убытки"),
         ("phone", "/phone", "Как на телефоне")]
