@@ -26,7 +26,7 @@ TABS = [("desk", "/desk", "Стол"), ("shifts", "/shifts", "Смены"), ("in
         ("inventory", "/inventory", "Инвентаризация"),
         ("menu", "/menu", "Меню")]
 DNAV = [("desk", "/desk", "Рабочий стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
-        ("inventory", "/inventory", "Инвентаризация"), ("add", "/add", "Добавить"), ("finance", "/finance", "Финансы"), ("control", "/audit-check", "Опасные операции"), ("pnl", "/pnl", "Прибыли и убытки"),
+        ("inventory", "/inventory", "Инвентаризация"), ("add", "/add", "Добавить"), ("finance", "/finance", "Финансы"), ("pnl", "/pnl", "Прибыли и убытки"),
         ("phone", "/phone", "Как на телефоне")]
 
 BASE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
