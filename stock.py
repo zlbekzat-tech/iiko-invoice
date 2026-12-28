@@ -7,7 +7,6 @@ from zoneinfo import ZoneInfo
 
 from flask import redirect, request
 
-import fresh
 import invoices
 import pnl
 import tenant
@@ -31,14 +30,13 @@ def stock_tabs(on):
     return tabs((("/inventory", "Остатки на складах"), ("/inventory/new", "Инвентаризация")), on)
 
 
-def cached(key, load, seconds=fresh.TTL):
+def cached(key, seconds, load):
     key = (tenant.key(),) + key
     hit = _cache.get(key)
     if not hit or time.time() - hit[0] > seconds:
         hit = _cache[key] = (time.time(), load())
         for k in [k for k, v in _cache.items() if time.time() - v[0] > 900]:
             del _cache[k]
-    fresh.used(hit[0])
     return hit[1]
 
 
@@ -64,7 +62,7 @@ def names():
                 print(f"UNITS error: {type(e).__name__}", flush=True)
                 units = {}
         return {p["id"]: (p.get("name") or "без названия", units.get(p.get("mainUnit"), "")) for p in items}
-    return cached(("names",), load)
+    return cached(("names",), 600, load)
 
 
 def documents(a, b):
@@ -89,7 +87,7 @@ def documents(a, b):
                         "sum": round(sum(x["sum"] for x in lines), 2), "lines": lines})
         print(f"INVOICES документов {len(out)}", flush=True)
         return sorted(out, key=lambda d: (d["day"], d["number"]), reverse=True)
-    return cached(("docs", a, b), load)
+    return cached(("docs", a, b), 60, load)
 
 
 def balances():
@@ -99,7 +97,7 @@ def balances():
             rows = iiko.get("/api/v2/reports/balance/stores", timestamp=moment).json()
         print(f"BALANCE строк {len(rows)}", flush=True)
         return [r for r in rows if abs(num(r.get("amount"))) >= 0.0005]
-    return cached(("balance",), load)
+    return cached(("balance",), 60, load)
 
 
 def day_label(iso):
@@ -112,7 +110,7 @@ document.querySelectorAll('#rows .ln').forEach(function(r){r.style.display=r.tex
 
 ERR = """{% if err %}<div class="note err">{{ err }}</div>{% else %}"""
 
-LIST = widgets.CSS + """<div class="ph"><h1>Накладные</h1></div>{{ seg|safe }}{{ button }}""" + ERR + """{{ refresh(here) }}
+LIST = widgets.CSS + """<div class="ph"><h1>Накладные</h1></div>{{ seg|safe }}{{ button }}""" + ERR + """
 <div class="cells"><div class="cell"><small>Сумма</small><b>{{ total|money0 }} ₸</b></div><div class="cell"><small>Накладных</small><b>{{ docs|length }}</b></div></div>
 {% if docs %}""" + SEARCH + """<div class="card" id="rows">{% for d in docs %}<a class="ln" href="{{ d.href }}"><div><b style="font-weight:600">{{ d.who }}</b><br><small class="muted">№ {{ d.number }} · {{ d.date }}{% if d.status == 'NEW' %} · не проведена{% endif %}</small></div><b>{{ d.sum|money0 }} ₸</b></a>{% endfor %}</div>
 {% else %}<p class="muted" style="text-align:center">За этот период накладных нет.</p>{% endif %}{% endif %}"""
@@ -122,12 +120,12 @@ ONE = widgets.CSS + widgets.BACK + """<div class="ph"><h1>Накладная №
 <div class="cells"><div class="cell"><small>Сумма</small><b>{{ d.sum|money0 }} ₸</b></div><div class="cell"><small>Статус</small><b style="font-size:15px">{{ 'Не проведена' if d.status == 'NEW' else 'Проведена' }}</b></div></div>
 <div class="card">{% for name, sub, value in lines %}<div class="ln"><div>{{ name }}<br><small class="muted">{{ sub }}</small></div><b>{{ value|money0 }} ₸</b></div>{% endfor %}</div>{% endif %}"""
 
-STORES = widgets.CSS + """<div class="ph"><h1>Склад</h1></div>{{ seg|safe }}""" + ERR + """{{ refresh("/inventory") }}
+STORES = widgets.CSS + """<div class="ph"><h1>Склад</h1></div>{{ seg|safe }}""" + ERR + """
 <div class="cells"><div class="cell"><small>Остатки на сумму</small><b>{{ total|money0 }} ₸</b></div><div class="cell"><small>Складов</small><b>{{ stores|length }}</b></div></div>
 <div class="card">{% for s in stores %}<a class="ln" href="/inventory?store={{ s.id|urlencode }}"><div><b style="font-weight:600">{{ s.name }}</b><br><small class="muted">{{ s.count }} поз.{% if s.minus %} · в минусе {{ s.minus }}{% endif %}</small></div><b>{{ s.sum|money0 }} ₸</b></a>
 {% else %}<p class="muted">Остатков нет.</p>{% endfor %}</div>{% endif %}"""
 
-STORE = widgets.CSS + widgets.BACK + """<div class="ph"><h1>{{ name }}</h1></div>""" + ERR + """{{ refresh(here) }}
+STORE = widgets.CSS + widgets.BACK + """<div class="ph"><h1>{{ name }}</h1></div>""" + ERR + """
 <div class="cells"><div class="cell"><small>Остатки на сумму</small><b>{{ total|money0 }} ₸</b></div><div class="cell"><small>Позиций</small><b>{{ rows|length }}</b></div></div>
 """ + SEARCH + """<div class="card" id="rows">{% for r in rows %}<div class="ln"><div>{{ r.name }}<br><small class="{{ 'muted' if r.amount > 0 }}"{% if r.amount < 0 %} style="color:var(--bad)"{% endif %}>{{ r.qty }} {{ r.unit }}</small></div><b>{{ r.sum|money0 }} ₸</b></div>
 {% else %}<p class="muted">Остатков нет.</p>{% endfor %}</div>{% endif %}"""
@@ -161,7 +159,7 @@ def register(app, core_mod):
         except Exception as e:
             err = failed(e)
         return ui.render(LIST, "invoices", "Накладные", seg=invoice_tabs("/invoices"), button=button, err=err,
-                         docs=docs, here="/invoices?" + pnl.urlencode([("p", p), ("from", a.isoformat()), ("to", last.isoformat())] if p == "c" else [("p", p)]), total=sum(d["sum"] for d in docs), hint="Поставщик или номер")
+                         docs=docs, total=sum(d["sum"] for d in docs), hint="Поставщик или номер")
 
     @app.get("/invoices/view")
     def invoices_view():
@@ -205,7 +203,7 @@ def register(app, core_mod):
                                       "qty": qty(num(r.get("amount"))), "sum": num(r.get("sum"))})
                 found.sort(key=lambda x: x["name"].lower())
                 return ui.render(STORE, "inventory", "Остатки", err=None, name=stores.get(wanted, "Склад"), rows=found,
-                                 total=sum(x["sum"] for x in found), here="/inventory?" + pnl.urlencode([("store", wanted)]), hint="Название товара")
+                                 total=sum(x["sum"] for x in found), hint="Название товара")
             per = {}
             for r in rows:
                 s = per.setdefault(r.get("store"), {"id": r.get("store") or "", "name": stores.get(r.get("store"), "Склад"),

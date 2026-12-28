@@ -9,14 +9,20 @@ from flask import redirect, request
 import db
 import shifts
 import ui
+import widgets
 
 DESK = """<style>
 </style>
 <div class="desk-head"><h1>Рабочий стол</h1>
 {{ button }}</div>
 {% if not persistent %}<div class="note warn">База данных не подключена: комментарии, разнесение расходов и журнал пропадут при перезапуске сервиса.</div>{% endif %}
-<div id="widgets" data-url="/desk/widgets?from={{ d1 }}&to={{ d2 }}"><p class="muted" style="text-align:center">Загружаю показатели…</p></div>
-<script>(function(){var w=document.getElementById('widgets');fetch(w.dataset.url,{credentials:'same-origin'}).then(function(r){if(!r.ok||r.redirected)throw 0;return r.text();}).then(function(h){w.innerHTML=h;}).catch(function(){w.innerHTML='<p class="muted" style="text-align:center">Показатели не загрузились. Обновите страницу.</p>';});})();</script>"""
+<div id="widgets" data-url="/desk/widgets?from={{ d1 }}&to={{ d2 }}">{{ blank|safe }}</div>
+<script>(function(){var w=document.getElementById('widgets');
+function get(u){return fetch(u,{credentials:'same-origin'}).then(function(r){if(!r.ok||r.redirected)throw 0;return r;});}
+function fail(c){c.querySelector('b').textContent='—';}
+get(w.dataset.url).then(function(r){return r.text();}).then(function(h){w.innerHTML=h;w.querySelectorAll('[data-lazy]').forEach(function(c){
+get(c.dataset.lazy).then(function(r){return r.json();}).then(function(x){c.querySelector('b').textContent=x.value;var n=c.querySelector('em')||c.appendChild(document.createElement('em'));n.textContent=x.note;}).catch(function(){fail(c);});});
+}).catch(function(){w.querySelectorAll('.cell').forEach(fail);w.insertAdjacentHTML('afterbegin','<p class="muted" style="text-align:center">Показатели не загрузились. Обновите страницу.</p>');});})();</script>"""
 
 DIAG = """<h1>Диагностика подключения</h1><p class="muted">Проверка идёт только на чтение. Если метод недоступен, функция, которая на него опирается, работать не будет, и мы увидим это сразу, а не по неверным данным.</p>
 <div class="card table"><table><tr><th>Проверка</th><th>Результат</th><th>Подробности</th></tr>
@@ -63,7 +69,7 @@ def register(app, core):
         button = ui.period_button({"week":"7 дней","month":"Месяц"}.get(preset,period_label.replace(" — ","–")),
                                   [(name, f"/desk?p={key}", preset == key) for key, name in (("today","Сегодня"),("yesterday","Вчера"),("week","Последние 7 дней"),("month","С начала месяца"))],
                                   "/desk", d1, d2, wide=False)
-        return ui.render(DESK,"desk","Рабочий стол",button=button,d1=d1,d2=d2,persistent=db.PERSISTENT)
+        return ui.render(DESK,"desk","Рабочий стол",button=button,d1=d1,d2=d2,persistent=db.PERSISTENT,blank=widgets.blank(start,end))
 
     def diagnostics():
         results, today = [], date.today().isoformat()

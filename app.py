@@ -14,12 +14,10 @@ import checks
 import db
 import desk
 import finance
-import fresh
 import ledger
 import inventory
 import stock
 import invoices
-import openbills
 import pnl
 import pwa
 import shifts
@@ -67,8 +65,6 @@ autopilot.register(app, core)
 checks.register(app, core)
 audit.register(app, core)
 catalog.register(app, core)
-fresh.register(app, data=(widgets._cache, stock._cache, openbills._cache), references=(invoices._caches,))
-ui.env.globals["refresh"] = fresh.button
 if os.getenv("AUTOPILOT_THREAD", "1") == "1":
     threading.Thread(target=autopilot.loop, args=(core,), daemon=True).start()
 

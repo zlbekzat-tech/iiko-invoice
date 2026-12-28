@@ -1,7 +1,6 @@
 """Открытые счета сейчас (только чтение): iiko Cloud, заказы по столам. В отчёте о продажах их нет."""
 import time
 
-import fresh
 import iiko_cloud
 import tenant
 import ui
@@ -74,7 +73,6 @@ def fetch():
         raise Unavailable("Для этого заведения не подключён iiko Cloud.")
     hit = _cache.get("main")
     if hit and time.time() - hit[0] < 45:
-        fresh.used(hit[0])
         return hit[1]
     org, tables = layout()
     ids = list(tables)
@@ -95,5 +93,4 @@ def fetch():
     sample = (entries[0].get("order") or {}) if entries else {}
     log("заказов от облака", len(entries), "открытых", len(found), "поля", sorted(sample), "официант", sorted(sample.get("waiter") or {}))
     _cache["main"] = (time.time(), found)
-    fresh.used(time.time())
     return found

@@ -6,7 +6,6 @@ from urllib.parse import urlencode
 import requests
 from flask import redirect, request
 
-import fresh
 import openbills
 import tenant
 import ui
@@ -30,15 +29,15 @@ a.cell small:after{content:" ›"}a.cell:active,a.ln:active{background:#f4f4f4}
 .ln>div{min-width:0}.ln>b{white-space:nowrap;font-variant-numeric:tabular-nums}
 </style>"""
 
-PART = CSS + """{{ refresh(here) }}<div class="cells">
-{% for c in cells %}<a class="cell" href="{{ c.href }}"><small>{{ c.name }}</small><b>{{ c.value }}</b>{% if c.note %}<em>{{ c.note }}</em>{% endif %}</a>{% endfor %}</div>"""
+PART = CSS + """<div class="cells">
+{% for c in cells %}<a class="cell" href="{{ c.href }}"{% if c.lazy %} data-lazy="{{ c.lazy }}"{% endif %}><small>{{ c.name }}</small><b>{{ c.value }}</b>{% if c.note %}<em>{{ c.note }}</em>{% endif %}</a>{% endfor %}</div>"""
 
 BACK = """<p><a href="{{ back }}" onclick="if(history.length>1){history.back();return false}">← Назад</a></p>"""
 
 ONE_ERROR = CSS + BACK + """<div class="ph"><h1>Открытые счета</h1></div><div class="note err">Не удалось получить открытые счета: {{ e }}</div>"""
 
 LIST = CSS + BACK + """<div class="ph"><h1>{{ title }}</h1></div>
-{% if err %}<div class="note err">{{ err }}</div>{% else %}<p class="muted" style="text-align:center">{{ label }}</p>{% if here %}{{ refresh(here) }}{% endif %}
+{% if err %}<div class="note err">{{ err }}</div>{% else %}<p class="muted" style="text-align:center">{{ label }}</p>
 {% if top %}<div class="cells">{% for name, value in top %}<div class="cell"><small>{{ name }}</small><b>{{ value }}</b></div>{% endfor %}</div>{% endif %}
 {% for cap, rows in sections %}<div class="card">{% if cap %}<h2>{{ cap }}</h2>{% endif %}{% for r in rows %}{% if r.href %}<a class="ln" href="{{ r.href }}">{% else %}<div class="ln">{% endif %}<div><b style="font-weight:600">{{ r.name }}</b>{% if r.sub %}<br><small class="muted">{{ r.sub }}</small>{% endif %}</div><b>{{ r.value }}</b>{% if r.href %}</a>{% else %}</div>{% endif %}{% else %}<p class="muted">{{ empty }}</p>{% endfor %}</div>{% endfor %}{% endif %}"""
 
@@ -68,11 +67,10 @@ def when(v):
 
 
 def olap(core, a, b, group, sums):
-    """Отчёт по продажам без удалённых; помнится 10 минут (fresh.TTL), переходы между экранами не ждут iiko."""
+    """Отчёт по продажам без удалённых; кэш на 2 минуты, чтобы переходы между экранами не ждали iiko."""
     key = (tenant.key(), a, b, tuple(group), tuple(sums))
     hit = _cache.get(key)
-    if hit and time.time() - hit[0] < fresh.TTL:
-        fresh.used(hit[0])
+    if hit and time.time() - hit[0] < 120:
         return hit[1]
     only = {"filterType": "IncludeValues", "values": ["NOT_DELETED"]}
     with core.Iiko() as iiko:
@@ -89,7 +87,6 @@ def olap(core, a, b, group, sums):
     if len(_cache) > 60:
         _cache.clear()
     _cache[key] = (time.time(), data)
-    fresh.used(time.time())
     return data
 
 
@@ -181,11 +178,6 @@ def cells(core, a, b, ctx):
     """Ячейки рабочего стола; каждая открывается глубже."""
     all_orders = orders(olap(core, a, b, ORDER, SUMS))
     closed = [o for o in all_orders if not o["open"]]
-    try:  # открытые счета: только «сейчас»; если облако не ответило, показываем прочерк, а не ноль
-        opened = openbills.fetch()
-    except Exception as exc:
-        print("OPEN error", ui.scrub(exc)[:300], flush=True)
-        opened = None
     pa, pb = previous(a, b)
     prev = sum(o["sum"] for o in closed_of(core, pa, pb))
     total, cost, discount = (sum(o[k] for o in closed) for k in ("sum", "cost", "discount"))
@@ -200,7 +192,7 @@ def cells(core, a, b, ctx):
 
     found = [cell("Выручка", money(total), ctx["label"], "/desk/revenue"),
              cell("К прошлому периоду", "—" if not prev else f"{(total - prev) / prev * 100:+.1f}%", "было " + money(prev), "/desk/compare"),
-             cell("Открытые счета", "—" if opened is None else money(sum(o["sum"] for o in opened)), "нажмите, чтобы узнать почему" if opened is None else f"сейчас: {len(opened)} шт", "/desk/open"),
+             dict(cell("Открытые счета", "…", "", "/desk/open"), lazy="/desk/open/cell"),
              cell("Закрытые счета", f"{len(closed)} шт", money(total), "/desk/orders", state="closed"),
              cell("Средний чек", money(total / len(closed) if closed else 0), "по официантам", "/desk/waiters"),
              cell("Официанты", str(len(waiters)), "лучший: " + waiters[0]["name"].split()[0] if waiters else "", "/desk/waiters"),
@@ -209,6 +201,20 @@ def cells(core, a, b, ctx):
              cell("Блюда", f"{whole(sum(d['qty'] for d in dishes))} шт", dishes[0]["name"] if dishes else "", "/desk/sales"),
              cell("Скидки", money(discount), f"счетов: {sum(1 for o in closed if o['discount'])}", "/desk/orders", state="closed", only="discount")]
     return found + [cell(name, money(v), percent(v, total), "/desk/orders", state="closed", pay=name) for name, v in sorted(pays.items(), key=lambda p: -p[1])]
+
+
+NAMES = (("Выручка", "/desk/revenue", {}), ("К прошлому периоду", "/desk/compare", {}), ("Открытые счета", "/desk/open", {}),
+         ("Закрытые счета", "/desk/orders", {"state": "closed"}), ("Средний чек", "/desk/waiters", {}), ("Официанты", "/desk/waiters", {}),
+         ("Фудкост", "/desk/food", {}), ("Валовая прибыль", "/desk/food", {"by": "profit"}), ("Блюда", "/desk/sales", {}),
+         ("Скидки", "/desk/orders", {"state": "closed", "only": "discount"}))
+
+
+def blank(a, b):
+    """Стол до ответа iiko: все ячейки на местах, вместо цифр многоточие."""
+    q = urlencode({"from": a, "to": b})
+    found = [{"name": name, "value": "…", "note": "", "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
+             for name, path, extra in NAMES]
+    return ui.env.from_string(PART).render(cells=found)
 
 
 def span():
@@ -238,18 +244,28 @@ def register(app, core):
                 back = "/desk?" + ctx["q"]
                 try:
                     title, top, sections, empty = build(a, b, ctx)
-                    return ui.render(LIST, "desk", title, top=top, sections=sections, empty=empty, err=None, back=back, label=ctx["label"], here=request.path + "?" + request.query_string.decode().replace("&fresh=1", ""))
+                    return ui.render(LIST, "desk", title, top=top, sections=sections, empty=empty, err=None, back=back, label=ctx["label"])
                 except Exception as exc:
                     return ui.render(LIST, "desk", "Показатели", err=failed(exc), back=back)
             app.add_url_rule(path, "desk_" + build.__name__, view)
             return build
         return wrap
 
+    @app.get("/desk/open/cell")
+    def open_cell():
+        try:
+            opened = openbills.fetch()
+            return {"value": money(sum(o["sum"] for o in opened)), "note": f"сейчас: {len(opened)} шт"}
+        except Exception as exc:  # показываем прочерк, а не ноль
+            print("OPEN error", ui.scrub(exc)[:300], flush=True)
+            return {"value": "—", "note": "нажмите, чтобы узнать почему"}
+
     @app.get("/desk/widgets")
     def desk_widgets():
         try:
             a, b, ctx = common()
-            return ui.env.from_string(PART).render(cells=cells(core, a, b, ctx), here="/desk?" + ctx["q"])
+            _cache.clear()  # на столе только фактические цифры; переходы «глубже» берут то, что он только что прочитал
+            return ui.env.from_string(PART).render(cells=cells(core, a, b, ctx))
         except Exception as exc:
             return ui.env.from_string('<div class="note err">{{ e }}</div>').render(e=failed(exc))
 
@@ -333,7 +349,7 @@ def register(app, core):
         rows = [row(f"№ {o['num']}" + (f" · стол {o['table']}" if o["table"] else ""), money(o["sum"]),
                     " · ".join(x for x in (o["waiter"], o["opened"], "пречек" if o["bill"] else "") if x),
                     "/desk/open?" + urlencode({"id": o["id"]})) for o in found]
-        return ui.render(LIST, "desk", "Открытые счета", err=None, back=back, label="Сейчас на кассе", empty="Открытых счетов нет.", here="/desk/open",
+        return ui.render(LIST, "desk", "Открытые счета", err=None, back=back, label="Сейчас на кассе", empty="Открытых счетов нет.",
                          top=[("Сумма", money(sum(o["sum"] for o in found))), ("Счетов", len(found))], sections=[("", rows)])
 
     @detail("/desk/waiters")
