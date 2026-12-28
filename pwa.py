@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 # Вид телефона на компьютере: тот же сайт в окне шириной с iPhone, поэтому работает мобильное оформление
 PHONE = """<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Как на телефоне · COSTERA</title><style>
+<title>COSTERA</title><style>
 html,body{margin:0;height:100%;overflow:hidden;background:#ececec;font:14px -apple-system,"Segoe UI",sans-serif}
 .back{position:fixed;left:16px;top:14px;color:#333}
 .box{height:100%;display:flex;align-items:center;justify-content:center}

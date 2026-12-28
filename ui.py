@@ -38,7 +38,7 @@ BASE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="COSTERA"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>{{ title or 'COSTERA' }} · COSTERA</title>
+<title>COSTERA</title>
 <style>
 :root{--bg:#eef2f6;--card:#fff;--text:#13293d;--muted:#66788c;--line:#e1e8ef;--brand:#0e9e95;--brand2:#0b7f78;--navy:#102536;--field:#f7f9fb;
 --ok:#14783f;--okbg:#e0f4e8;--warn:#8a5a00;--warnbg:#fff1cf;--bad:#b3261e;--badbg:#fde7e5;--shadow:0 1px 2px #10253610,0 4px 14px #10253608}
@@ -255,12 +255,11 @@ body.bare .wrap{max-width:420px;padding-top:12vh}
 input,select,textarea{font-size:16px!important}
 html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 
-/* Шапка: только название; заведение на телефоне стоит над заголовком страницы */
+/* Шапка: только название; заведение на телефоне выбирают в «Профиле» */
 .logo .word{display:block;height:19px;width:auto;overflow:visible}
 .top .place{border:0;padding:0;font-size:14px;color:#555}
-.place-m{display:none}
 @media(max-width:820px){.top .top-in{justify-content:center}.top .place{display:none}
-.place-m{display:inline-flex;align-items:center;min-height:32px;margin:-6px 0 0;color:#777;text-decoration:none;font-size:13px;font-weight:600}}
+.logo .word{height:21px}.top .top-in{padding-top:22px!important;padding-bottom:22px!important}}
 input[type=number]{-moz-appearance:textfield}input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 [hidden]{display:none!important}
 .upl{display:grid;gap:12px;margin-bottom:22px}
@@ -289,7 +288,7 @@ input[type=number]{-moz-appearance:textfield}input[type=number]::-webkit-inner-s
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk">{{ wordmark|safe }}</a>
 <nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places">{{ place_name() }} ▾</a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
-<main class="wrap">{% if not bare %}<a class="place-m" href="/places">{{ place_name() }} ▾</a>{% endif %}{% for kind,text in flashes() %}<div class="note {{ kind }}">{{ text }}</div>{% endfor %}
+<main class="wrap">{% for kind,text in flashes() %}<div class="note {{ kind }}">{{ text }}</div>{% endfor %}
 {% block content %}{% endblock %}</main>
 {% if not bare %}<nav class="tabs">{% for k,u,l in tabs %}<a href="{{ u }}" class="{{ 'on' if k==tab }}"><svg viewBox="0 0 24 24">{{ icons[k]|safe }}</svg><span>{{ l }}</span></a>{% endfor %}</nav>{% endif %}
 <div class="busy" id="busy"><div class="spin"></div><div id="busyText"></div></div>
