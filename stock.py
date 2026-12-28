@@ -110,25 +110,49 @@ document.querySelectorAll('#rows .ln').forEach(function(r){r.style.display=r.tex
 
 ERR = """{% if err %}<div class="note err">{{ err }}</div>{% else %}"""
 
-LIST = widgets.CSS + """<div class="ph"><h1>Накладные</h1></div>{{ seg|safe }}{{ button }}""" + ERR + """
+# Шапка страницы показывается сразу, а то, что читается из iiko, догружается под неё (пока крутится кружок).
+SHELL = """<style>.dwait{width:26px;height:26px;margin:48px auto;border-radius:50%;border:2.5px solid #e4e4e4;border-top-color:#141414;animation:dwait .8s linear infinite}
+@keyframes dwait{to{transform:rotate(360deg)}}</style>
+<div id="data" data-url="{{ part_url }}"><div class="dwait" role="img" aria-label="Загрузка"></div></div>
+<script>(function(){var d=document.getElementById('data');
+fetch(d.dataset.url,{credentials:'same-origin'}).then(function(r){if(r.redirected){location.replace(r.url);return null;}if(!r.ok)throw 0;return r.text();}).then(function(h){if(h===null)return;d.innerHTML=h;
+d.querySelectorAll('script').forEach(function(o){var n=document.createElement('script');n.textContent=o.textContent;o.replaceWith(n);});
+}).catch(function(){d.innerHTML='<p class="muted" style="text-align:center">Не загрузилось. Обновите страницу.</p>';});})();</script>"""
+
+LIST_HEAD = widgets.CSS + """<div class="ph"><h1>Накладные</h1></div>{{ seg|safe }}{{ button }}"""
+
+LIST = ERR + """
 <div class="cells"><div class="cell"><small>Сумма</small><b>{{ total|money0 }} ₸</b></div><div class="cell"><small>Накладных</small><b>{{ docs|length }}</b></div></div>
 {% if docs %}""" + SEARCH + """<div class="card" id="rows">{% for d in docs %}<a class="ln" href="{{ d.href }}"><div><b style="font-weight:600">{{ d.who }}</b><br><small class="muted">№ {{ d.number }} · {{ d.date }}{% if d.status == 'NEW' %} · не проведена{% endif %}</small></div><b>{{ d.sum|money0 }} ₸</b></a>{% endfor %}</div>
 {% else %}<p class="muted" style="text-align:center">За этот период накладных нет.</p>{% endif %}{% endif %}"""
 
-ONE = widgets.CSS + widgets.BACK + """<div class="ph"><h1>Накладная № {{ d.number if d else '' }}</h1></div>""" + ERR + """
+ONE_HEAD = widgets.CSS + widgets.BACK
+
+ONE = """<div class="ph"><h1>Накладная № {{ d.number if d else '' }}</h1></div>""" + ERR + """
 <p style="text-align:center;margin:0 0 4px"><b>{{ who }}</b></p><p class="muted" style="text-align:center;margin-top:0">{{ date }} · {{ store }}</p>
 <div class="cells"><div class="cell"><small>Сумма</small><b>{{ d.sum|money0 }} ₸</b></div><div class="cell"><small>Статус</small><b style="font-size:15px">{{ 'Не проведена' if d.status == 'NEW' else 'Проведена' }}</b></div></div>
 <div class="card">{% for name, sub, value in lines %}<div class="ln"><div>{{ name }}<br><small class="muted">{{ sub }}</small></div><b>{{ value|money0 }} ₸</b></div>{% endfor %}</div>{% endif %}"""
 
-STORES = widgets.CSS + """<div class="ph"><h1>Склад</h1></div>{{ seg|safe }}""" + ERR + """
+STORES_HEAD = widgets.CSS + """<div class="ph"><h1>Склад</h1></div>{{ seg|safe }}"""
+
+STORES = ERR + """
 <div class="cells"><div class="cell"><small>Остатки на сумму</small><b>{{ total|money0 }} ₸</b></div><div class="cell"><small>Складов</small><b>{{ stores|length }}</b></div></div>
 <div class="card">{% for s in stores %}<a class="ln" href="/inventory?store={{ s.id|urlencode }}"><div><b style="font-weight:600">{{ s.name }}</b><br><small class="muted">{{ s.count }} поз.{% if s.minus %} · в минусе {{ s.minus }}{% endif %}</small></div><b>{{ s.sum|money0 }} ₸</b></a>
 {% else %}<p class="muted">Остатков нет.</p>{% endfor %}</div>{% endif %}"""
 
-STORE = widgets.CSS + widgets.BACK + """<div class="ph"><h1>{{ name }}</h1></div>""" + ERR + """
+STORE = """<div class="ph"><h1>{{ name }}</h1></div>""" + ERR + """
 <div class="cells"><div class="cell"><small>Остатки на сумму</small><b>{{ total|money0 }} ₸</b></div><div class="cell"><small>Позиций</small><b>{{ rows|length }}</b></div></div>
 """ + SEARCH + """<div class="card" id="rows">{% for r in rows %}<div class="ln"><div>{{ r.name }}<br><small class="{{ 'muted' if r.amount > 0 }}"{% if r.amount < 0 %} style="color:var(--bad)"{% endif %}>{{ r.qty }} {{ r.unit }}</small></div><b>{{ r.sum|money0 }} ₸</b></div>
 {% else %}<p class="muted">Остатков нет.</p>{% endfor %}</div>{% endif %}"""
+
+
+def page(head, body, active, title, load, **shown):
+    """Без part=1: сразу шапка и кружок. С part=1: только данные; load() читает их из iiko."""
+    if not request.args.get("part"):
+        url = request.path + "?" + pnl.urlencode(list(request.args.items(multi=True)) + [("part", "1")])
+        return ui.render(head + SHELL, active, title, part_url=url, **shown)
+    found = load()
+    return ui.env.from_string(body).render(**found) if isinstance(found, dict) else found
 
 
 def register(app, core_mod):
@@ -150,16 +174,19 @@ def register(app, core_mod):
         p, a, last = chosen()
         button = ui.period_button(ui.span(a, last), [(name, "/invoices?" + pnl.urlencode([("p", k)]), p == k) for k, name in pnl.PERIODS],
                                   "/invoices", a.isoformat(), last.isoformat())
-        err, docs = None, []
-        try:
-            suppliers = {s["id"]: s["name"] for s in invoices.lookups()["suppliers"]}
-            for d in documents(a, last):
-                docs.append(dict(d, who=suppliers.get(d["supplier"], "Поставщик не указан"), date=day_label(d["day"]),
-                                 href="/invoices/view?" + pnl.urlencode([("from", a.isoformat()), ("to", last.isoformat()), ("id", d["id"])])))
-        except Exception as e:
-            err = failed(e)
-        return ui.render(LIST, "invoices", "Накладные", seg=invoice_tabs("/invoices"), button=button, err=err,
-                         docs=docs, total=sum(d["sum"] for d in docs), hint="Поставщик или номер")
+
+        def load():
+            err, docs = None, []
+            try:
+                suppliers = {s["id"]: s["name"] for s in invoices.lookups()["suppliers"]}
+                for d in documents(a, last):
+                    docs.append(dict(d, who=suppliers.get(d["supplier"], "Поставщик не указан"), date=day_label(d["day"]),
+                                     href="/invoices/view?" + pnl.urlencode([("from", a.isoformat()), ("to", last.isoformat()), ("id", d["id"])])))
+            except Exception as e:
+                err = failed(e)
+            return {"err": err, "docs": docs, "total": sum(d["sum"] for d in docs), "hint": "Поставщик или номер"}
+
+        return page(LIST_HEAD, LIST, "invoices", "Накладные", load, seg=invoice_tabs("/invoices"), button=button)
 
     @app.get("/invoices/view")
     def invoices_view():
@@ -167,52 +194,60 @@ def register(app, core_mod):
             a, last = (datetime.strptime(request.args.get(k, ""), "%Y-%m-%d").date() for k in ("from", "to"))
         except ValueError:
             return redirect("/invoices")
-        err, d, who, store, lines = None, None, "", "", []
-        try:
-            d = next((x for x in documents(a, last) if x["id"] == request.args.get("id")), None)
-            if not d:
-                return redirect("/invoices")
-            look = invoices.lookups()
-            who = {s["id"]: s["name"] for s in look["suppliers"]}.get(d["supplier"], "Поставщик не указан")
-            stores = dict(look["stores"])
-            store = stores.get(d["store"], "склад не указан")
-            product = names()
-            for x in d["lines"]:
-                name, unit = product.get(x["product"], ("товар без названия", ""))
-                other = f" · {stores.get(x['store'], '')}" if x["store"] and x["store"] != d["store"] else ""
-                price = x["price"] or (x["sum"] / x["amount"] if x["amount"] else 0)
-                lines.append((name, f"{qty(x['amount'])} {unit} × {ui.money(price)}{other}", x["sum"]))
-        except Exception as e:
-            err = failed(e)
-        return ui.render(ONE, "invoices", "Накладная", err=err, d=d, who=who, store=store, lines=lines,
-                         date=day_label(d["day"]) if d else "")
+
+        def load():
+            err, d, who, store, lines = None, None, "", "", []
+            try:
+                d = next((x for x in documents(a, last) if x["id"] == request.args.get("id")), None)
+                if not d:
+                    return redirect("/invoices")
+                look = invoices.lookups()
+                who = {s["id"]: s["name"] for s in look["suppliers"]}.get(d["supplier"], "Поставщик не указан")
+                stores = dict(look["stores"])
+                store = stores.get(d["store"], "склад не указан")
+                product = names()
+                for x in d["lines"]:
+                    name, unit = product.get(x["product"], ("товар без названия", ""))
+                    other = f" · {stores.get(x['store'], '')}" if x["store"] and x["store"] != d["store"] else ""
+                    price = x["price"] or (x["sum"] / x["amount"] if x["amount"] else 0)
+                    lines.append((name, f"{qty(x['amount'])} {unit} × {ui.money(price)}{other}", x["sum"]))
+            except Exception as e:
+                err = failed(e)
+            return {"err": err, "d": d, "who": who, "store": store, "lines": lines, "date": day_label(d["day"]) if d else ""}
+
+        return page(ONE_HEAD, ONE, "invoices", "Накладная", load, back="/invoices?" + pnl.urlencode([("from", a), ("to", last)]))
 
     @app.get("/inventory")
     def stock_page():
         wanted = request.args.get("store")
-        try:
-            rows = balances()
-            stores = dict(invoices.lookups()["stores"])
-            if wanted:
-                product = names()
-                found = []
+
+        def load():
+            try:
+                rows = balances()
+                stores = dict(invoices.lookups()["stores"])
+                if wanted:
+                    product = names()
+                    found = []
+                    for r in rows:
+                        if r.get("store") == wanted:
+                            name, unit = product.get(r.get("product"), ("товар без названия", ""))
+                            found.append({"name": name, "unit": unit, "amount": num(r.get("amount")),
+                                          "qty": qty(num(r.get("amount"))), "sum": num(r.get("sum"))})
+                    found.sort(key=lambda x: x["name"].lower())
+                    return {"err": None, "name": stores.get(wanted, "Склад"), "rows": found, "total": sum(x["sum"] for x in found),
+                            "hint": "Название товара"}
+                per = {}
                 for r in rows:
-                    if r.get("store") == wanted:
-                        name, unit = product.get(r.get("product"), ("товар без названия", ""))
-                        found.append({"name": name, "unit": unit, "amount": num(r.get("amount")),
-                                      "qty": qty(num(r.get("amount"))), "sum": num(r.get("sum"))})
-                found.sort(key=lambda x: x["name"].lower())
-                return ui.render(STORE, "inventory", "Остатки", err=None, name=stores.get(wanted, "Склад"), rows=found,
-                                 total=sum(x["sum"] for x in found), hint="Название товара")
-            per = {}
-            for r in rows:
-                s = per.setdefault(r.get("store"), {"id": r.get("store") or "", "name": stores.get(r.get("store"), "Склад"),
-                                                    "sum": 0.0, "count": 0, "minus": 0})
-                s["sum"] += num(r.get("sum"))
-                s["count"] += 1
-                s["minus"] += num(r.get("amount")) < 0
-            found = sorted(per.values(), key=lambda s: s["name"].lower())
-            return ui.render(STORES, "inventory", "Склад", err=None, seg=stock_tabs("/inventory"), stores=found,
-                             total=sum(s["sum"] for s in found))
-        except Exception as e:
-            return ui.render(STORES, "inventory", "Склад", err=failed(e), seg=stock_tabs("/inventory"))
+                    s = per.setdefault(r.get("store"), {"id": r.get("store") or "", "name": stores.get(r.get("store"), "Склад"),
+                                                        "sum": 0.0, "count": 0, "minus": 0})
+                    s["sum"] += num(r.get("sum"))
+                    s["count"] += 1
+                    s["minus"] += num(r.get("amount")) < 0
+                found = sorted(per.values(), key=lambda s: s["name"].lower())
+                return {"err": None, "stores": found, "total": sum(s["sum"] for s in found)}
+            except Exception as e:
+                return {"err": failed(e), "stores": [], "rows": [], "name": "Склад", "total": 0}
+
+        if wanted:
+            return page(ONE_HEAD, STORE, "inventory", "Остатки", load, back="/inventory")
+        return page(STORES_HEAD, STORES, "inventory", "Склад", load, seg=stock_tabs("/inventory"))
