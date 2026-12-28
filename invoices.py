@@ -30,7 +30,7 @@ _caches = {}  # заведение -> справочники iiko
 PRICE_ALERT = 10.0  # % изменения цены, после которого показываем предупреждение
 
 UPLOAD = """<div class="ph"><h1>Накладные</h1></div>
-<nav class="tabseg"><a href="/invoices">Все накладные</a><a class="on" href="/invoices/new">Приход</a></nav>
+<nav class="tabseg"><a href="/invoices">Все накладные</a><a class="on" href="/invoices/new">Новая накладная</a></nav>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
 """ + ui.uploader("/recognize", "Читаю накладную…<br><small>обычно 10–30 секунд</small>", "/manual", "Ввести накладную вручную") + """"""
 

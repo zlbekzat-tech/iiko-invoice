@@ -23,7 +23,7 @@ def tabs(items, on):
 
 
 def invoice_tabs(on):
-    return tabs((("/invoices", "Все накладные"), ("/invoices/new", "Приход")), on)
+    return tabs((("/invoices", "Все накладные"), ("/invoices/new", "Новая накладная")), on)
 
 
 def stock_tabs(on):
