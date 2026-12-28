@@ -336,7 +336,7 @@ function open(title,items,current,search,done,extra){
 var back=el('div','pick-back'),box=el('div','pick-box'),head=el('div','pick-head'),x=el('button','', 'Закрыть'),list=el('div','pick-list'),q=el('input');
 x.type='button';head.appendChild(el('span','',title));head.appendChild(x);box.appendChild(head);
 if(extra){var add=el('button','pick-add','+ '+extra.text);add.type='button';add.addEventListener('click',function(){close();extra.run();});box.appendChild(add);}
-q.placeholder='Поиск';q.autocomplete='off';if(search)box.appendChild(q);box.appendChild(list);back.appendChild(box);document.body.appendChild(back);
+q.placeholder='Поиск';q.autocomplete='off';if(search)box.appendChild(q);box.appendChild(list);back.appendChild(box);(document.querySelector('dialog[open]')||document.body).appendChild(back);
 document.body.style.overflow='hidden';
 function close(){back.remove();document.body.style.overflow='';}
 function draw(){var f=q.value.trim().toLowerCase(),n=0,g='';list.textContent='';
