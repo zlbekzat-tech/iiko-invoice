@@ -74,12 +74,12 @@ def register(app, core):
         args = request.args.to_dict()
         args.setdefault("p", "c" if "from" in args else "m0")
         p, _, a, b = pnl.period(args)
-        source = "money" if args.get("src") == "money" else "articles" if args.get("src") == "articles" else "pnl"
+        source = "money" if args.get("src") == "money" else "list" if args.get("src") == "list" else "pnl"
         keep = [("acc", account), ("src", source)]
         last = b - pnl.timedelta(days=1)
         button = ui.period_button(ui.span(a, last), [(name, "/ledger?" + pnl.urlencode(keep + [("p", k)]), p == k) for k, name in pnl.PERIODS],
                                   "/ledger", a.isoformat(), last.isoformat(), keep + [("p", "c")])
-        back = {"money": "/finance?tab=money", "articles": "/finance?tab=articles&" + pnl.urlencode({"p": p, "from": a.isoformat(), "to": last.isoformat()})}.get(
+        back = {"money": "/finance?tab=money", "list": "/finance?tab=list&" + pnl.urlencode({"p": p, "from": a.isoformat(), "to": last.isoformat()})}.get(
             source, "/pnl?" + pnl.urlencode({"p": p, "from": a.isoformat(), "to": last.isoformat()}))
         rows, err = [], None
         try:

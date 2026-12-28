@@ -83,7 +83,7 @@ def balances():
 
 def PAGE():
     return """<div class="ph"><h1>Расходы</h1></div>
-<nav class="tabseg">{% for k, n in (('new','Новый расход'),('money','Денежные средства'),('list','Реестр расходов'),('articles','По статьям')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
+<nav class="tabseg">{% for k, n in (('new','Новый расход'),('money','Денежные средства'),('list','Реестр расходов')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 {% if view == 'new' %}<div class="card">
 <form method="post" action="/finance/expense/save" id="expense">{{ csrf() }}
@@ -103,17 +103,19 @@ def PAGE():
 /* пока создаётся статья, уже набранное в расходе не теряется */
 try{var v=JSON.parse(sessionStorage.getItem(K)||'null');if(v)names.forEach(function(n){if(v[n])f.elements[n].value=v[n];});sessionStorage.removeItem(K);}catch(e){}
 d.querySelector('form').addEventListener('submit',function(){var v={};names.forEach(function(n){v[n]=f.elements[n].value;});try{sessionStorage.setItem(K,JSON.stringify(v));}catch(e){}});})();</script>
-{% elif view == 'articles' %}{{ button }}<div class="card">{% for name, total in articles %}<a class="check" href="/ledger?{{ {'acc': name.split(' / ', 1)|last, 'src': 'articles', 'p': period[0], 'from': period[1], 'to': period[2]}|urlencode }}" style="color:inherit;text-decoration:none;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0">{{ name }}</div><b style="white-space:nowrap">{{ total|money }} ₸</b><span style="color:#bbb">›</span></a>{% else %}<p class="muted">За этот период расходов по статьям нет.</p>{% endfor %}</div>
 {% elif view == 'money' %}<div class="card">
 {% for r in balance or [] %}<a class="check" href="/ledger?{{ {'acc': r.name, 'src': 'money'}|urlencode }}" style="color:inherit;text-decoration:none"><div style="flex:1;min-width:0">{{ r.name }}</div><b>{{ r.sum|money }} ₸</b><span style="color:#bbb">›</span></a>{% endfor %}
 {% if balance %}<div class="check" style="border-top:1px solid var(--line);margin-top:6px;padding-top:12px;font-size:17px"><div style="flex:1"><b>Итого</b></div><b>{{ balance|sum(attribute='sum')|money }} ₸</b></div>{% endif %}</div>
-{% else %}<div class="card">
+{% else %}<div style="display:flex;flex-direction:column">
+<section>{{ button }}<div class="card">{% for name, total in articles %}<a class="check" href="/ledger?{{ {'acc': name.split(' / ', 1)|last, 'src': 'list', 'p': period[0], 'from': period[1], 'to': period[2]}|urlencode }}" style="color:inherit;text-decoration:none;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0">{{ name }}</div><b style="white-space:nowrap">{{ total|money }} ₸</b><span style="color:#bbb">›</span></a>{% else %}<p class="muted">За этот период расходов по статьям нет.</p>{% endfor %}</div></section>
+<section style="order:{{ -1 if expense_requests|selectattr('status', 'in', ('saved_local_only', 'sending', 'send_unknown'))|list else 1 }}"><h2>Записано с сайта</h2>
+<div class="card">
 {% if expense_requests %}<p><a class="btn sec full" href="/finance/expenses.xlsx">Скачать в Excel</a></p>
 {% for r in expense_requests %}<div class="check"><div style="flex:1;min-width:0"><b>{{ r.expense_account_name }}</b> · {{ r.amount|money }} ₸<br><small class="muted">{{ r.occurred_at[8:10] }}.{{ r.occurred_at[5:7] }} {{ r.occurred_at[11:16] }} · {{ r.financial_account_name }}{% if r.comment %} · {{ r.comment }}{% endif %}</small><br>
 {% if r.status == 'saved_local_only' %}<span class="pill warn">В iiko ещё нет</span><br><a class="btn sm" href="/finance/expense/{{ r.id }}/send">Отправить в iiko</a> <form method="post" action="/finance/expense/{{ r.id }}/done" style="display:inline">{{ csrf() }}<button class="btn sec sm">Внёс вручную</button></form> <form method="post" action="/finance/expense/{{ r.id }}/delete" style="display:inline" onsubmit="return confirm('Удалить запись?')">{{ csrf() }}<button class="btn sec sm">Удалить</button></form>
 {% elif r.status in ('sending', 'send_unknown') %}<span class="pill bad">Проверьте в iikoOffice</span><br><form method="post" action="/finance/expense/{{ r.id }}/found" style="display:inline">{{ csrf() }}<button class="btn sec sm">Проводка есть</button></form> <form method="post" action="/finance/expense/{{ r.id }}/missing" style="display:inline" onsubmit="return confirm('Точно нет в iikoOffice? Иначе будет двойная проводка.')">{{ csrf() }}<button class="btn sec sm">Проводки нет</button></form>
 {% else %}<span class="pill ok">{{ {'iiko_draft': 'Акт создан в iiko', 'sent': 'Отправлено в iiko'}.get(r.status, 'Отмечен как внесённый вручную') }}</span>{% if r.status == 'entered' %} <form method="post" action="/finance/expense/{{ r.id }}/undo" style="display:inline">{{ csrf() }}<button class="btn sec sm">Отменить отметку</button></form>{% endif %}{% endif %}</div></div>{% endfor %}
-{% else %}<p class="muted">Пока нет расходов.</p>{% endif %}</div>{% endif %}"""
+{% else %}<p class="muted">Пока нет расходов.</p>{% endif %}</div></section></div>{% endif %}"""
 
 
 PREVIEW = """<p><a href="/finance?tab=list">← Назад</a></p><div class="ph"><h1>Отправить в iiko</h1><p>Проверьте проводку. Отменить с сайта нельзя, только удалить в iikoOffice.</p></div>
@@ -135,10 +137,11 @@ def register(app):
         import db
         datetime_local = dt.now(ZoneInfo("Asia/Almaty")).strftime("%Y-%m-%dT%H:%M")
         err, balance, chart_accounts, money_list, expense_requests = None, [], [], [], []
-        tab = request.args.get("tab") if request.args.get("tab") in ("money", "list", "articles") else "new"
+        tab = request.args.get("tab") if request.args.get("tab") in ("money", "list") else "new"
         button, articles, period = "", [], ()
         try:
-            if tab == "articles":
+            if tab == "list":
+                expense_requests = db.q("SELECT * FROM finance_expense_requests ORDER BY occurred_at DESC LIMIT 100")
                 import iiko_invoice
                 import pnl
                 args = request.args.to_dict()
@@ -146,12 +149,10 @@ def register(app):
                 p, _, a, b = pnl.period(args)
                 last = b - timedelta(days=1)
                 period = (p, a.isoformat(), last.isoformat())
-                button = ui.period_button(ui.span(a, last), [(n, f"/finance?tab=articles&p={k}", p == k) for k, n in pnl.PERIODS],
-                                          "/finance", period[1], period[2], [("tab", "articles"), ("p", "c")])
+                button = ui.period_button(ui.span(a, last), [(n, f"/finance?tab=list&p={k}", p == k) for k, n in pnl.PERIODS],
+                                          "/finance", period[1], period[2], [("tab", "list"), ("p", "c")])
                 totals = pnl.fetch(iiko_invoice, [(a, b)])[0]["EXPENSES"]
                 articles = sorted(((k, v) for k, v in totals.items() if abs(v) > 0.005), key=lambda x: -abs(x[1]))
-            elif tab == "list":
-                expense_requests = db.q("SELECT * FROM finance_expense_requests ORDER BY occurred_at DESC LIMIT 100")
             elif tab == "money":
                 balance = balances()
                 if not balance:
