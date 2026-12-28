@@ -56,7 +56,7 @@ PREVIEW = """<p><a href="/shifts/{{ sid }}/accept">← Изменить</a></p><
 <details class="card"><summary>Что уйдёт в iiko (JSON)</summary><pre style="overflow:auto;font-size:12px;white-space:pre-wrap">{{ payload_text }}</pre></details>
 {% if allow %}<form method="post" action="/shifts/{{ sid }}/accept/send" data-busy="Принимаю смену в iiko…">{{ csrf() }}<textarea name="payload" hidden>{{ payload_json }}</textarea>
 <label style="display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--text);font-weight:500"><input type="checkbox" name="confirm" value="1" style="width:24px;height:24px;min-height:0;margin:0">Проверил(а): приём создаст проводки в iiko по этой смене.</label>
-<button class="btn full" style="margin-top:12px" type="submit">Принять смену в iiko</button></form>{% endif %}"""
+<button class="btn full" style="margin-top:12px" type="submit">Принять смену</button></form>{% endif %}"""
 
 RESULT = """<div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:54px">{{ mark(ok, 64) }}</div><h2 style="margin-top:10px">{{ heading }}</h2>
 {% for t in lines %}<p>{{ t }}</p>{% endfor %}<div style="display:grid;gap:10px;margin-top:16px"><a class="btn" href="/shifts/{{ sid }}">К смене</a>
@@ -363,7 +363,7 @@ def register(app, core):
         if ok:
             for k, f in (("acc_short", "accountShortageId"), ("ca_short", "counteragentShortageId"), ("acc_surplus", "accountSurplusId"), ("ca_surplus", "counteragentSurplusId")):
                 kv_set(k, payload.get(f) or "")
-            return page(RESULT, sid=sid, ok=True, heading="Смена принята в iiko", lines=[f"Статус документа: {res.get('status')}", "Откройте смену в iiko Office и сверьте проводки."])
+            return page(RESULT, sid=sid, ok=True, heading="Смена принята", lines=[f"Статус документа: {res.get('status')}", "Откройте смену в iiko Office и сверьте проводки."])
         return page(RESULT, sid=sid, ok=False, heading="iiko не принял документ", lines=lines[:10] or [f"HTTP {r.status_code}"])
 
     @app.post("/shifts/<sid>/accept/auto")

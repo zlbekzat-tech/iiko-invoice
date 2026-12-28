@@ -12,7 +12,7 @@ import db
 import ui
 
 REVIEW = {"new": "Новая", "review": "На проверке", "approved": "Проверена", "rejected": "Отклонена"}
-IIKO_STATUS = {"ACCEPTED": ("Принята в iiko", "ok"), "UNACCEPTED": ("Не принята в iiko", "warn"), "OPEN": ("Открыта", "")}
+IIKO_STATUS = {"ACCEPTED": ("Принята", "ok"), "UNACCEPTED": ("Не принята", "warn"), "OPEN": ("Открыта", "")}
 KINDS = {"article": "Статьи расходов", "account": "Финансовые счета", "counterparty": "Контрагенты"}
 
 
@@ -258,7 +258,7 @@ def register(app, core):
                   ("Внесения", num(s, "payIn")), ("Изъятия, всего", payout_total), ("Остаток кассы", num(s, "cashRemain")), ("Расхождение", num(s, "cashDiff")),
                   ("Статус в iiko", IIKO_STATUS.get(s.get("sessionStatus"), (str(s.get("sessionStatus") or "—"),))[0])]
         if s.get("acceptDate"):
-            fields.append(("Принята в iiko", ui.when(s.get("acceptDate"))))
+            fields.append(("Принята", ui.when(s.get("acceptDate"))))
         diff, unalloc = num(s, "cashDiff"), max(payout - allocated, 0.0)
         checks = [(abs(diff) < 0.005, "Расхождения по кассе нет" if abs(diff) < 0.005 else f"Расхождение по кассе: {ui.money(diff)}"),
                   (unalloc < 0.005, "Изъятия разнесены по статьям" if unalloc < 0.005 else f"Не разнесено изъятий: {ui.money(unalloc)}"),

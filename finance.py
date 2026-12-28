@@ -370,7 +370,7 @@ def register(app):
             record = iiko_post.send(row)
             status = "sent"
             _cache.pop("balances", None)
-            ui.flash("ok", "Проведено в iiko.")
+            ui.flash("ok", "Проведено.")
         except iiko_post.Rejected as exc:
             status = "saved_local_only"
             ui.flash("err", ui.scrub(exc)[:300])
