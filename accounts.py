@@ -109,6 +109,7 @@ body.bare .wrap{padding:0 24px!important;min-height:100dvh;display:flex;flex-dir
 .lg .box input{display:block;width:100%;border:0!important;border-radius:0!important;outline:0!important;background:#fff;padding:0 18px;min-height:56px;font-size:16px}
 .lg .box input+input{border-top:1px solid #e2e2e2!important}
 .lg .box input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset}
+.lg .box input:-webkit-autofill::first-line{font-family:Inter,-apple-system,"Segoe UI",sans-serif;font-size:16px}
 .lg button{width:100%;height:56px;border-radius:16px;font-size:15px;margin-top:12px}
 .hero+.note{margin:28px 0 -32px}
 </style>
