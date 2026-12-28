@@ -105,12 +105,12 @@ PAGE = """<style>.undo{display:inline-flex;align-items:center;justify-content:ce
 <div style="min-width:0;flex:1"><b>{{ r.date }}{% if r.time %} {{ r.time }}{% endif %}</b>
 <br><small class="muted">{{ r.kind }}{% if r.doc %} № {{ r.doc }}{% endif %}{% if r.other %}<br>{{ r.other }}{% endif %}{% if r.comment %}<br>{{ r.comment }}{% endif %}</small></div>
 <div style="text-align:right;white-space:nowrap"><div class="num">{{ r.sum|money }}</div>
-{% if r.state in ('sent', 'send_unknown') and allow %}<form method="post" action="/finance/expense/{{ r.own }}/cancel" data-busy="Отменяю проводку…" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="next" value="{{ here }}"><button class="undo" aria-label="Отменить" title="Отменить"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H10"/></svg></button></form>
+{% if r.state in ('sent', 'send_unknown') and allow %}<form method="post" action="/finance/expense/{{ r.own }}/cancel" data-busy="" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="next" value="{{ here }}"><button class="undo" aria-label="Отменить" title="Отменить"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H10"/></svg></button></form>
 {% elif r.state == 'cancelled' %}<span class="pill">Отменено</span>{% elif r.state in ('cancelling', 'cancel_unknown') %}<span class="pill bad">Проверьте в iikoOffice</span>{% endif %}</div></div>{% else %}<p class="muted">За этот период проводок нет.</p>{% endfor %}
 {% if count > rows|length %}<p class="muted">Показаны последние {{ rows|length }}. Чтобы увидеть остальные, выберите период короче.</p>{% endif %}</div>{% endif %}
 {% if targets and rows %}<div style="height:90px"></div><div class="movebar" id="bar" hidden><div><small id="cnt"></small><b id="tot"></b></div><button type="button" class="btn" id="give">Выдать деньги</button></div>
 <dialog class="sheet" id="movedlg"><h2>Выдать деньги</h2><p class="muted" id="what"></p>
-<form method="post" action="/finance/move" id="move" data-busy="Провожу в iiko…">{{ csrf() }}{{ once() }}<input type="hidden" name="next" value="{{ here }}"><input type="hidden" name="source" value="{{ account }}">
+<form method="post" action="/finance/move" id="move" data-busy="">{{ csrf() }}{{ once() }}<input type="hidden" name="next" value="{{ here }}"><input type="hidden" name="source" value="{{ account }}">
 <label>Корр. счет<select name="target" required><option value="">Выберите счёт</option>{% for group, items in targets %}<optgroup label="{{ group }}">{% for a in items %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
 <label style="margin-top:12px">Дата и время<input type="datetime-local" name="occurred_at" value="{{ now }}" required></label>
 <label style="margin-top:12px">Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>

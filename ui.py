@@ -331,7 +331,7 @@ document.querySelectorAll('form[data-busy]').forEach(function(f){f.addEventListe
 /* один раз на отправку: окно закрываем, чтобы загрузка не оказалась за ним, повторное нажатие не проходит */
 window.addEventListener('submit',function(e){var f=e.target;if(e.defaultPrevented||(f.getAttribute('method')||'').toLowerCase()!=='post')return;
 if(f.dataset.sent){e.preventDefault();return;}f.dataset.sent='1';
-var d=f.closest('dialog');if(d){d.close();if(!f.dataset.busy){document.getElementById('busyText').textContent='Сохраняю…';b.classList.add('on');}}});
+var d=f.closest('dialog');if(d){d.close();if(!f.hasAttribute('data-busy')){document.getElementById('busyText').textContent='';b.classList.add('on');}}});
 window.addEventListener('pageshow',function(){b.classList.remove('on');document.querySelectorAll('form[data-sent]').forEach(function(f){delete f.dataset.sent;});});})();
 document.querySelectorAll('.tabs a,.dnav a').forEach(function(a){a.addEventListener('click',function(e){
 if(e.metaKey||e.ctrlKey||e.shiftKey)return;

@@ -120,7 +120,7 @@ def PAGE():
 <nav class="tabseg">{% for k, n in (('new','Операция'),('list','План счетов')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 {% if view == 'new' %}<div class="card">
-<form method="post" action="/finance/expense/save" id="expense" data-busy="Провожу в iiko…">{{ csrf() }}{{ once() }}
+<form method="post" action="/finance/expense/save" id="expense" data-busy="">{{ csrf() }}{{ once() }}
 <label>Дата и время проводки<input type="datetime-local" name="occurred_at" value="{{ datetime_local }}" required></label>
 <label style="display:block;margin-top:14px">Откуда<select name="financial_account_id" required><option value="">Выберите счёт</option>{% for a in money_list %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
 <label style="display:block;margin-top:14px">Куда<select name="expense_account_id" required data-add="article" data-add-text="Новый счёт"><option value="">Выберите счёт или статью</option><optgroup label="Денежные счета">{% for a in money_list %}<option value="{{ a.id }}" {{ 'selected' if a.id == picked }}>{{ a.name }}</option>{% endfor %}</optgroup><optgroup label="Статьи расходов">{% for a in chart_accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == picked }}>{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</optgroup></select></label>
