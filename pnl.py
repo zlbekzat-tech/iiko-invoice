@@ -11,18 +11,43 @@ import ui
 TYPES = [("INCOME", "Выручка"), ("COST_OF_GOODS_SOLD", "Себестоимость"), ("EXPENSES", "Расходы")]
 PERIODS = [("m1", "Прошлый месяц"), ("m0", "Этот месяц"), ("q", "3 месяца"), ("y", "С начала года")]
 
-PAGE = """<div class="ph"><h1>Прибыли и убытки</h1><p>{{ label }}: {{ a.strftime('%d.%m.%Y') }} — {{ last.strftime('%d.%m.%Y') }}. Проводки iiko.</p></div>
+MONTHS = ("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
+
+
+def span(a, b):
+    """«1 – 28 декабря 2026»."""
+    end = f"{b.day} {MONTHS[b.month - 1]} {b.year}"
+    if a == b:
+        return end
+    if (a.year, a.month) == (b.year, b.month):
+        return f"{a.day} – {end}"
+    start = f"{a.day} {MONTHS[a.month - 1]}" + ("" if a.year == b.year else f" {a.year}")
+    return f"{start} – {end}"
+
+
+PAGE = """<style>
+.kpi{margin:0 0 14px;border:1px solid #ececec;border-radius:20px;padding:4px 16px}
+.kpi>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #eee}.kpi>div:last-child{border:0}
+.kpi span{font-size:14px;color:#666;font-weight:500}.kpi span small{display:block;font-size:12px;color:#999}
+.kpi b{font-size:19px;white-space:nowrap;font-variant-numeric:tabular-nums}.kpi .main{display:block;padding:16px 0}.kpi .main b{display:block;font-size:32px;margin-top:2px}
+.ph~.when{display:flex;align-items:center;gap:6px;width:auto;min-height:0;margin:2px 0 14px;padding:6px 2px;background:none;border:0;box-shadow:none;color:#151515;font-family:inherit;font-size:18px;font-weight:700;cursor:pointer}
+</style>
+<div class="ph"><h1>Прибыли и убытки</h1></div>
 <div class="chips">{% for k,l in periods %}<a class="chip {{ 'on' if k == p }}" href="/pnl?p={{ k }}">{{ l }}</a>{% endfor %}</div>
-<details class="card"><summary>Другой период</summary><form class="row" method="get" style="margin-top:10px"><input type="hidden" name="p" value="c">
-<label>С<input type="date" name="from" value="{{ a.isoformat() }}"></label><label>По<input type="date" name="to" value="{{ last.isoformat() }}"></label><button>Показать</button></form></details>
+<button type="button" class="when" id="own">{{ when }}<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+<form class="row" method="get" id="range" style="margin-bottom:14px" hidden><input type="hidden" name="p" value="c">
+<label>С<input type="date" name="from" value="{{ a.isoformat() }}"></label><label>По<input type="date" name="to" value="{{ last.isoformat() }}"></label><button>Показать</button></form>
+<script>document.getElementById('own').addEventListener('click',function(e){var f=document.getElementById('range');f.hidden=!f.hidden;});</script>
+
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
-<div class="grid"><div class="card metric"><small>Выручка</small><b>{{ t.income|money0 }}</b></div><div class="card metric"><small>Валовая прибыль</small><b>{{ t.gross|money0 }}</b><small>{{ t.gross_pct }}% выручки</small></div>
-<div class="card metric"><small>Чистая прибыль</small><b>{{ t.net|money0 }}</b><small>{{ t.net_pct }}% выручки</small></div><div class="card metric"><small>Food cost</small><b>{{ t.food_pct }}%</b><small>себестоимость к выручке</small></div></div>
+<div class="kpi"><div class="main"><span>Выручка</span><b>{{ t.income|money0 }} ₸</b></div>
+<div><span>Валовая прибыль<small>{{ t.gross_pct }}% выручки</small></span><b>{{ t.gross|money0 }} ₸</b></div>
+<div><span>Чистая прибыль<small>{{ t.net_pct }}% выручки</small></span><b>{{ t.net|money0 }} ₸</b></div>
+<div><span>Food cost<small>себестоимость к выручке</small></span><b>{{ t.food_pct }}%</b></div></div>
 <div class="card">{% for r in rows %}<div style="display:flex;justify-content:space-between;gap:12px;padding:{{ '12px 0' if r.kind != 'line' else '8px 0' }};border-bottom:1px solid var(--line);{{ 'font-size:17px;' if r.kind == 'result' }}">
 <div style="min-width:0;padding-left:{{ '14px' if r.kind == 'line' else '0' }}"><span style="{{ 'font-weight:700' if r.kind != 'line' }}">{{ r.label }}</span><br><small class="muted">{{ r.sub }}</small></div>
 <div class="num" style="{{ 'font-weight:700' if r.kind != 'line' }}">{{ r.cur|money0 }}</div></div>{% endfor %}</div>
-<a class="btn sec full" href="/pnl.xlsx?p={{ p }}&from={{ a.isoformat() }}&to={{ last.isoformat() }}">Скачать в Excel</a>
-<p class="muted" style="margin:14px 4px"><small>Сравнение: предыдущий период такой же длины ({{ pa.strftime('%d.%m.%Y') }} — {{ plast.strftime('%d.%m.%Y') }}). Проценты считаются от выручки периода.</small></p>{% endif %}"""
+<a class="btn sec full" href="/pnl.xlsx?p={{ p }}&from={{ a.isoformat() }}&to={{ last.isoformat() }}">Скачать в Excel</a>{% endif %}"""
 
 
 def add_months(d, n):
@@ -86,10 +111,7 @@ def build(cur, prev):
     income = tot["INCOME"]
 
     def sub(c, p):
-        s = f"{pct(c, income)}% выручки" if income else ""
-        if p:
-            s += f" · было {ui.money0(p)} ({(c - p) / abs(p) * 100:+.0f}%)"
-        return s.strip(" ·")
+        return f"{pct(c, income)}% выручки" if income else ""
 
     rows = []
 
@@ -131,7 +153,7 @@ def register(app, core):
         except Exception as e:
             err, ctx = "Не удалось получить отчёт из iiko: " + ui.scrub(e)[:300], {"p": p, "label": label, "a": a, "last": b - timedelta(days=1),
                                                                                   "pa": a, "plast": a, "rows": [], "t": {}}
-        return ui.render(PAGE, "pnl", "Прибыли и убытки", periods=PERIODS, err=err, **ctx)
+        return ui.render(PAGE, "pnl", "Прибыли и убытки", periods=PERIODS, err=err, when=span(ctx["a"], ctx["last"]), **ctx)
 
     @app.get("/pnl.xlsx")
     def pnl_xlsx():
@@ -140,7 +162,7 @@ def register(app, core):
         ctx = prepare()
         wb = Workbook()
         ws = wb.active
-        ws.title = "ОПиУ"
+        ws.title = "Прибыли и убытки"
         ws.append([f"Отчёт о прибылях и убытках: {ctx['a'].strftime('%d.%m.%Y')} — {ctx['last'].strftime('%d.%m.%Y')}"])
         ws["A1"].font = Font(bold=True, size=13)
         ws.append([])

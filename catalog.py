@@ -13,7 +13,8 @@ import tenant
 import ui
 
 _cache = {}
-TYPES = {"GOODS": "Товар", "DISH": "Блюдо"}
+TYPES = {"GOODS": "Товар", "DISH": "Блюдо", "PREPARED": "Заготовка", "MODIFIER": "Модификатор", "SERVICE": "Услуга"}
+RECIPE = ("DISH", "PREPARED", "MODIFIER")  # у этих видов бывает техкарта
 # эти поля берутся как у соседей по группе: так же, как iikoOffice подставляет их в новую карточку
 COPIED = ("taxCategory", "category", "accountingCategory", "cookingPlaceType", "placeType", "useBalanceForSell")
 
@@ -71,7 +72,7 @@ def parse(form, data):
     for p in data["products"]:
         by_name.setdefault(core.norm(p.get("name")), p)
     items = []
-    if kind == "DISH":
+    if kind in RECIPE:
         for ing, amount, out in zip(form.getlist("ing"), form.getlist("amount"), form.getlist("out")):
             if not ing.strip() and not amount.strip():
                 continue
@@ -89,7 +90,7 @@ def parse(form, data):
     words = {w for w in core.norm(name).split() if len(w) > 3}
     similar = [p["name"] for p in data["products"] if words and words <= set(core.norm(p.get("name")).split())][:6]
     return {"type": kind, "name": name, "unit": unit, "unit_name": units.get(unit, ""), "parent": parent,
-            "parent_name": groups.get(parent, "без группы"), "price": price, "items": items, "similar": similar}, errors
+            "parent_name": groups.get(parent, "без группы"), "price": price, "in_menu": form.get("in_menu") == "1", "items": items, "similar": similar}, errors
 
 
 def defaults(draft, products):
@@ -108,7 +109,7 @@ def defaults(draft, products):
 
 def payload(draft, products):
     body = {**defaults(draft, products), "name": draft["name"], "type": draft["type"], "mainUnit": draft["unit"],
-            "defaultSalePrice": draft["price"], "defaultIncludedInMenu": draft["price"] > 0}
+            "defaultSalePrice": draft["price"], "defaultIncludedInMenu": draft["in_menu"]}
     if draft["parent"]:
         body["parent"] = draft["parent"]
     return body
@@ -156,17 +157,17 @@ def create(iiko_cls, draft, products):
         return pid, None
 
 
-FORM = """<div class="ph"><h1>Добавить</h1><p>Новый товар или блюдо в номенклатуру iiko.</p></div>
+FORM = """<div class="ph"><h1>Добавить</h1></div>
 {% for e in errors %}<div class="note err">{{ e }}</div>{% endfor %}
 {% if not allow %}<div class="note warn">Запись в iiko для этого заведения выключена.</div>{% endif %}
 <form method="post" action="/add/preview" id="addform" data-busy="Проверяю…">{{ csrf() }}
 <div class="card">
-<label>Что добавляем<select name="type" id="type"><option value="GOODS" {{ 'selected' if f.get('type') != 'DISH' }}>Товар (продукт для склада)</option><option value="DISH" {{ 'selected' if f.get('type') == 'DISH' }}>Блюдо (продаётся на кассе)</option></select></label>
-<label>Название<input name="name" required maxlength="120" value="{{ f.get('name', '') }}" autocomplete="off"></label>
-<label>Группа<select name="parent"><option value="">Без группы</option>{% for id, n in groups %}<option value="{{ id }}" {{ 'selected' if f.get('parent') == id }}>{{ n }}</option>{% endfor %}</select></label>
-<label>Единица измерения<select name="unit" id="unit" required><option value="">Выберите</option>{% for u in units %}<option value="{{ u.id }}" data-n="{{ u.name }}" {{ 'selected' if f.get('unit') == u.id }}>{{ u.name }}</option>{% endfor %}</select></label>
-<label>Цена продажи, ₸<input name="price" inputmode="decimal" value="{{ f.get('price', '') }}" placeholder="0"></label>
-<p class="muted">С ценой карточка попадёт в меню всех точек продаж.</p>
+<label>Тип номенклатуры<select name="type" id="type">{% for k, n in types.items() %}<option value="{{ k }}" {{ 'selected' if f.get('type', 'GOODS') == k }}>{{ n }}</option>{% endfor %}</select></label>
+<label style="margin-top:14px">Название<input name="name" required maxlength="120" value="{{ f.get('name', '') }}" autocomplete="off"></label>
+<label style="margin-top:14px">Группа<select name="parent"><option value="">Без группы</option>{% for id, n in groups %}<option value="{{ id }}" {{ 'selected' if f.get('parent') == id }}>{{ n }}</option>{% endfor %}</select></label>
+<label style="margin-top:14px">Единица измерения<select name="unit" id="unit" required><option value="">Выберите</option>{% for u in units %}<option value="{{ u.id }}" data-n="{{ u.name }}" {{ 'selected' if f.get('unit') == u.id }}>{{ u.name }}</option>{% endfor %}</select></label>
+<label style="margin-top:14px">Цена продажи, ₸<input name="price" inputmode="decimal" value="{{ f.get('price', '') }}" placeholder="0"></label>
+<label style="display:flex;align-items:center;gap:10px;margin-top:16px;font-size:15px;font-weight:500;text-transform:none;letter-spacing:0;color:#151515"><input type="checkbox" name="in_menu" value="1" {{ 'checked' if f.get('in_menu') }} style="width:22px;height:22px;min-height:0;margin:0;-webkit-appearance:checkbox;appearance:auto">Добавить в меню всех точек продаж</label>
 </div>
 <div class="card" id="recipe"><h2>Техкарта на 1 единицу</h2>
 <p class="muted">Количество пишите в единицах ингредиента: 200 г = 0,2 кг.</p>
@@ -180,7 +181,7 @@ FORM = """<div class="ph"><h1>Добавить</h1><p>Новый товар ил
 <script>
 (function(){
 var units={{ unit_of|tojson }},type=document.getElementById('type'),recipe=document.getElementById('recipe'),rows=document.getElementById('rows'),unit=document.getElementById('unit');
-function show(){recipe.style.display=type.value==='DISH'?'':'none';if(!unit.value){var want=type.value==='DISH'?'порц':'кг';for(var i=0;i<unit.options.length;i++){if((unit.options[i].dataset.n||'').toLowerCase()===want){unit.selectedIndex=i;break}}}}
+function show(){recipe.style.display=['DISH','PREPARED','MODIFIER'].indexOf(type.value)>=0?'':'none';if(!unit.value){var want=type.value==='DISH'?'порц':(type.value==='GOODS'||type.value==='PREPARED'?'кг':'шт');for(var i=0;i<unit.options.length;i++){if((unit.options[i].dataset.n||'').toLowerCase()===want){unit.selectedIndex=i;break}}}}
 type.addEventListener('change',function(){unit.value='';show()});show();
 rows.addEventListener('input',function(e){if(e.target.name==='ing'){var u=units[e.target.value];e.target.parentNode.querySelector('.unit').textContent=u?'единица: '+u:''}});
 document.getElementById('more').addEventListener('click',function(){var n=rows.lastElementChild.cloneNode(true);n.querySelectorAll('input').forEach(function(i){i.value=''});n.querySelector('.unit').textContent='';rows.appendChild(n)});
@@ -192,8 +193,8 @@ PREVIEW = """<div class="ph"><h1>Проверьте</h1><p>После отпра
 <div class="card"><div class="check"><div style="flex:1">{{ types[d.type] }}</div><b>{{ d.name }}</b></div>
 <div class="check"><div style="flex:1">Группа</div><b>{{ d.parent_name }}</b></div>
 <div class="check"><div style="flex:1">Единица</div><b>{{ d.unit_name }}</b></div>
-<div class="check"><div style="flex:1">Цена</div><b>{% if d.price %}{{ d.price|money }} ₸, в меню{% else %}нет, не в меню{% endif %}</b></div></div>
-{% if d.type == 'DISH' %}<div class="card"><h2>Техкарта</h2>{% for i in d['items'] %}<div class="check"><div style="flex:1;min-width:0">{{ i.name }}</div><b>{{ i.amount }} {{ i.unit }}{% if i.out != i.amount %} → {{ i.out }}{% endif %}</b></div>{% else %}<p class="muted">Без техкарты: продукты со склада списываться не будут.</p>{% endfor %}</div>{% endif %}
+<div class="check"><div style="flex:1">Цена</div><b>{% if d.price %}{{ d.price|money }} ₸{% else %}нет{% endif %}</b></div><div class="check"><div style="flex:1">В меню</div><b>{{ 'да' if d.in_menu else 'нет' }}</b></div></div>
+{% if d.type in ('DISH', 'PREPARED', 'MODIFIER') %}<div class="card"><h2>Техкарта</h2>{% for i in d['items'] %}<div class="check"><div style="flex:1;min-width:0">{{ i.name }}</div><b>{{ i.amount }} {{ i.unit }}{% if i.out != i.amount %} → {{ i.out }}{% endif %}</b></div>{% else %}<p class="muted">Без техкарты: продукты со склада списываться не будут.</p>{% endfor %}</div>{% endif %}
 <form method="post" action="/add/save" data-busy="Создаю в iiko…">{{ csrf() }}<input type="hidden" name="token" value="{{ token }}">
 {% for k, v in f %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <button class="btn full" type="submit">Создать в iiko</button></form>
@@ -209,7 +210,7 @@ def register(app, iiko_mod):
         rows += [("", "", "")] * max(0, 3 - len(rows))
         return ui.render(FORM, "add", "Добавить", errors=list(errors), f=form or {}, rows=rows, ingredients=ingredients,
                          unit_of={p["name"]: p["unit"] for p in ingredients}, groups=group_names(data["groups"]),
-                         units=sorted(data["units"], key=lambda u: (u.get("name") or "").lower()), allow=tenant.can_write())
+                         types=TYPES, units=sorted(data["units"], key=lambda u: (u.get("name") or "").lower()), allow=tenant.can_write())
 
     def fail(exc):
         print("CATALOG error", ui.scrub(exc)[:300], flush=True)

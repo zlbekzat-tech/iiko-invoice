@@ -26,7 +26,7 @@ TABS = [("desk", "/desk", "Стол"), ("shifts", "/shifts", "Смены"), ("in
         ("inventory", "/inventory", "Инвентаризация"),
         ("menu", "/menu", "Профиль")]
 DNAV = [("desk", "/desk", "Рабочий стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
-        ("inventory", "/inventory", "Инвентаризация"), ("add", "/add", "Добавить"), ("finance", "/finance", "Расходы"), ("control", "/audit-check", "Опасные операции"), ("pnl", "/pnl", "ОПиУ"),
+        ("inventory", "/inventory", "Инвентаризация"), ("add", "/add", "Добавить"), ("finance", "/finance", "Расходы"), ("control", "/audit-check", "Опасные операции"), ("pnl", "/pnl", "Прибыли и убытки"),
         ("phone", "/phone", "Как на телефоне")]
 
 BASE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
@@ -285,6 +285,11 @@ input[type=number]{-moz-appearance:textfield}input[type=number]::-webkit-inner-s
 .pick-list{overflow-y:auto;overscroll-behavior:contain;flex:1;padding-bottom:env(safe-area-inset-bottom)}
 .pick-list button{display:flex;width:100%;justify-content:space-between;text-align:left;min-height:50px;padding:10px 4px;background:none!important;color:#151515;border-bottom:1px solid #eee;border-radius:0;font-size:15px;font-weight:500}
 .pick-list button.on{font-weight:700}.pick-list button.on:after{content:"✓"}
+.pick-box .pick-add{flex:none;justify-content:flex-start;background:#f2f2f2!important;color:#151515;margin-bottom:8px;border-radius:12px;font-size:15px}
+dialog.sheet{width:min(440px,calc(100vw - 32px));border:0;border-radius:22px;padding:20px;color:#151515}dialog.sheet::backdrop{background:#0006}
+.tabseg{display:flex;gap:2px;padding:4px;margin:0 0 16px;background:#f2f2f2;border-radius:14px}
+.tabseg a{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;min-height:40px;padding:4px;border-radius:11px;color:#666;text-decoration:none;font-size:12.5px;font-weight:600;line-height:1.2}
+.tabseg a.on{background:#fff;color:#151515;box-shadow:0 1px 4px #0000001a}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk">{{ wordmark|safe }}</a>
 <nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places">{{ place_name() }} ▾</a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
@@ -301,9 +306,10 @@ if(e.metaKey||e.ctrlKey||e.shiftKey)return;
 a.parentNode.querySelectorAll('a').forEach(function(x){x.classList.remove('on');});a.classList.add('on');});});
 (function(){
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-function open(title,items,current,search,done){
+function open(title,items,current,search,done,extra){
 var back=el('div','pick-back'),box=el('div','pick-box'),head=el('div','pick-head'),x=el('button','', 'Закрыть'),list=el('div','pick-list'),q=el('input');
 x.type='button';head.appendChild(el('span','',title));head.appendChild(x);box.appendChild(head);
+if(extra){var add=el('button','pick-add','+ '+extra.text);add.type='button';add.addEventListener('click',function(){close();extra.run();});box.appendChild(add);}
 q.placeholder='Поиск';q.autocomplete='off';if(search)box.appendChild(q);box.appendChild(list);back.appendChild(box);document.body.appendChild(back);
 document.body.style.overflow='hidden';
 function close(){back.remove();document.body.style.overflow='';}
@@ -319,7 +325,8 @@ function show(){var o=s.options[s.selectedIndex];t.textContent=o?o.text:'Выб�
 s.classList.add('sel-native');s.tabIndex=-1;s.parentNode.insertBefore(b,s.nextSibling);s.addEventListener('change',show);show();
 b.addEventListener('click',function(e){e.preventDefault();
 var items=Array.prototype.filter.call(s.options,function(o){return o.value;}).map(function(o){return {value:o.value,text:o.text};});
-open(title(s,'Выберите'),items,s.value,items.length>8,function(v){s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}));});});});};
+var extra=s.dataset.add&&{text:s.dataset.addText,run:function(){var d=document.getElementById(s.dataset.add);d.showModal();}};
+open(title(s,'Выберите'),items,s.value,items.length>8,function(v){s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}));},extra);});});};
 window.enhanceSelects(document);
 function own(i){if(i&&i.tagName==='INPUT'&&i.getAttribute('list')){i.dataset.list=i.getAttribute('list');i.removeAttribute('list');i.inputMode='none';}return i&&i.dataset&&i.dataset.list;}
 document.addEventListener('focusin',function(e){own(e.target);});

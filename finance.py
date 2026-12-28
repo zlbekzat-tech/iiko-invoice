@@ -83,37 +83,39 @@ def balances():
 
 def PAGE():
     return """<div class="ph"><h1>Расходы</h1></div>
+<nav class="tabseg">{% for k, n in (('new','Новый расход'),('money','Денежные средства'),('list','Реестр расходов')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
-<div class="card"><h2>Новый расход</h2>
-<form method="post" action="/finance/expense/save">{{ csrf() }}
-<label style="display:block;margin-top:14px">Дата и время проводки<input type="datetime-local" name="occurred_at" value="{{ datetime_local }}" required></label>
+{% if view == 'new' %}<div class="card">
+<form method="post" action="/finance/expense/save" id="expense">{{ csrf() }}
+<label>Дата и время проводки<input type="datetime-local" name="occurred_at" value="{{ datetime_local }}" required></label>
 <label style="display:block;margin-top:14px">Откуда деньги<select name="financial_account_id" required><option value="">Выберите счёт</option>{% for a in money_list %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
-<label style="display:block;margin-top:14px">Статья расхода<select name="expense_account_id" required><option value="">Выберите статью</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
+<label style="display:block;margin-top:14px">Статья расхода<select name="expense_account_id" required data-add="article" data-add-text="Новая статья расхода"><option value="">Выберите статью</option>{% for a in chart_accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == picked }}>{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
 <label style="display:block;margin-top:14px">Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
 <label style="display:block;margin-top:14px">Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
-<button class="btn full" style="margin-top:12px">Сохранить расход</button></form>
-<p class="muted">Расход сначала сохраняется в списке ниже. В iiko он уходит только по кнопке «Отправить в iiko».</p></div>
-<div class="card"><h2>Остатки по счетам</h2>
-{% if balance %}{% for r in balance %}<div class="check"><div style="flex:1;min-width:0">{{ r.name }}</div><b>{{ r.sum|money }} ₸</b></div>{% endfor %}
-<p class="muted">По учёту iiko. С выпиской банка может не совпадать.</p>
-{% else %}<a class="btn sec full" href="/finance?balances=1">Показать остатки</a>{% endif %}</div>
-<div class="card"><h2>Записанные расходы</h2>
+<button class="btn full" style="margin-top:16px">Сохранить расход</button></form></div>
+<dialog class="sheet" id="article"><h2>Новая статья расхода</h2>
+<form method="post" action="/finance/chart/create">{{ csrf() }}
+<label>Название статьи<input name="name" required maxlength="120" placeholder="Например, Реклама"></label>
+<label style="margin-top:12px">Родительская статья <span class="muted">(необязательно)</span><select name="parent_id"><option value="">Без родительской статьи</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
+<button class="btn full" style="margin-top:16px">Создать статью в iiko</button>
+<button type="button" class="btn sec full" style="margin-top:8px" onclick="this.closest('dialog').close()">Отмена</button></form></dialog>
+<script>(function(){var f=document.getElementById('expense'),d=document.getElementById('article'),names=['occurred_at','financial_account_id','amount','comment'],K='costera-expense';
+/* пока создаётся статья, уже набранное в расходе не теряется */
+try{var v=JSON.parse(sessionStorage.getItem(K)||'null');if(v)names.forEach(function(n){if(v[n])f.elements[n].value=v[n];});sessionStorage.removeItem(K);}catch(e){}
+d.querySelector('form').addEventListener('submit',function(){var v={};names.forEach(function(n){v[n]=f.elements[n].value;});try{sessionStorage.setItem(K,JSON.stringify(v));}catch(e){}});})();</script>
+{% elif view == 'money' %}<div class="card">
+{% for r in balance or [] %}<div class="check"><div style="flex:1;min-width:0">{{ r.name }}</div><b>{{ r.sum|money }} ₸</b></div>{% endfor %}
+{% if balance %}<div class="check" style="border-top:1px solid var(--line);margin-top:6px;padding-top:12px;font-size:17px"><div style="flex:1"><b>Итого</b></div><b>{{ balance|sum(attribute='sum')|money }} ₸</b></div>{% endif %}</div>
+{% else %}<div class="card">
 {% if expense_requests %}<p><a class="btn sec full" href="/finance/expenses.xlsx">Скачать в Excel</a></p>
 {% for r in expense_requests %}<div class="check"><div style="flex:1;min-width:0"><b>{{ r.expense_account_name }}</b> · {{ r.amount|money }} ₸<br><small class="muted">{{ r.occurred_at[8:10] }}.{{ r.occurred_at[5:7] }} {{ r.occurred_at[11:16] }} · {{ r.financial_account_name }}{% if r.comment %} · {{ r.comment }}{% endif %}</small><br>
 {% if r.status == 'saved_local_only' %}<span class="pill warn">В iiko ещё нет</span><br><a class="btn sm" href="/finance/expense/{{ r.id }}/send">Отправить в iiko</a> <form method="post" action="/finance/expense/{{ r.id }}/done" style="display:inline">{{ csrf() }}<button class="btn sec sm">Внёс вручную</button></form> <form method="post" action="/finance/expense/{{ r.id }}/delete" style="display:inline" onsubmit="return confirm('Удалить запись?')">{{ csrf() }}<button class="btn sec sm">Удалить</button></form>
 {% elif r.status in ('sending', 'send_unknown') %}<span class="pill bad">Проверьте в iikoOffice</span><br><form method="post" action="/finance/expense/{{ r.id }}/found" style="display:inline">{{ csrf() }}<button class="btn sec sm">Проводка есть</button></form> <form method="post" action="/finance/expense/{{ r.id }}/missing" style="display:inline" onsubmit="return confirm('Точно нет в iikoOffice? Иначе будет двойная проводка.')">{{ csrf() }}<button class="btn sec sm">Проводки нет</button></form>
 {% else %}<span class="pill ok">{{ {'iiko_draft': 'Акт создан в iiko', 'sent': 'Отправлено в iiko'}.get(r.status, 'Отмечен как внесённый вручную') }}</span>{% if r.status == 'entered' %} <form method="post" action="/finance/expense/{{ r.id }}/undo" style="display:inline">{{ csrf() }}<button class="btn sec sm">Отменить отметку</button></form>{% endif %}{% endif %}</div></div>{% endfor %}
-{% else %}<p class="muted">Пока нет расходов.</p>{% endif %}</div>
-<details class="card"><summary><b>Добавить статью расходов</b></summary>
-<p class="muted">Статья появится в плане счетов iiko.</p>
-<form method="post" action="/finance/chart/create">{{ csrf() }}
-<label>Название статьи<input name="name" required maxlength="120" placeholder="Например, Реклама"></label>
-<label>Родительская статья <span class="muted">(необязательно)</span><select name="parent_id"><option value="">Без родительской статьи</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
-<button class="btn full" style="margin-top:12px">Создать статью в iiko</button></form></details>
-<a class="btn sec full" href="/pnl">Отчёт о прибылях и убытках →</a>"""
+{% else %}<p class="muted">Пока нет расходов.</p>{% endif %}</div>{% endif %}"""
 
 
-PREVIEW = """<p><a href="/finance">← Назад</a></p><div class="ph"><h1>Отправить в iiko</h1><p>Проверьте проводку. Отменить с сайта нельзя, только удалить в iikoOffice.</p></div>
+PREVIEW = """<p><a href="/finance?tab=list">← Назад</a></p><div class="ph"><h1>Отправить в iiko</h1><p>Проверьте проводку. Отменить с сайта нельзя, только удалить в iikoOffice.</p></div>
 <div class="card"><div class="check"><div style="flex:1">Дата и время</div><b>{{ r.occurred_at[8:10] }}.{{ r.occurred_at[5:7] }}.{{ r.occurred_at[:4] }} {{ r.occurred_at[11:16] }}</b></div>
 <div class="check"><div style="flex:1">Откуда деньги</div><b>{{ r.financial_account_name }}</b></div>
 <div class="check"><div style="flex:1">Статья расхода</div><b>{{ r.expense_account_name }}</b></div>
@@ -131,22 +133,26 @@ def register(app):
         from datetime import datetime as dt
         import db
         datetime_local = dt.now(ZoneInfo("Asia/Almaty")).strftime("%Y-%m-%dT%H:%M")
-        err, balance, chart_accounts, money_list = None, [], [], []
-        expense_requests = db.q("SELECT * FROM finance_expense_requests ORDER BY occurred_at DESC LIMIT 100")
+        err, balance, chart_accounts, money_list, expense_requests = None, [], [], [], []
+        tab = request.args.get("tab") if request.args.get("tab") in ("money", "list") else "new"
         try:
-            chart = expense_accounts()
-            chart_accounts = [{"id": pick(i, ("id",)), "name": pick(i, ("name",)), "code": pick(i, ("code",))} for i in chart]
-            chart_accounts.sort(key=lambda x: x["name"].lower())
-            money_list = money_accounts()
-            if request.args.get("balances"):
+            if tab == "list":
+                expense_requests = db.q("SELECT * FROM finance_expense_requests ORDER BY occurred_at DESC LIMIT 100")
+            elif tab == "money":
                 balance = balances()
                 if not balance:
                     err = "iiko не вернул остатки по денежным счетам."
+            else:
+                chart = expense_accounts()
+                chart_accounts = [{"id": pick(i, ("id",)), "name": pick(i, ("name",)), "code": pick(i, ("code",))} for i in chart]
+                chart_accounts.sort(key=lambda x: x["name"].lower())
+                money_list = money_accounts()
         except Exception as exc:
             err = "Ошибка iiko: " + ui.scrub(exc)[:500]
             print("FINANCE error", ui.scrub(exc)[:300], flush=True)
-        return ui.render(PAGE(), "finance", "Расходы", err=err, balance=balance, datetime_local=datetime_local,
-                         chart_accounts=chart_accounts, money_list=money_list, expense_requests=expense_requests)
+        return ui.render(PAGE(), "finance", "Расходы", view=tab, err=err, balance=balance, datetime_local=datetime_local,
+                         picked=request.args.get("article", ""), chart_accounts=chart_accounts, money_list=money_list,
+                         expense_requests=expense_requests)
 
     @app.post("/finance/chart/create")
     def finance_chart_create():
@@ -155,6 +161,7 @@ def register(app):
         from zoneinfo import ZoneInfo
         import db
         f = request.form
+        made = ""
         try:
             name = f.get("name", "").strip()
             code = f.get("code", "").strip()
@@ -226,10 +233,11 @@ def register(app):
             if created is None:
                 ui.flash("err", "Запрос отправлен в iiko, но новая статья пока не появилась в списке. Обновите план счетов перед повторной отправкой.")
             else:
+                made = pick(created, ("id",))
                 ui.flash("ok", f"Статья «{name}» создана в плане счетов iiko.")
         except Exception as exc:
             ui.flash("err", "Не удалось создать статью: " + ui.scrub(exc)[:450])
-        return redirect("/finance")
+        return redirect("/finance" + (f"?article={made}" if made else ""))
 
     @app.post("/finance/expense/save")
     def finance_expense_save():
@@ -270,7 +278,7 @@ def register(app):
         row = pending(eid)
         if not row:
             ui.flash("err", "Этот расход уже отправлен или удалён.")
-            return redirect("/finance")
+            return redirect("/finance?tab=list")
         return ui.render(PREVIEW, "finance", "Отправка в iiko", r=row, allow=tenant.can_write())
 
     @app.post("/finance/expense/<eid>/send")
@@ -280,12 +288,12 @@ def register(app):
         row = pending(eid)
         if not row or not request.form.get("confirm") or not tenant.can_write():
             ui.flash("err", "Не отправлено: поставьте галочку подтверждения." if row else "Этот расход уже отправлен или удалён.")
-            return redirect(f"/finance/expense/{eid}/send" if row else "/finance")
+            return redirect(f"/finance/expense/{eid}/send" if row else "/finance?tab=list")
         with db.conn() as c:  # занять запись: двойное нажатие не создаст две проводки
             taken = c.execute(db.text("UPDATE finance_expense_requests SET status='sending' WHERE id=:i AND status='saved_local_only'"),
                               {"i": eid}).rowcount
         if not taken:
-            return redirect("/finance")
+            return redirect("/finance?tab=list")
         status, record = "send_unknown", ""
         try:
             record = iiko_post.send(row)
@@ -304,7 +312,7 @@ def register(app):
         db.ex("UPDATE finance_expense_requests SET status=:s WHERE id=:i", s=status, i=eid)
         db.audit(tenant.user(), "Расход: отправка проводки в iiko (" + status + ")", "expense", record or eid,
                  {"сумма": float(row["amount"]), "откуда": row["financial_account_name"], "статья": row["expense_account_name"]})
-        return redirect("/finance")
+        return redirect("/finance?tab=list")
 
     @app.post("/finance/expense/<eid>/<action>")
     def finance_expense_change(eid, action):
@@ -322,10 +330,10 @@ def register(app):
             db.ex("UPDATE finance_expense_requests SET status='saved_local_only' WHERE id=:i AND status IN ('sending','send_unknown')", i=eid)
         else:
             if action != "delete":
-                return redirect("/finance")
+                return redirect("/finance?tab=list")
         db.audit(tenant.user(), "Расход: " + {"done": "отмечен внесённым вручную", "undo": "отметка снята", "found": "проводка найдена в iiko",
                                               "missing": "проводки в iiko нет"}.get(action, "удалён"), "expense", eid)
-        return redirect("/finance")
+        return redirect("/finance?tab=list")
 
     @app.get("/finance/expenses.xlsx")
     def finance_expenses_xlsx():
