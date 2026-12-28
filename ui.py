@@ -304,12 +304,12 @@ dialog.sheet{width:min(440px,calc(100vw - 32px));border:0;border-radius:22px;pad
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px;text-align:center}
 .cal-wd{font-size:11px;color:#999;padding:4px 0}
 .cal button.cal-day{width:100%;min-height:42px;padding:0;border-radius:12px;background:none!important;color:#151515;font-size:15px;font-weight:500;border:1px solid transparent}
-.cal button.cal-day.now{border-color:#151515}.cal button.cal-day.mid{background:#f0f0f0!important;border-radius:0}.cal button.cal-day.on{background:#151515!important;color:#fff;font-weight:700}
-.cal-foot{margin-top:10px}.cal-hint{margin:0 0 10px;font-size:13px;text-align:center}
+.cal button.cal-day.now{border-color:#151515}.cal button.cal-day.on{background:#151515!important;color:#fff;font-weight:700}
+.cal-foot{margin-top:10px}
 .cal-time{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.cal .cal-time input{width:110px;margin:0;text-align:center;font-size:17px}
 .cal-ok{width:100%;min-height:50px}
-.period-panel .range{margin:0}.period-panel .range button{display:flex;width:100%;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;background:none!important;color:#151515;font-size:15px;font-weight:500}
-.period-panel .range button.on{background:#f2f2f2!important;font-weight:700}.period-panel .range button.on:after{content:"✓"}
+.dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px;padding:10px 4px 4px;border-top:1px solid #eee}
+.dates .date-btn{min-height:42px;padding:0 8px;font-size:14px;font-weight:600;gap:4px}.dates .date-btn:after{display:none}.dates .date-btn{justify-content:center}.dates>button{grid-column:1/-1;min-height:44px}
 .period.wide{margin:0 0 14px}.period.wide>summary{justify-content:center;min-height:48px;font-size:15px}.period.wide .period-panel{left:0;right:0;width:auto}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk">{{ wordmark|safe }}</a>
@@ -355,39 +355,36 @@ MONG=['января','февраля','марта','апреля','мая','ию
 function iso(y,m,d){return y+'-'+('0'+(m+1)).slice(-2)+'-'+('0'+d).slice(-2);}
 function nice(v){var p=v.split('-');return (+p[2])+' '+MONG[p[1]-1]+' '+p[0];}
 function calendar(o){
-var back=el('div','pick-back'),box=el('div','pick-box cal'),head=el('div','pick-head'),x=el('button','','Закрыть'),nav=el('div','cal-nav'),prev=el('button','','‹'),next=el('button','','›'),cap=el('b'),grid=el('div','cal-grid'),foot=el('div','cal-foot'),ok=el('button','cal-ok',o.ok||'Готово'),hint=el('p','muted cal-hint');
-var from=o.from||'',to=o.range?(o.to||''):'',now=new Date(),today=iso(now.getFullYear(),now.getMonth(),now.getDate()),base=(to||from||today).split('-'),y=+base[0],m=base[1]-1,time;
+var back=el('div','pick-back'),box=el('div','pick-box cal'),head=el('div','pick-head'),x=el('button','','Закрыть'),nav=el('div','cal-nav'),prev=el('button','','‹'),next=el('button','','›'),cap=el('b'),grid=el('div','cal-grid'),foot=el('div','cal-foot'),ok=el('button','cal-ok',o.ok||'Готово');
+var from=o.from||'',now=new Date(),today=iso(now.getFullYear(),now.getMonth(),now.getDate()),base=(from||today).split('-'),y=+base[0],m=base[1]-1,time;
 [x,prev,next,ok].forEach(function(b){b.type='button';});
 head.appendChild(el('span','',o.title));head.appendChild(x);nav.appendChild(prev);nav.appendChild(cap);nav.appendChild(next);
-box.appendChild(head);box.appendChild(nav);box.appendChild(grid);if(o.range)foot.appendChild(hint);
+box.appendChild(head);box.appendChild(nav);box.appendChild(grid);
 if(o.time!==undefined){var l=el('label','cal-time','Время');time=el('input');time.value=o.time;time.inputMode='numeric';time.maxLength=5;time.placeholder='ЧЧ:ММ';
 time.addEventListener('input',function(){var v=time.value.replace(/\\D/g,'').slice(0,4);time.value=v.length>2?v.slice(0,2)+':'+v.slice(2):v;draw();});l.appendChild(time);foot.appendChild(l);}
 foot.appendChild(ok);box.appendChild(foot);back.appendChild(box);document.body.appendChild(back);document.body.style.overflow='hidden';
+back.addEventListener('click',function(e){e.stopPropagation();});
 function close(){back.remove();document.body.style.overflow='';}
 function draw(){cap.textContent=MON[m]+' '+y;grid.textContent='';
 ['пн','вт','ср','чт','пт','сб','вс'].forEach(function(d){grid.appendChild(el('span','cal-wd',d));});
 var skip=(new Date(y,m,1).getDay()+6)%7,days=new Date(y,m+1,0).getDate();
 for(var i=0;i<skip;i++)grid.appendChild(el('span'));
 for(var d=1;d<=days;d++){(function(v,d){var b=el('button','cal-day',String(d));b.type='button';
-if(v===from||v===to)b.classList.add('on');else if(from&&to&&v>from&&v<to)b.classList.add('mid');if(v===today)b.classList.add('now');
-b.addEventListener('click',function(){if(!o.range){from=v;}else if(!from||to){from=v;to='';}else if(v<from){to=from;from=v;}else{to=v;}draw();});grid.appendChild(b);})(iso(y,m,d),d);}
-if(o.range)hint.textContent=!from?'Выберите первый день':!to?nice(from)+' — выберите последний день или нажмите «'+ok.textContent+'»':nice(from)+' — '+nice(to);
+if(v===from)b.classList.add('on');if(v===today)b.classList.add('now');
+b.addEventListener('click',function(){from=v;draw();});grid.appendChild(b);})(iso(y,m,d),d);}
 ok.disabled=!from||(time&&!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time.value));}
 function step(n){m+=n;if(m<0){m=11;y--;}if(m>11){m=0;y++;}draw();}
 prev.addEventListener('click',function(){step(-1);});next.addEventListener('click',function(){step(1);});
 x.addEventListener('click',close);back.addEventListener('click',function(e){if(e.target===back)close();});
-ok.addEventListener('click',function(){close();o.done(from,to||from,time&&time.value);});draw();}
+ok.addEventListener('click',function(){close();o.done(from,time&&time.value);});draw();}
 window.enhanceDates=function(root){root.querySelectorAll('input[type=date]:not(.sel-native),input[type=datetime-local]:not(.sel-native)').forEach(function(i){
 var withTime=i.type==='datetime-local',b=el('button','sel-btn date-btn'),t=el('span');b.type='button';b.appendChild(t);
-function show(){t.textContent=i.value?nice(i.value.slice(0,10))+(withTime?', '+i.value.slice(11,16):''):'Выберите дату';}
+function show(){var short=i.closest('.dates')&&i.value;t.textContent=short?i.value.slice(0,10).split('-').reverse().join('.'):i.value?nice(i.value.slice(0,10))+(withTime?', '+i.value.slice(11,16):''):'Выберите дату';}
 function pick(){calendar({title:title(i,'Дата'),from:i.value.slice(0,10),time:withTime?i.value.slice(11,16)||'12:00':undefined,
-done:function(d,_,tm){i.value=withTime?d+'T'+tm:d;i.dispatchEvent(new Event('change',{bubbles:true}));}});}
+done:function(d,tm){i.value=withTime?d+'T'+tm:d;i.dispatchEvent(new Event('change',{bubbles:true}));}});}
 i.classList.add('sel-native');i.tabIndex=-1;i.parentNode.insertBefore(b,i.nextSibling);i.addEventListener('change',show);show();
 b.addEventListener('click',function(e){e.preventDefault();pick();});i.addEventListener('invalid',function(e){e.preventDefault();pick();});});};
 window.enhanceDates(document);
-document.querySelectorAll('form.range').forEach(function(f){f.querySelector('button').addEventListener('click',function(){
-var d=f.closest('details');if(d)d.open=false;
-calendar({title:'Свой период',range:true,ok:'Показать',from:f.elements.from.value,to:f.elements.to.value,done:function(a,b){f.elements.from.value=a;f.elements.to.value=b;f.submit();}});});});
 function own(i){if(i&&i.tagName==='INPUT'&&i.getAttribute('list')){i.dataset.list=i.getAttribute('list');i.removeAttribute('list');i.inputMode='none';}return i&&i.dataset&&i.dataset.list;}
 document.addEventListener('focusin',function(e){own(e.target);});
 document.addEventListener('pointerdown',function(e){own(e.target);});
@@ -462,7 +459,7 @@ def mark(ok, size=20):
 
 _PERIOD = """<details class="period{{ ' wide' if wide }}" id="period"><summary><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>{{ label }}<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
 <div class="period-panel">{% for name, href, on in options %}<a class="{{ 'on' if on }}" href="{{ href }}">{{ name }}</a>{% endfor %}
-<form class="range" method="get" action="{{ action }}">{% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="from" value="{{ d1 }}"><input type="hidden" name="to" value="{{ d2 }}"><button type="button" class="{{ 'on' if not options|selectattr(2)|list }}">Свой период</button></form></div></details>
+<form class="dates" method="get" action="{{ action }}">{% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<label>С<input type="date" name="from" value="{{ d1 }}" required></label><label>По<input type="date" name="to" value="{{ d2 }}" required></label><button type="submit">Показать</button></form></div></details>
 <script>document.addEventListener('click',function(e){var p=document.getElementById('period');if(p.open&&!p.contains(e.target))p.open=false;});</script>"""
 
 
