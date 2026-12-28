@@ -97,7 +97,8 @@ def lookups(force=False):
     _cache = _caches.setdefault(tenant.key(), {"t": 0.0})
     if force or time.time() - _cache["t"] > 600:
         with core.Iiko() as iiko:
-            suppliers = sorted(iiko.suppliers(), key=lambda s: s["name"].lower())
+            suppliers = sorted((s for s in iiko.suppliers() if s["name"].strip()),  # безымянные дают пустые строки в списке
+                               key=lambda s: s["name"].strip().lower())
             products = sorted(iiko.products(), key=lambda p: p["name"].lower())
             stores = sorted(iiko.stores(), key=lambda s: (s[1] or "").lower())
             try:
@@ -208,7 +209,7 @@ def register(app, core_mod):
         return upload_page()
 
 
-    MANUAL = """<div class="ph"><h1>Новая накладная</h1><p>Ручной ввод без фотографий и платного распознавания.</p></div>
+    MANUAL = """<div class="ph"><h1>Новая накладная</h1></div>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
 <form method="post" action="/send" data-busy="Отправляю накладную в iiko…">{{ csrf() }}
 <div class="card">

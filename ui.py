@@ -271,6 +271,20 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjus
 .upl .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}.upl .thumbs:empty{display:none}
 .upl .thumbs img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px}
 .upl button[disabled]{display:none}
+
+/* Свой список выбора вместо системного */
+.sel-native{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;opacity:0;pointer-events:none;margin:0!important;padding:0!important}
+.sel-btn{display:flex;width:100%;margin-top:5px;justify-content:space-between;gap:10px;min-height:48px;padding:0 14px;background:#fff!important;color:#151515;border:1px solid #dcdcdc;border-radius:12px;font-size:16px;font-weight:500;text-align:left;text-transform:none;letter-spacing:0}
+.sel-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sel-btn:after{content:"";flex:none;width:7px;height:7px;border-right:2px solid #777;border-bottom:2px solid #777;transform:rotate(45deg);margin-top:-4px}
+.pick-back{position:fixed;inset:0;z-index:1500;background:#0006;display:flex;align-items:flex-end;justify-content:center}
+.pick-box{width:100%;max-width:520px;height:75%;display:flex;flex-direction:column;background:#fff;border-radius:22px 22px 0 0;padding:14px 16px 0;text-transform:none;letter-spacing:0}
+@media(min-width:821px){.pick-back{align-items:center}.pick-box{border-radius:22px;padding-bottom:10px}}
+.pick-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:18px;font-weight:700;color:#151515}
+.pick-head button{min-height:36px;padding:0 4px;background:none!important;color:#777;font-size:14px}
+.pick-box input{margin:0 0 6px;flex:none;background:#f2f2f2;border-color:transparent}
+.pick-list{overflow-y:auto;overscroll-behavior:contain;flex:1;padding-bottom:env(safe-area-inset-bottom)}
+.pick-list button{display:flex;width:100%;justify-content:space-between;text-align:left;min-height:50px;padding:10px 4px;background:none!important;color:#151515;border-bottom:1px solid #eee;border-radius:0;font-size:15px;font-weight:500}
+.pick-list button.on{font-weight:700}.pick-list button.on:after{content:"✓"}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk"><span>{{ logo|safe }}</span>{{ wordmark|safe }}</a>
 <nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places"><i>{{ place_name()[:1]|upper }}</i><span>{{ place_name() }}</span><svg viewBox="0 0 24 24"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg></a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
@@ -285,6 +299,37 @@ window.addEventListener('pageshow',function(){b.classList.remove('on');});})();
 document.querySelectorAll('.tabs a,.dnav a').forEach(function(a){a.addEventListener('click',function(e){
 if(e.metaKey||e.ctrlKey||e.shiftKey)return;
 a.parentNode.querySelectorAll('a').forEach(function(x){x.classList.remove('on');});a.classList.add('on');});});
+(function(){
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+function open(title,items,current,search,done){
+var back=el('div','pick-back'),box=el('div','pick-box'),head=el('div','pick-head'),x=el('button','', 'Закрыть'),list=el('div','pick-list'),q=el('input');
+x.type='button';head.appendChild(el('span','',title));head.appendChild(x);box.appendChild(head);
+q.placeholder='Поиск';q.autocomplete='off';if(search)box.appendChild(q);box.appendChild(list);back.appendChild(box);document.body.appendChild(back);
+document.body.style.overflow='hidden';
+function close(){back.remove();document.body.style.overflow='';}
+function draw(){var f=q.value.trim().toLowerCase(),n=0;list.textContent='';
+items.forEach(function(it){if(n>=200||(f&&it.text.toLowerCase().indexOf(f)<0))return;n++;var b=el('button',it.value===current?'on':'',it.text);b.type='button';
+b.addEventListener('click',function(){close();done(it.value);});list.appendChild(b);});
+if(!n)list.appendChild(el('p','muted','Ничего не найдено'));}
+x.addEventListener('click',close);back.addEventListener('click',function(e){if(e.target===back)close();});q.addEventListener('input',draw);draw();}
+function title(node,fallback){var l=node.closest('label');return (l&&l.firstChild&&l.firstChild.nodeType===3&&l.firstChild.textContent.trim())||fallback;}
+document.querySelectorAll('select').forEach(function(s){
+var b=el('button','sel-btn'),t=el('span');b.type='button';b.appendChild(t);
+function show(){var o=s.options[s.selectedIndex];t.textContent=o?o.text:'Выберите';}
+s.classList.add('sel-native');s.tabIndex=-1;s.parentNode.insertBefore(b,s.nextSibling);s.addEventListener('change',show);show();
+b.addEventListener('click',function(e){e.preventDefault();
+var items=Array.prototype.filter.call(s.options,function(o){return o.value;}).map(function(o){return {value:o.value,text:o.text};});
+open(title(s,'Выберите'),items,s.value,items.length>8,function(v){s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}));});});});
+function own(i){if(i&&i.tagName==='INPUT'&&i.getAttribute('list')){i.dataset.list=i.getAttribute('list');i.removeAttribute('list');i.inputMode='none';}return i&&i.dataset&&i.dataset.list;}
+document.addEventListener('focusin',function(e){own(e.target);});
+document.addEventListener('pointerdown',function(e){own(e.target);});
+function pickInput(i){var d=document.getElementById(i.dataset.list);if(!d)return;i.blur();
+var items=Array.prototype.map.call(d.options,function(o){return {value:o.value,text:o.value};});
+if(i.value)items.unshift({value:'',text:'Очистить'});
+open('Товар',items,i.value,true,function(v){i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));});}
+document.addEventListener('click',function(e){if(own(e.target)){e.preventDefault();pickInput(e.target);}});
+document.addEventListener('keydown',function(e){if(e.key==='Enter'&&own(e.target)){e.preventDefault();pickInput(e.target);}});
+})();
 ['gesturestart','gesturechange'].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault();},{passive:false});});
 </script></body></html>"""
 
