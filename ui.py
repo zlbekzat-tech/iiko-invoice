@@ -300,8 +300,8 @@ dialog.sheet{width:min(440px,calc(100vw - 32px));border:0;border-radius:22px;pad
 .period>summary::-webkit-details-marker{display:none}
 .period svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.period summary svg.chev{width:13px;height:13px;transition:transform .2s}.period[open] summary svg.chev{transform:rotate(180deg)}
 .period-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:50;width:min(280px,calc(100vw - 40px));padding:8px;background:#fff;border:1px solid #ececec;border-radius:20px;box-shadow:0 16px 44px #00000024}
-.period-panel a{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;color:#151515;text-decoration:none;font-size:15px;font-weight:500}
-.period-panel a.on{background:#f2f2f2;font-weight:700}.period-panel a.on:after{content:"✓"}
+.period-panel a{display:flex;gap:12px;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;color:#151515;text-decoration:none;font-size:15px;font-weight:500}
+.period-panel a:before{content:"";flex:none;width:18px;height:18px;box-sizing:border-box;border-radius:50%;border:1.5px solid #c9c9c9}.period-panel a.on{font-weight:700}.period-panel a.on:before{border:5.5px solid #151515}
 .cal{height:auto;max-height:92%;overflow-y:auto;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
 .cal-nav{display:flex;align-items:center;justify-content:space-between;margin:2px 0 8px;color:#151515;font-size:16px}
 .cal-nav button{width:42px;min-height:42px;padding:0;border-radius:999px;background:#f2f2f2!important;color:#151515;font-size:22px}
