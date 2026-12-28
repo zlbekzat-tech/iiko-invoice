@@ -114,7 +114,7 @@ def PAGE():
 try{var v=JSON.parse(sessionStorage.getItem(K)||'null');if(v)names.forEach(function(n){if(v[n])f.elements[n].value=v[n];});sessionStorage.removeItem(K);}catch(e){}
 var k=d.querySelector('[name=kind]'),par=document.getElementById('parent');k.addEventListener('change',function(){par.hidden=k.value!=='EXPENSES';});
 d.querySelector('form').addEventListener('submit',function(){var v={};names.forEach(function(n){v[n]=f.elements[n].value;});try{sessionStorage.setItem(K,JSON.stringify(v));}catch(e){}});})();</script>
-{% else %}{{ button }}{% for title, total, articles in groups %}<div style="display:flex;justify-content:space-between;gap:12px;margin:18px 4px 8px;font-weight:700;font-size:17px"><span>{{ title }}</span><span style="white-space:nowrap">{{ total|money }} ₸</span></div>
+{% else %}{{ button }}{% for title, total, articles in groups %}<div style="display:flex;justify-content:space-between;gap:12px;margin:18px 0 8px;font-weight:700;font-size:17px"><span>{{ title }}</span><span style="white-space:nowrap">{{ total|money }} ₸</span></div>
 <div class="card">{% for name, sum in articles %}<a class="check" href="/ledger?{{ {'acc': name.split(' / ', 1)|last, 'src': 'list', 'p': period[0], 'from': period[1], 'to': period[2]}|urlencode }}" style="color:inherit;text-decoration:none;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0">{{ name }}</div><b style="white-space:nowrap">{{ sum|money }} ₸</b><span style="color:#bbb">›</span></a>{% else %}<p class="muted">Статей нет.</p>{% endfor %}</div>{% endfor %}{% endif %}"""
 
 
@@ -144,7 +144,7 @@ def register(app):
                 for row in balances():
                     sums[ledger.norm(row["name"])] = sums.get(ledger.norm(row["name"]), 0.0) + row["sum"]
                 cash = [(i["name"], sums.get(ledger.norm(i["name"]), 0.0)) for i in money_accounts()]
-                groups.append(("Деньги сейчас", sum(v for _, v in cash), sorted(cash, key=lambda x: (-x[1], x[0].lower()))))
+                groups.append(("Баланс", sum(v for _, v in cash), sorted(cash, key=lambda x: (-x[1], x[0].lower()))))
                 data = pnl.fetch(iiko_invoice, [(a, b)])[0]
                 for key, title, types in GROUPS:
                     totals = {}
