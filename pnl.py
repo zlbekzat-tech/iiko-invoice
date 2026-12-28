@@ -30,7 +30,7 @@ PAGE = """<style>
 .kpi>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #eee}.kpi>div:last-child{border:0}
 .kpi span{font-size:14px;color:#666;font-weight:500}.kpi span small{display:block;font-size:12px;color:#999}
 .kpi b{font-size:19px;white-space:nowrap;font-variant-numeric:tabular-nums}.kpi .main{display:block;padding:16px 0}.kpi .main b{display:block;font-size:32px;margin-top:2px}
-.ph~.when{display:flex;align-items:center;gap:6px;width:auto;min-height:0;margin:2px 0 14px;padding:6px 2px;background:none;border:0;box-shadow:none;color:#151515;font-family:inherit;font-size:18px;font-weight:700;cursor:pointer}
+.ph~.when{display:flex;align-items:center;gap:6px;width:auto;min-height:0;margin:2px 0 14px;padding:6px 16px;background:none;border:0;box-shadow:none;color:#151515;font-family:inherit;font-size:18px;font-weight:700;cursor:pointer}
 </style>
 <div class="ph"><h1>Прибыли и убытки</h1></div>
 <div class="chips">{% for k,l in periods %}<a class="chip {{ 'on' if k == p }}" href="/pnl?p={{ k }}">{{ l }}</a>{% endfor %}</div>
