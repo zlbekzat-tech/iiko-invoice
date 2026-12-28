@@ -29,12 +29,8 @@ a.cell small span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 a.cell small:after{content:"›";flex:none;width:16px;height:16px;border-radius:50%;background:#f1f1f1;font-size:13px;line-height:14px;text-align:center}
 a.cell b{margin-top:10px;line-height:24px;font-size:19px}
 a.cell em{line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-a.cell.wait b,a.cell.wait em{font-size:0}
-a.cell.wait b{display:flex;align-items:center;gap:5px;height:24px}
-a.cell b i{width:6px;height:6px;border-radius:50%;background:#141414;opacity:.15;animation:wait 1.2s ease-in-out infinite}
-a.cell b i:nth-child(2){animation-delay:.2s}a.cell b i:nth-child(3){animation-delay:.4s}
-@keyframes wait{40%{opacity:1}}
-@media(prefers-reduced-motion:reduce){a.cell b i{animation:none;opacity:.4}}
+a.cell.wait em{visibility:hidden}
+a.cell.wait b{color:#b9b9b9}
 a.cell:active,a.ln:active{background:#f4f4f4}
 .ln{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
 .card>.ln:last-child{border-bottom:0}.card:has(>.ln:last-child){padding-bottom:0}
@@ -42,7 +38,7 @@ a.cell:active,a.ln:active{background:#f4f4f4}
 </style>"""
 
 PART = CSS + """<div class="cells">
-{% for c in cells %}<a class="cell{% if c.wait or c.lazy %} wait{% endif %}" href="{{ c.href }}"{% if c.lazy %} data-lazy="{{ c.lazy }}"{% endif %}><small><span>{{ c.name }}</span></small><b>{% if c.wait or c.lazy %}<i></i><i></i><i></i>{% else %}{{ c.value }}{% endif %}</b><em>{{ c.note }}</em></a>{% endfor %}</div>"""
+{% for c in cells %}<a class="cell{% if c.wait or c.lazy %} wait{% endif %}" href="{{ c.href }}"{% if c.lazy %} data-lazy="{{ c.lazy }}"{% endif %}><small><span>{{ c.name }}</span></small><b{% if c.wait or c.lazy %} data-mask="{{ c.mask or '888 888 ₸' }}"{% endif %}>{% if c.wait or c.lazy %}…{% else %}{{ c.value }}{% endif %}</b><em>{{ c.note }}</em></a>{% endfor %}</div>"""
 
 BACK = """<p><a href="{{ back }}" onclick="if(history.length>1){history.back();return false}">← Назад</a></p>"""
 
@@ -221,10 +217,13 @@ NAMES = (("Выручка", "/desk/revenue", {}), ("Динамика", "/desk/co
          ("Скидки", "/desk/orders", {"state": "closed", "only": "discount"}))
 
 
+MASKS = {"Динамика": "88.8%", "Фудкост": "88.8%", "Закрытые счета": "88 шт", "Блюда": "88 шт", "Официанты": "8"}  # вид крутящихся цифр
+
+
 def blank(a, b):
     """Стол до ответа iiko: все ячейки на местах, вместо цифр многоточие."""
     q = urlencode({"from": a, "to": b})
-    found = [{"name": name, "value": "…", "note": "…", "wait": True, "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
+    found = [{"name": name, "value": "…", "note": "…", "wait": True, "mask": MASKS.get(name), "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
              for name, path, extra in NAMES]
     return ui.env.from_string(PART).render(cells=found)
 
