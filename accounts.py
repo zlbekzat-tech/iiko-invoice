@@ -101,12 +101,22 @@ def is_admin():
 
 
 # ---------- страницы ----------
-LOGIN = """<div style="text-align:center;margin-bottom:18px"><div style="width:76px;height:76px;margin:0 auto;background:#141414;color:#fff;border-radius:20px;padding:12px">{{ logo|safe }}</div>
-<h1 style="margin-top:14px">COSTERA</h1><p class="muted" style="margin:0">Финансы и закупки ресторана</p></div>
+LOGIN = """<style>
+body.bare .wrap{padding:0 24px!important;min-height:100dvh;display:flex;flex-direction:column;box-sizing:border-box}
+.hero{margin:auto 0 0;text-align:center;color:#111}.hero .word{display:block;margin:0 auto;width:88%;max-width:312px;height:auto;overflow:visible}
+.lg{margin:44px 0 auto;width:100%}.lg *{box-sizing:border-box}
+.lg .box{border:1px solid #e2e2e2;border-radius:16px;overflow:hidden}
+.lg .box input{display:block;width:100%;border:0!important;border-radius:0!important;outline:0!important;background:#fff;padding:0 18px;min-height:56px;font-size:16px}
+.lg .box input+input{border-top:1px solid #e2e2e2!important}
+.lg .box input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset}
+.lg button{width:100%;height:56px;border-radius:16px;font-size:15px;margin-top:12px}
+.hero+.note{margin:28px 0 -32px}
+</style>
+<div class="hero">{{ wordmark|safe }}</div>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
-<form method="post" action="/login" class="card"><label>Логин<input name="user" autocomplete="username" autocapitalize="none" required></label>
-<label style="margin-top:12px">Пароль<input type="password" name="password" autocomplete="current-password" required></label>
-<button class="full btn" style="margin-top:16px" type="submit">Войти</button></form>"""
+<form method="post" action="/login" class="lg"><div class="box"><input name="user" placeholder="Логин" aria-label="Логин" autocomplete="username" autocapitalize="none" required>
+<input type="password" name="password" placeholder="Пароль" aria-label="Пароль" autocomplete="current-password" required></div>
+<button class="btn" type="submit">Войти</button></form>"""
 
 PLACES = """<div class="ph"><h1>Заведения</h1></div>
 {% if admin %}<form method="post" action="/places/main/open" class="card">{{ csrf() }}<button class="btn full">{{ main }}</button></form>{% endif %}
