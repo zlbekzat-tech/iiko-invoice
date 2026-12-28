@@ -41,6 +41,24 @@ def expense_accounts():
     return [item for item in load("chart") if is_expense_account(item)]
 
 
+def movable():
+    """Счета, между которыми можно переносить суммы: денежные и статьи расходов."""
+    return money_accounts(), named(expense_accounts())
+
+
+def same_name(a, b):
+    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+
+
+def move_targets(account):
+    """Куда можно перенести суммы со счёта account; пусто, если с него переносить нельзя (выручка и прочее)."""
+    money, articles = movable()
+    if not any(same_name(i["name"], account) for i in money + articles):
+        return []
+    groups = (("Денежные счета", money), ("Статьи расходов", articles))
+    return [(title, [i for i in items if not same_name(i["name"], account)]) for title, items in groups]
+
+
 def load(kind, force=False):
     hit = _cache.get(kind)
     if not force and hit and time.time() - hit[0] < 180:
@@ -291,6 +309,45 @@ def register(app):
             db.ex("DELETE FROM finance_expense_requests WHERE id=:i AND status='saved_local_only'", i=eid)
             return redirect("/finance")
         return redirect("/finance?tab=list")
+
+    @app.post("/finance/move")
+    def finance_move():
+        """Выдать деньги: выбранные в списке суммы одной проводкой на корр. счет."""
+        ui.check_csrf()
+        from datetime import datetime as dt
+        import db
+        f = request.form
+        nxt = f.get("next", "")
+        nxt = nxt if nxt.startswith("/ledger?") else "/finance?tab=list"
+        try:
+            when = dt.strptime(f.get("occurred_at", "").strip(), "%Y-%m-%dT%H:%M")
+            picked = [float(v) for v in f.getlist("sel")]
+            amount = round(sum(picked), 2)
+            if not tenant.can_write():
+                raise ValueError("Запись в iiko выключена.")
+            if not picked or not 0 < amount < 1e11:
+                raise ValueError("Выберите суммы: итог должен быть больше нуля.")
+            money, articles = movable()
+            source = next((i for i in money + articles if same_name(i["name"], f.get("source", ""))), None)
+            target = next((i for i in money + articles if i["id"] == f.get("target")), None)
+            if not source or not target or source["id"] == target["id"]:
+                raise ValueError("Выберите корр. счет из списка.")
+            eid = db.uid()
+            comment = f.get("comment", "").strip() or f"Перенос выбранных проводок: {len(picked)}"
+            db.ex(
+                """INSERT INTO finance_expense_requests
+                   (id, organization_id, occurred_at, financial_account_id, financial_account_name,
+                    expense_account_id, expense_account_name, amount, comment, usr, status, created_at)
+                   VALUES (:id, '', :occurred, :faid, :faname, :eaid, :eaname, :amount, :comment, :usr, 'saved_local_only', :created)""",
+                id=eid, occurred=when.isoformat(timespec="minutes"), faid=source["id"], faname=source["name"],
+                eaid=target["id"], eaname=target["name"], amount=amount, comment=comment[:500], usr=tenant.user(), created=db.now(),
+            )
+        except Exception as exc:
+            ui.flash("err", "Не проведено: " + ui.scrub(exc)[:300])
+            return redirect(nxt)
+        if post_expense(eid) == "saved_local_only":
+            db.ex("DELETE FROM finance_expense_requests WHERE id=:i AND status='saved_local_only'", i=eid)
+        return redirect(nxt)
 
     def pending(eid):
         import db

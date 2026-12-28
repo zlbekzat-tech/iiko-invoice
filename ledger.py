@@ -1,6 +1,7 @@
 """Проводки по одной статье плана счетов (только чтение): OLAP-отчёт TRANSACTIONS из iiko."""
 import time
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import requests
 from flask import redirect, request
@@ -79,18 +80,38 @@ def fetch(core, account, a, b):
 
 
 PAGE = """<style>.undo{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;border:0;border-radius:50%;background:#f2f2f2!important;color:#151515;cursor:pointer}
-.undo:active{background:#e6e6e6!important}.undo svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}</style>
+.undo:active{background:#e6e6e6!important}
+.tx{display:flex;align-items:flex-start!important;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}.row>input,.all>input{flex:none!important;width:22px!important;min-width:22px;height:22px!important;min-height:22px!important;margin:0;padding:0}
+.all{display:flex;flex-direction:row!important;align-items:center;gap:12px;margin:0;padding:12px 0;border-bottom:1px solid var(--line);font-weight:600;font-size:14px!important;color:#151515!important;text-transform:none!important;letter-spacing:0!important;cursor:pointer}
+.movebar{position:fixed;left:12px;right:12px;bottom:92px;z-index:30;max-width:520px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 10px 10px 16px;background:#fff;border:1px solid #e6e6e6;border-radius:18px;box-shadow:0 8px 28px #0000001f}
+.movebar[hidden]{display:none}.movebar small{display:block;color:#888}.movebar b{font-size:17px;white-space:nowrap}
+@media(min-width:821px){.movebar{bottom:20px}}.undo svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}</style>
 <p><a href="{{ back }}">← Назад</a></p><div class="ph"><h1>{{ account }}</h1></div>
 {{ button }}
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
 <div class="card">{% if bal is not none %}<div class="check"><div style="flex:1;font-weight:700;font-size:17px">Баланс</div><b style="white-space:nowrap;font-size:19px">{{ bal|money }} ₸</b></div>{% endif %}<div class="check"><div style="flex:1">Итого, проводок: {{ count }}</div><b style="white-space:nowrap">{{ total|money }} ₸</b></div></div>
-<div class="card">{% for r in rows %}<div style="display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)">
-<div style="min-width:0"><b>{{ r.date }}{% if r.time %} {{ r.time }}{% endif %}</b>
+<div class="card">{% if targets and rows %}<label class="all"><input type="checkbox" id="all">Выбрать все</label>{% endif %}{% for r in rows %}<div class="tx">{% if targets %}<input type="checkbox" name="sel" value="{{ r.sum }}" form="move" aria-label="Выбрать {{ r.sum|money }}">{% endif %}
+<div style="min-width:0;flex:1"><b>{{ r.date }}{% if r.time %} {{ r.time }}{% endif %}</b>
 <br><small class="muted">{{ r.kind }}{% if r.doc %} № {{ r.doc }}{% endif %}{% if r.other %}<br>{{ r.other }}{% endif %}{% if r.comment %}<br>{{ r.comment }}{% endif %}</small></div>
 <div style="text-align:right;white-space:nowrap"><div class="num">{{ r.sum|money }}</div>
 {% if r.state in ('sent', 'send_unknown') and allow %}<form method="post" action="/finance/expense/{{ r.own }}/cancel" data-busy="Отменяю проводку…" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="next" value="{{ here }}"><button class="undo" aria-label="Отменить" title="Отменить"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H10"/></svg></button></form>
 {% elif r.state == 'cancelled' %}<span class="pill">Отменено</span>{% elif r.state in ('cancelling', 'cancel_unknown') %}<span class="pill bad">Проверьте в iikoOffice</span>{% endif %}</div></div>{% else %}<p class="muted">За этот период проводок нет.</p>{% endfor %}
-{% if count > rows|length %}<p class="muted">Показаны последние {{ rows|length }}. Чтобы увидеть остальные, выберите период короче.</p>{% endif %}</div>{% endif %}"""
+{% if count > rows|length %}<p class="muted">Показаны последние {{ rows|length }}. Чтобы увидеть остальные, выберите период короче.</p>{% endif %}</div>{% endif %}
+{% if targets and rows %}<div style="height:90px"></div><div class="movebar" id="bar" hidden><div><small id="cnt"></small><b id="tot"></b></div><button type="button" class="btn" id="give">Выдать деньги</button></div>
+<dialog class="sheet" id="movedlg"><h2>Выдать деньги</h2><p class="muted" id="what"></p>
+<form method="post" action="/finance/move" id="move" data-busy="Провожу в iiko…">{{ csrf() }}<input type="hidden" name="next" value="{{ here }}"><input type="hidden" name="source" value="{{ account }}">
+<label>Корр. счет<select name="target" required><option value="">Выберите счёт</option>{% for group, items in targets %}<optgroup label="{{ group }}">{% for a in items %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+<label style="margin-top:12px">Дата и время<input type="datetime-local" name="occurred_at" value="{{ now }}" required></label>
+<label style="margin-top:12px">Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
+<button class="btn full" style="margin-top:16px">Выдать деньги</button>
+<button type="button" class="btn sec full" style="margin-top:8px" onclick="this.closest('dialog').close()">Отмена</button></form></dialog>
+<script>(function(){var boxes=[].slice.call(document.querySelectorAll('input[name=sel]')),all=document.getElementById('all'),bar=document.getElementById('bar'),give=document.getElementById('give'),d=document.getElementById('movedlg');
+function sum(){var n=0,t=0;boxes.forEach(function(b){if(b.checked){n++;t+=Math.round(parseFloat(b.value)*100);}});
+var text=(t/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₸';
+bar.hidden=!n;document.getElementById('cnt').textContent='Выбрано: '+n;document.getElementById('tot').textContent=text;give.disabled=t<=0;
+document.getElementById('what').textContent='Проводок: '+n+', сумма '+text;all.checked=n===boxes.length;}
+boxes.forEach(function(b){b.addEventListener('change',sum);});all.addEventListener('change',function(){boxes.forEach(function(b){b.checked=all.checked;});sum();});
+give.addEventListener('click',function(){d.showModal();});sum();})();</script>{% endif %}"""
 
 
 def mark_own(rows, account):
@@ -131,5 +152,13 @@ def register(app, core):
         except Exception as exc:
             print("LEDGER error", ui.scrub(exc)[:300], flush=True)
             err = "Не удалось получить проводки из iiko: " + ui.scrub(exc)[:300]
+        targets, now = [], ""
+        if rows and tenant.can_write():
+            try:
+                import finance
+                targets = finance.move_targets(account)
+                now = datetime.now(ZoneInfo("Asia/Almaty")).strftime("%Y-%m-%dT%H:%M")
+            except Exception as exc:
+                print("LEDGER targets", ui.scrub(exc)[:300], flush=True)
         return ui.render(PAGE, "pnl", account, account=account, button=button, back=back, err=err,
-                         rows=rows[:LIMIT], bal=bal, allow=tenant.can_write(), here=request.full_path, count=len(rows), total=sum(r["sum"] for r in rows))
+                         rows=rows[:LIMIT], targets=targets, now=now, bal=bal, allow=tenant.can_write(), here=request.full_path, count=len(rows), total=sum(r["sum"] for r in rows))
