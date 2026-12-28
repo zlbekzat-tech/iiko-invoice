@@ -12,17 +12,21 @@ from markupsafe import Markup
 LOGO = ('<svg viewBox="27 27 106 106" aria-hidden="true" fill="currentColor"><path d="M34 29 80 55.5 126 29V50L80 76.5 34 50Z"/>'
         '<path d="M36 66 76 89V131L36 108Z"/><path d="M124 66 84 89V131L124 108Z"/></svg>')
 
+WORDMARK = ('<svg class="word" viewBox="0 0 209 28" role="img" aria-label="COSTERA" fill="currentColor"><path d="M16.76 28.56Q13.44 28.56 10.62 27.5Q7.8 26.44 5.74 24.48Q3.68 22.52 2.52 19.86Q1.36 17.2 1.36 14.0Q1.36 10.8 2.52 8.14Q3.68 5.48 5.74 3.5199999999999996Q7.8 1.5599999999999987 10.62 0.4999999999999982Q13.44 -0.5600000000000023 16.76 -0.5600000000000023Q20.64 -0.5600000000000023 23.700000000000003 0.7999999999999989Q26.76 2.16 28.8 4.719999999999999L23.76 9.280000000000001Q22.400000000000002 7.68 20.78 6.84Q19.16 6.0 17.16 6.0Q15.44 6.0 14.0 6.5600000000000005Q12.56 7.120000000000001 11.54 8.18Q10.52 9.239999999999998 9.94 10.719999999999999Q9.36 12.2 9.36 14.0Q9.36 15.799999999999999 9.94 17.279999999999998Q10.52 18.759999999999998 11.54 19.82Q12.56 20.88 14.0 21.439999999999998Q15.44 22.0 17.16 22.0Q19.16 22.0 20.78 21.16Q22.400000000000002 20.32 23.76 18.72L28.8 23.28Q26.76 25.8 23.700000000000003 27.18Q20.64 28.56 16.76 28.56ZM47.120000000000005 28.56Q43.76 28.56 40.92 27.479999999999997Q38.08 26.4 35.980000000000004 24.419999999999998Q33.88 22.439999999999998 32.72 19.799999999999997Q31.56 17.16 31.56 14.0Q31.56 10.84 32.72 8.2Q33.88 5.559999999999999 35.980000000000004 3.5799999999999983Q38.08 1.5999999999999979 40.92 0.5199999999999978Q43.76 -0.5600000000000023 47.120000000000005 -0.5600000000000023Q50.519999999999996 -0.5600000000000023 53.339999999999996 0.5199999999999978Q56.16 1.5999999999999979 58.239999999999995 3.5799999999999983Q60.32 5.559999999999999 61.5 8.2Q62.68000000000001 10.84 62.68000000000001 14.0Q62.68000000000001 17.16 61.5 19.82Q60.32 22.48 58.239999999999995 24.439999999999998Q56.16 26.4 53.339999999999996 27.479999999999997Q50.519999999999996 28.56 47.120000000000005 28.56ZM47.120000000000005 22.0Q48.72 22.0 50.1 21.439999999999998Q51.480000000000004 20.88 52.5 19.82Q53.519999999999996 18.759999999999998 54.099999999999994 17.279999999999998Q54.68 15.799999999999999 54.68 14.0Q54.68 12.16 54.099999999999994 10.7Q53.519999999999996 9.239999999999998 52.5 8.18Q51.480000000000004 7.120000000000001 50.1 6.5600000000000005Q48.72 6.0 47.120000000000005 6.0Q45.519999999999996 6.0 44.14 6.5600000000000005Q42.76 7.120000000000001 41.739999999999995 8.18Q40.72 9.239999999999998 40.14 10.7Q39.56 12.16 39.56 14.0Q39.56 15.799999999999999 40.14 17.279999999999998Q40.72 18.759999999999998 41.739999999999995 19.82Q42.76 20.88 44.14 21.439999999999998Q45.519999999999996 22.0 47.120000000000005 22.0ZM77.68 28.56Q74.24000000000001 28.56 71.06 27.7Q67.88000000000001 26.84 65.88000000000001 25.48L68.48 19.64Q70.36000000000001 20.84 72.82000000000001 21.619999999999997Q75.28 22.4 77.72 22.4Q79.36000000000001 22.4 80.36000000000001 22.1Q81.36000000000001 21.8 81.82000000000001 21.3Q82.28 20.8 82.28 20.12Q82.28 19.16 81.4 18.6Q80.52000000000001 18.04 79.12 17.68Q77.72 17.32 76.02000000000001 16.96Q74.32000000000001 16.6 72.62 16.04Q70.92 15.48 69.52000000000001 14.58Q68.12 13.68 67.24000000000001 12.219999999999999Q66.36 10.759999999999998 66.36 8.52Q66.36 6.0 67.74000000000001 3.959999999999999Q69.12 1.9199999999999982 71.88 0.6799999999999979Q74.64 -0.5600000000000023 78.76 -0.5600000000000023Q81.52000000000001 -0.5600000000000023 84.18 0.05999999999999872Q86.84 0.6799999999999997 88.92 1.879999999999999L86.48 7.759999999999998Q84.48 6.68 82.52000000000001 6.139999999999999Q80.56 5.599999999999998 78.72 5.599999999999998Q77.08000000000001 5.599999999999998 76.08000000000001 5.9399999999999995Q75.08000000000001 6.280000000000001 74.64000000000001 6.84Q74.2 7.399999999999999 74.2 8.120000000000001Q74.2 9.04 75.06 9.58Q75.92 10.120000000000001 77.34 10.46Q78.76 10.8 80.46000000000001 11.16Q82.16000000000001 11.52 83.86000000000001 12.059999999999999Q85.56 12.6 86.96000000000001 13.5Q88.36000000000001 14.4 89.22000000000001 15.86Q90.08000000000001 17.32 90.08000000000001 19.52Q90.08000000000001 21.96 88.70000000000002 24.02Q87.32000000000001 26.08 84.58000000000001 27.32Q81.84 28.56 77.68 28.56ZM100.68 28.0V6.280000000000001H92.08V0.0H117.16V6.280000000000001H108.6V28.0ZM121.12 28.0V0.0H143.08V6.120000000000001H128.96V21.88H143.60000000000002V28.0ZM128.4 16.759999999999998V10.84H141.4V16.759999999999998ZM149.00000000000003 28.0V0.0H161.52Q167.64000000000001 0.0 170.94 2.7799999999999994Q174.24 5.559999999999999 174.24 10.36Q174.24 13.52 172.72000000000003 15.819999999999999Q171.20000000000002 18.119999999999997 168.42000000000002 19.339999999999996Q165.64000000000001 20.56 161.8 20.56H153.4L156.92000000000002 17.240000000000002V28.0ZM166.32000000000002 28.0 159.36 17.799999999999997H167.8L174.8 28.0ZM156.92000000000002 18.08 153.4 14.44H161.32000000000002Q163.8 14.44 165.02 13.36Q166.24 12.28 166.24 10.36Q166.24 8.399999999999999 165.02 7.3199999999999985Q163.8 6.239999999999998 161.32000000000002 6.239999999999998H153.4L156.92000000000002 2.599999999999998ZM176.24 28.0 188.60000000000002 0.0H196.4L208.8 28.0H200.56L190.88000000000002 3.879999999999999H194.0L184.32000000000002 28.0ZM183.0 22.56 185.04000000000002 16.72H198.72000000000003L200.76000000000002 22.56Z"/></svg>')
+
 ICONS = {
     "desk": '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
     "shifts": '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M7 6V4h10v2M7 11h2m3 0h2m3 0h1M8 15h8"/>',
     "invoices": '<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+    "inventory": '<path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM8 13l2 2 5-5"/>',
     "finance": '<path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"/>',
     "menu": '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
 }
-TABS = [("desk", "/desk", "Стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Создать"),
+TABS = [("desk", "/desk", "Стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
+        ("inventory", "/inventory", "Инвентаризация"),
         ("menu", "/menu", "Профиль")]
 DNAV = [("desk", "/desk", "Рабочий стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
-        ("add", "/add", "Добавить"), ("finance", "/finance", "Расходы"), ("control", "/audit-check", "Опасные операции"), ("pnl", "/pnl", "ОПиУ"),
+        ("inventory", "/inventory", "Инвентаризация"), ("add", "/add", "Добавить"), ("finance", "/finance", "Расходы"), ("control", "/audit-check", "Опасные операции"), ("pnl", "/pnl", "ОПиУ"),
         ("phone", "/phone", "Как на телефоне")]
 
 BASE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
@@ -30,7 +34,7 @@ BASE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="theme-color" content="#ffffff"><meta name="color-scheme" content="light">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Overpass+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="COSTERA"><meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -115,7 +119,7 @@ border-radius:18px;padding:12px 14px;box-shadow:0 6px 24px #10253630;margin-top:
 .desk-summary{margin:28px 0 34px;border-top:1px solid #e7e7e7;border-bottom:1px solid #e7e7e7}
 .desk-total{padding:20px 0 22px}
 .desk-total small,.desk-breakdown small{display:block;color:#858585;font-size:10px;letter-spacing:.08em}
-.desk-total strong{display:block;font-size:34px;line-height:1.2;letter-spacing:-.07em;margin:5px 0}
+.desk-total strong{display:block;font-size:34px;line-height:1.2;letter-spacing:-.02em;margin:5px 0}
 .desk-total>span{font-size:12px;color:#858585}
 .desk-breakdown{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #e7e7e7}
 .desk-breakdown>div{padding:13px 10px 15px 0;min-width:0}
@@ -156,21 +160,21 @@ body.bare .wrap{max-width:420px;padding-top:12vh}
 :root{color-scheme:light;--bg:#fff;--card:#fff;--text:#171717;--muted:#777;--line:#e7e7e7;--brand:#171717;--brand2:#333;--navy:#fff;--field:#fafafa;
 --ok:#16833d;--okbg:#eaf6ed;--warn:#936200;--warnbg:#fff5db;--bad:#c43a32;--badbg:#fff0ef;--shadow:none}
 @media(prefers-color-scheme:dark){:root{color-scheme:light;--bg:#fff;--card:#fff;--text:#171717;--muted:#777;--line:#e7e7e7;--brand:#171717;--brand2:#333;--navy:#fff;--field:#fafafa;--ok:#16833d;--okbg:#eaf6ed;--warn:#936200;--warnbg:#fff5db;--bad:#c43a32;--badbg:#fff0ef;--shadow:none}}
-body{background:#fff;color:#171717;font-family:"Overpass Mono","SFMono-Regular",Consolas,monospace;font-size:14px;line-height:1.5;letter-spacing:-.025em}
+body{background:#fff;color:#171717;font-family:Inter,-apple-system,"Segoe UI",sans-serif;font-size:14px;line-height:1.5;letter-spacing:-.025em}
 .top{background:#fff;border-bottom:1px solid #ededed}
 .top-in{max-width:760px;padding:15px 20px}
 .logo{color:#111;font-size:17px;letter-spacing:.14em;font-weight:700}
 .logo span{width:30px;height:30px}
 .logo svg{display:block}
 .wrap{max-width:760px;padding:22px 20px 120px}
-.ph{margin:10px 0 24px}.ph h1,h1{font-family:"Overpass Mono",monospace;font-weight:700;letter-spacing:-.07em;color:#111}
+.ph{margin:10px 0 24px}.ph h1,h1{font-family:Inter,sans-serif;font-weight:700;letter-spacing:-.02em;color:#111}
 .ph h1{font-size:30px}.ph p{font-size:13px;color:#777}
 h2{font-size:16px;letter-spacing:-.04em}
 .card{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:17px 0;margin:0 0 10px}
 .grid{gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .grid .card{padding:16px 10px;border:0;border-right:1px solid var(--line)}
 .grid .card:last-child{border-right:0}
-.metric small,label,th{font-family:"Overpass Mono",monospace;text-transform:uppercase;letter-spacing:.04em;font-size:10px;color:#777}
+.metric small,label,th{font-family:Inter,sans-serif;text-transform:uppercase;letter-spacing:.04em;font-size:10px;color:#777}
 .metric b{font-size:25px;font-weight:700;letter-spacing:-.06em}
 input,select,textarea{background:#fff;border:1px solid #dedede;border-radius:8px;font-family:inherit;font-size:14px;min-height:48px}
 input:focus,select:focus,textarea:focus{outline:1px solid #111;border-color:#111}
@@ -250,9 +254,26 @@ body.bare .wrap{max-width:420px;padding-top:12vh}
 .top .place{margin-left:auto;font-size:13px;font-weight:700;color:inherit;text-decoration:none;white-space:nowrap;max-width:45vw;overflow:hidden;text-overflow:ellipsis;padding:6px 10px;border:1px solid #8884;border-radius:999px}
 input,select,textarea{font-size:16px!important}
 html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+
+/* Название, переключатель заведения и загрузка фото по макету */
+.logo .word{display:block;height:21px;width:auto;overflow:visible}
+.logo span{width:24px;height:24px}.logo span svg,.logo .logo span svg{width:24px!important;height:24px!important}
+.top .place{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px 0 6px;border:0;border-radius:14px;background:#f2f2f2;font-size:14px}
+.place i{font-style:normal;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#151515;color:#fff;flex:none}
+.place span{overflow:hidden;text-overflow:ellipsis}.place svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+.upl{display:grid;gap:12px;margin-bottom:22px}
+.upl label.shot,.upl label.gal{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;margin:0;cursor:pointer;text-transform:none;letter-spacing:0;font-weight:600}
+.upl label.shot{min-height:168px;border-radius:24px;background:#151515;color:#fff;font-size:18px}
+.upl label.shot svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.upl label.gal{min-height:56px;border:1px solid #dcdcdc;border-radius:16px;font-size:16px;color:#151515}
+.upl .lnk{display:flex;align-items:center;justify-content:center;min-height:44px;color:#151515;font-size:15px;font-weight:500}
+.upl .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}.upl .thumbs:empty{display:none}
+.upl .thumbs img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px}
+.upl button[disabled]{display:none}
 </style></head><body class="{{ 'bare' if bare }}">
-{% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk"><span>{{ logo|safe }}</span>COSTERA</a>
-<nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places">{{ place_name() }} ▾</a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
+{% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk"><span>{{ logo|safe }}</span>{{ wordmark|safe }}</a>
+<nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places"><i>{{ place_name()[:1]|upper }}</i><span>{{ place_name() }}</span><svg viewBox="0 0 24 24"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg></a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
 <main class="wrap">{% for kind,text in flashes() %}<div class="note {{ kind }}">{{ text }}</div>{% endfor %}
 {% block content %}{% endblock %}</main>
 {% if not bare %}<nav class="tabs">{% for k,u,l in tabs %}<a href="{{ u }}" class="{{ 'on' if k==tab }}"><svg viewBox="0 0 24 24">{{ icons[k]|safe }}</svg><span>{{ l }}</span></a>{% endfor %}</nav>{% endif %}
@@ -319,7 +340,22 @@ def flashes():
 
 env = Environment(loader=DictLoader({"base.html": BASE}), autoescape=True)
 env.filters.update(money=money, money0=money0, when=when)
-env.globals.update(place_name=lambda: os.getenv("MAIN_PLACE_NAME", "ARNA") if tenant.is_main() else tenant.place().get("name", ""), csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, icons=ICONS)
+env.globals.update(place_name=lambda: os.getenv("MAIN_PLACE_NAME", "ARNA") if tenant.is_main() else tenant.place().get("name", ""), csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, wordmark=WORDMARK, icons=ICONS)
+
+
+CAMERA = '<svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>'
+
+
+def uploader(action, busy, link, link_text):
+    """Две кнопки (камера и галерея) копят фото в одно поле photos, чтобы страниц могло быть несколько."""
+    return ("""<form class="upl" method="post" action="%s" enctype="multipart/form-data" data-busy="%s">{{ csrf() }}
+<label class="shot">""" + CAMERA + """Сфотографировать<input class="pick" type="file" accept="image/*" capture="environment" hidden></label>
+<label class="gal">Выбрать из галереи<input class="pick" type="file" accept="image/*" multiple hidden></label>
+<a class="lnk" href="%s">%s</a><input class="all" type="file" name="photos" multiple hidden><div class="thumbs"></div>
+<button class="btn full" type="submit" disabled>Распознать</button></form>
+<script>(function(){var f=document.querySelector('.upl'),all=f.querySelector('.all'),box=f.querySelector('.thumbs'),go=f.querySelector('button'),dt=new DataTransfer();
+f.querySelectorAll('.pick').forEach(function(p){p.addEventListener('change',function(){Array.prototype.forEach.call(p.files,function(file){dt.items.add(file);
+var i=new Image();i.src=URL.createObjectURL(file);box.appendChild(i);});all.files=dt.files;go.disabled=!dt.files.length;p.value='';});});})();</script>""") % (action, busy, link, link_text)
 
 
 def render(body, active="", title="", bare=False, **ctx):

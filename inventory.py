@@ -34,17 +34,29 @@ PROMPT = """Это фото бланка инвентаризации склад
 если графа остатка пустая или там прочерк, ставь пустую строку; "0" ставь, только если написан ноль;
 если цифру или название читаешь неуверенно, unsure = true; следи, чтобы остаток не съехал на соседнюю строку; ничего не выдумывай."""
 
-START = """<div class="ph"><h1>Инвентаризация</h1><p>Сфотографируйте бланк с остатками.</p></div>
+START = """<div class="ph"><h1>Инвентаризация</h1></div>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
-<form method="post" action="/inventory/recognize" enctype="multipart/form-data" data-busy="Читаю бланк…<br><small>может занять минуту</small>">{{ csrf() }}
-<div class="card"><label>Склад<select name="store" required>{% for sid, sname in stores %}<option value="{{ sid }}" {{ 'selected' if sid == store_id }}>{{ sname }}</option>{% endfor %}</select></label>
-<label style="margin-top:12px">Когда считали<input type="datetime-local" name="when" value="{{ now }}" required></label>
-<label style="margin-top:12px">Фото бланка (все страницы)<input type="file" name="photos" accept="image/*" multiple required></label></div>
-<button class="btn full" type="submit">Распознать</button></form>"""
+""" + ui.uploader("/inventory/recognize", "Читаю бланк…<br><small>может занять минуту</small>", "/inventory/manual", "Ввести инвентаризацию вручную")
+
+PLACE = """<div class="card"><label>Склад<select name="store" required>{% for sid, sname in stores %}<option value="{{ sid }}" {{ 'selected' if sid == store_id }}>{{ sname }}</option>{% endfor %}</select></label>
+<label style="margin-top:12px">Время подсчёта<input type="datetime-local" name="when" value="{{ now }}" required></label></div>"""
+
+MANUAL = """<div class="ph"><h1>Ввод вручную</h1></div>
+<form method="post" action="/inventory/send" data-busy="Создаю инвентаризацию в iiko…">{{ csrf() }}
+<input type="hidden" name="doc" value="{{ doc }}"><input type="hidden" name="manual" value="1">""" + PLACE + """
+<div id="rows"></div>
+<template id="row"><div class="mrow" style="display:flex;gap:8px;margin-bottom:8px;align-items:center"><input name="product" list="prod" placeholder="Товар" autocomplete="off" style="flex:1;min-width:0;margin:0"><input name="qty" inputmode="decimal" placeholder="Кол-во" style="width:88px;margin:0"><span class="muted unit" style="width:28px"></span></div></template>
+<datalist id="prod">{% for p in products %}<option value="{{ p.name }}">{% endfor %}</datalist>
+<button type="button" class="btn sec full" id="add" style="margin:4px 0 12px">+ Добавить товар</button>
+<button class="btn full" type="submit">Сохранить</button></form>
+<script>(function(){var h=document.getElementById('rows'),t=document.getElementById('row'),units={{ units|tojson }};
+function add(){h.appendChild(t.content.cloneNode(true));}
+h.addEventListener('input',function(e){if(e.target.name==='product')e.target.parentNode.querySelector('.unit').textContent=units[e.target.value]||'';});
+document.getElementById('add').addEventListener('click',add);add();add();add();})();</script>"""
 
 REVIEW = """<div class="ph"><h1>Проверьте остатки</h1><p>Пустое количество не загружается. Ноль загружается как ноль.</p></div>
 <form method="post" action="/inventory/send" data-busy="Создаю инвентаризацию в iiko…">{{ csrf() }}
-<input type="hidden" name="doc" value="{{ doc }}"><input type="hidden" name="store" value="{{ store }}"><input type="hidden" name="when" value="{{ when_ }}">
+<input type="hidden" name="doc" value="{{ doc }}">""" + PLACE + """
 {% for r in rows %}<div class="card"><div class="sh"><b>{{ r.name }}</b><span class="pill {{ 'ok' if r.sure else 'warn' }}">{{ 'найден' if r.sure else 'проверьте' }}</span></div>
 <small class="muted">В бланке: {{ r.written or 'пусто' }} {{ r.unit }}</small>
 <input type="hidden" name="orig" value="{{ r.name }}"><input type="hidden" name="unit" value="{{ r.unit }}">
@@ -111,13 +123,13 @@ def build_rows(items, products):
     return rows
 
 
-def build_xml(number, when_, store_id, amounts):
+def build_xml(number, when_, store_id, amounts, source="по фото бланка"):
     d = ET.Element("document")
     ET.SubElement(d, "documentNumber").text = number
     ET.SubElement(d, "dateIncoming").text = when_.strftime("%Y-%m-%dT%H:%M:%S")
     ET.SubElement(d, "status").text = "NEW"  # непроведённая: проводит человек в iikoOffice
     ET.SubElement(d, "storeId").text = store_id
-    ET.SubElement(d, "comment").text = "COSTERA: по фото бланка"
+    ET.SubElement(d, "comment").text = f"COSTERA: {source}"
     items = ET.SubElement(d, "items")
     for pid, qty in amounts.items():
         i = ET.SubElement(items, "item")
@@ -156,11 +168,18 @@ def register(app, core_mod):
     global core
     core = core_mod
 
-    def start(error=None):
-        c = invoices.lookups()
+    def place_fields():
         now = datetime.now(ZoneInfo(os.getenv("APP_TZ", "Asia/Almaty"))).strftime("%Y-%m-%dT%H:%M")
-        return ui.render(START, "invoices", "Инвентаризация", error=error, stores=c["stores"],
-                         store_id=tenant.cfg("IIKO_STORE_ID"), now=now)
+        return {"stores": invoices.lookups()["stores"], "store_id": tenant.cfg("IIKO_STORE_ID"), "now": now}
+
+    def start(error=None):
+        return ui.render(START, "inventory", "Инвентаризация", error=error)
+
+    @app.get("/inventory/manual")
+    def inventory_manual():
+        products = invoices.lookups()["products"]
+        return ui.render(MANUAL, "inventory", "Ввод вручную", doc=db.uid(), products=products,
+                         units={p["name"]: p.get("unit", "") for p in products}, **place_fields())
 
     @app.get("/inventory")
     def inventory_page():
@@ -189,8 +208,8 @@ def register(app, core_mod):
         except Exception as e:
             print(f"INVENTORY recognize error: {type(e).__name__}: {ui.scrub(e)[:300]}", flush=True)
             return start("Не удалось обработать фото: " + ui.scrub(e)[:200])
-        return ui.render(REVIEW, "invoices", "Проверка остатков", rows=rows, products=products, doc=db.uid(),
-                         store=request.form.get("store", ""), when_=request.form.get("when", ""))
+        return ui.render(REVIEW, "inventory", "Проверка остатков", rows=rows, products=products, doc=db.uid(),
+                         **place_fields())
 
     @app.post("/inventory/send")
     def inventory_send():
@@ -206,7 +225,9 @@ def register(app, core_mod):
             errors.append("Укажите, когда считали.")
         if not any(sid == store for sid, _ in c["stores"]):
             errors.append("Выберите склад из списка iiko.")
-        for n, (orig, qty, pname) in enumerate(zip(f.getlist("orig"), f.getlist("qty"), f.getlist("product"))):
+        manual = f.get("manual") == "1"  # вручную: названия из бланка нет, им служит сам товар
+        origs = f.getlist("product") if manual else f.getlist("orig")
+        for n, (orig, qty, pname) in enumerate(zip(origs, f.getlist("qty"), f.getlist("product"))):
             if str(n) in skip or not qty.strip():
                 continue
             p = by_norm.get(core.norm(pname))
@@ -217,17 +238,18 @@ def register(app, core_mod):
                 errors.append(f"«{orig}»: проверьте количество.")
             else:  # один товар в двух местах бланка складываем
                 amounts[p["id"]] = amounts.get(p["id"], 0) + value
-                learned[core.norm(orig)] = p["id"]
+                if not manual:
+                    learned[core.norm(orig)] = p["id"]
         if not amounts and not errors:
             errors.append("Нет ни одной позиции с количеством.")
         if errors:
-            return ui.render(RESULT, "invoices", "Инвентаризация", ok=False, message=" ".join(errors))
+            return ui.render(RESULT, "inventory", "Инвентаризация", ok=False, message=" ".join(errors))
         number = "C-" + when_.strftime("%d%m-%H%M")
-        ok, message = submit(f.get("doc", ""), build_xml(number, when_, store, amounts))
+        ok, message = submit(f.get("doc", ""), build_xml(number, when_, store, amounts, "вручную" if manual else "по фото бланка"))
         if ok:
             for k, pid in learned.items():
                 db.ex("DELETE FROM mapping WHERE k=:k", k=f"{MEMORY}|{k}")
                 db.ex("INSERT INTO mapping (k, product_id) VALUES (:k,:p)", k=f"{MEMORY}|{k}", p=pid)
             db.audit(tenant.user(), "Создана инвентаризация", "inventory", number, {"позиций": len(amounts)})
             message += f" Номер {number}, позиций: {len(amounts)}."
-        return ui.render(RESULT, "invoices", "Инвентаризация", ok=ok, message=message)
+        return ui.render(RESULT, "inventory", "Инвентаризация", ok=ok, message=message)

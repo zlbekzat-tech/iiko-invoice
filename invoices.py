@@ -28,17 +28,9 @@ core = None
 _caches = {}  # заведение -> справочники iiko
 PRICE_ALERT = 10.0  # % изменения цены, после которого показываем предупреждение
 
-UPLOAD = """<div class="ph"><h1>Накладные</h1><p>Загрузите фото для распознавания или создайте накладную вручную.</p></div>
-<div class="row" style="margin-bottom:14px"><a class="btn full" href="/manual">＋ Ввести накладную вручную</a><a class="btn full sec" href="/inventory">📋 Инвентаризация по фото</a></div>
+UPLOAD = """<div class="ph"><h1>Накладные</h1></div>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
-<form method="post" action="/recognize" enctype="multipart/form-data" data-busy="Читаю накладную…<br><small>обычно 10–30 секунд</small>">
-<div class="card"><label for="photos" style="display:block;text-align:center;border:2px dashed var(--brand);border-radius:16px;padding:30px 16px;cursor:pointer;color:var(--text);font-size:16px">
-<span style="font-size:46px;display:block">📷</span><b style="font-size:18px;display:block;margin-top:6px">Сфотографировать накладную</b>
-<span class="muted" style="font-weight:400">или выбрать фото из галереи. Страниц может быть несколько.</span></label>
-<input id="photos" type="file" name="photos" accept="image/*" multiple hidden>
-<div id="thumbs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin:12px 0"></div>
-<button id="go" class="btn full" type="submit" disabled>Распознать</button></div></form>
-<p class="muted" style="margin:0 4px 16px"><small>Снимайте накладную целиком, при хорошем свете, без бликов: текст должен читаться.</small></p>
+""" + ui.uploader("/recognize", "Читаю накладную…<br><small>обычно 10–30 секунд</small>", "/manual", "Ввести накладную вручную") + """
 <details class="card"><summary>Бесплатно: распознать в любом ИИ-чате (ChatGPT, Gemini, Claude)</summary>
 <ol style="padding-left:20px;margin:12px 0"><li style="margin:6px 0">Скопируйте подсказку: <button type="button" class="btn sec sm" id="copy-prompt">Скопировать</button></li>
 <li style="margin:6px 0">Отправьте в чат фото накладной вместе с этой подсказкой.</li><li style="margin:6px 0">Вставьте ответ чата сюда и проверьте накладную.</li></ol>
@@ -50,9 +42,7 @@ UPLOAD = """<div class="ph"><h1>Накладные</h1><p>Загрузите ф�
 {% for r in recent %}<div class="check"><i>{{ '✅' if r.status == 'ok' else '⚠️' }}</i><div style="flex:1"><b>№{{ r.number }}</b> · {{ r.supplier_name }}<br>
 <small class="muted">{{ r.ts|when }} · {{ r.total|money }}{% if r.status != 'ok' %} · {{ r.message }}{% endif %}</small></div></div>
 {% else %}<div class="empty"><b>Пока пусто</b>Здесь появятся загруженные накладные.</div>{% endfor %}</div>
-<script>(function(){var p=document.getElementById('photos');p.addEventListener('change',function(){var t=document.getElementById('thumbs');t.innerHTML='';
-Array.prototype.forEach.call(p.files,function(f){var i=new Image();i.src=URL.createObjectURL(f);i.style.cssText='width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px';t.appendChild(i);});
-document.getElementById('go').disabled=!p.files.length;});})();</script>"""
+"""
 
 REVIEW = """<div class="ph"><h1>Проверьте накладную</h1><p>Исправьте, если что-то прочиталось неверно, и выберите товар iiko для каждой позиции.</p></div>
 {% if dup %}<div class="note err">Накладная №{{ inv.number }} от этого поставщика уже загружалась. Если она есть в iiko, повторная загрузка будет заблокирована.</div>{% endif %}
