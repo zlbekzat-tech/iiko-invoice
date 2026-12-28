@@ -39,10 +39,10 @@ REVIEW = """<div class="ph"><h1>Проверьте накладную</h1><p>И�
 <form method="post" action="/send" data-busy="Загружаю накладную в iiko…">{{ csrf() }}<input type="hidden" name="inv_supplier" value="{{ inv.supplier_name or '' }}">
 <div class="card"><label>Поставщик<select name="supplier" required>{% if not supplier_id %}<option value="">Выберите (в накладной: {{ inv.supplier_name }})</option>{% endif %}
 {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if s.id == supplier_id }}>{{ s.name }}</option>{% endfor %}</select></label>
-<div class="row" style="margin-top:12px"><label>Номер<input name="number" value="{{ inv.number or '' }}" placeholder="Авто, если нет"></label>
+<div class="row" style="margin-top:12px"><label>Номер<input name="number" value="{{ inv.number or '' }}" placeholder="Авто"></label>
 <label>Дата<input type="date" name="date" value="{{ inv.date or '' }}" required></label></div>
 <label style="margin-top:12px">Склад<select name="store" required>{% for sid, sname in stores %}<option value="{{ sid }}" {{ 'selected' if sid == store_id }}>{{ sname }}</option>{% endfor %}</select></label>
-<label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13px"><input type="checkbox" name="multi_store" value="1" id="multi" style="width:22px;height:22px;min-height:0;margin:0;-webkit-appearance:checkbox;appearance:auto">Разные склады для товаров</label></div>
+<label style="display:flex;flex-direction:row;align-items:center;gap:10px;margin-top:14px;font-size:14px;font-weight:500;text-transform:none;letter-spacing:0;color:#151515"><input type="checkbox" name="multi_store" value="1" id="multi">Разные склады для товаров</label></div>
 <h2 style="margin:18px 2px 10px">Позиции ({{ rows|length }})</h2>
 {% for r in rows %}<div class="card item" data-unit="{{ r.unit or '' }}" data-iiko="{{ r.iiko_unit }}" data-last="{{ r.last or '' }}"><div class="sh"><b style="font-size:16px">{{ r.name }}</b>
 <span class="pill chip-s {{ {'ok':'ok','guess':'warn','none':'bad'}[r.status] }}">{{ {'ok':'найден','guess':'проверьте','none':'выберите'}[r.status] }}</span></div>
@@ -228,10 +228,10 @@ def register(app, core_mod):
 <form method="post" action="/send" data-busy="Отправляю накладную в iiko…">{{ csrf() }}
 <div class="card">
 <label>Поставщик<select name="supplier" required><option value="">Выберите поставщика</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>
-<div class="row" style="margin-top:12px"><label>Номер накладной<input name="number" maxlength="100" placeholder="Авто, если нет"></label>
+<div class="row" style="margin-top:12px"><label>Номер накладной<input name="number" maxlength="100" placeholder="Авто"></label>
 <label>Дата документа<input type="date" name="date" value="{{ today }}" required></label></div>
 <label style="margin-top:12px">Склад<select name="store" required><option value="">Выберите склад</option>{% for sid, sname in stores %}<option value="{{ sid }}" {{ 'selected' if sid == default_store }}>{{ sname }}</option>{% endfor %}</select></label>
-<label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13px"><input type="checkbox" name="multi_store" value="1" id="multi" style="width:22px;height:22px;min-height:0;margin:0;-webkit-appearance:checkbox;appearance:auto">Разные склады для товаров</label>
+<label style="display:flex;flex-direction:row;align-items:center;gap:10px;margin-top:14px;font-size:14px;font-weight:500;text-transform:none;letter-spacing:0;color:#151515"><input type="checkbox" name="multi_store" value="1" id="multi">Разные склады для товаров</label>
 </div>
 <div class="sh" style="margin:18px 2px 10px"><h2 style="margin:0">Товары</h2><span class="muted" id="row-count">0 позиций</span></div>
 <div id="manual-rows"></div>
