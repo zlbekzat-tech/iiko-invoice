@@ -13,10 +13,7 @@ import ui
 DESK = """<style>
 </style>
 <div class="desk-head"><h1>Рабочий стол</h1>
-<details class="period" id="period"><summary><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>{{ short }}<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
-<div class="period-panel">{% for key,name in (('today','Сегодня'),('yesterday','Вчера'),('week','Последние 7 дней'),('month','С начала месяца')) %}<a class="{{ 'on' if preset==key }}" href="/desk?p={{ key }}">{{ name }}</a>{% endfor %}
-<form class="dates" method="get" action="/desk"><label>С<input type="date" name="from" value="{{ d1 }}" required></label><label>По<input type="date" name="to" value="{{ d2 }}" required></label><button type="submit">Показать</button></form></div></details></div>
-<script>document.addEventListener('click',function(e){var p=document.getElementById('period');if(p.open&&!p.contains(e.target))p.open=false;});</script>
+{{ button }}</div>
 {% if not persistent %}<div class="note warn">База данных не подключена: комментарии, разнесение расходов и журнал пропадут при перезапуске сервиса.</div>{% endif %}
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
 <section class="desk-summary"><div class="desk-total"><small>ВЫРУЧКА · {{ period_label|upper }}</small><strong>{{ total|money0 }} ₸</strong></div>
@@ -66,7 +63,10 @@ def register(app, core):
             err = "Не удалось получить смены из iiko: " + ui.scrub(e)
         for r in rows:
             cash += shifts.num(r, "salesCash"); card += shifts.num(r, "salesCard"); credit += shifts.num(r, "salesCredit")
-        return ui.render(DESK,"desk","Рабочий стол",d1=d1,d2=d2,preset=preset,short={"week":"7 дней","month":"Месяц"}.get(preset,period_label.replace(" — ","–")),period_label=period_label,err=err,total=cash+card+credit,cash=cash,card=card,credit=credit,persistent=db.PERSISTENT)
+        button = ui.period_button({"week":"7 дней","month":"Месяц"}.get(preset,period_label.replace(" — ","–")),
+                                  [(name, f"/desk?p={key}", preset == key) for key, name in (("today","Сегодня"),("yesterday","Вчера"),("week","Последние 7 дней"),("month","С начала месяца"))],
+                                  "/desk", d1, d2, wide=False)
+        return ui.render(DESK,"desk","Рабочий стол",button=button,d1=d1,d2=d2,preset=preset,period_label=period_label,err=err,total=cash+card+credit,cash=cash,card=card,credit=credit,persistent=db.PERSISTENT)
 
     def diagnostics():
         results, today = [], date.today().isoformat()

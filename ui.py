@@ -298,8 +298,18 @@ dialog.sheet{width:min(440px,calc(100vw - 32px));border:0;border-radius:22px;pad
 .period-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:50;width:min(280px,calc(100vw - 40px));padding:8px;background:#fff;border:1px solid #ececec;border-radius:20px;box-shadow:0 16px 44px #00000024}
 .period-panel a{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;color:#151515;text-decoration:none;font-size:15px;font-weight:500}
 .period-panel a.on{background:#f2f2f2;font-weight:700}.period-panel a.on:after{content:"✓"}
-.dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px;padding:10px 4px 4px;border-top:1px solid #eee}
-.dates input{min-width:0;padding:8px;font-size:14px!important;min-height:42px}.dates button{grid-column:1/-1;min-height:44px}
+.cal{height:auto;max-height:92%;overflow-y:auto;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.cal-nav{display:flex;align-items:center;justify-content:space-between;margin:2px 0 8px;color:#151515;font-size:16px}
+.cal-nav button{width:42px;min-height:42px;padding:0;border-radius:999px;background:#f2f2f2!important;color:#151515;font-size:22px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px;text-align:center}
+.cal-wd{font-size:11px;color:#999;padding:4px 0}
+.cal button.cal-day{width:100%;min-height:42px;padding:0;border-radius:12px;background:none!important;color:#151515;font-size:15px;font-weight:500;border:1px solid transparent}
+.cal button.cal-day.now{border-color:#151515}.cal button.cal-day.mid{background:#f0f0f0!important;border-radius:0}.cal button.cal-day.on{background:#151515!important;color:#fff;font-weight:700}
+.cal-foot{margin-top:10px}.cal-hint{margin:0 0 10px;font-size:13px;text-align:center}
+.cal-time{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.cal .cal-time input{width:110px;margin:0;text-align:center;font-size:17px}
+.cal-ok{width:100%;min-height:50px}
+.period-panel .range{margin:0}.period-panel .range button{display:flex;width:100%;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;background:none!important;color:#151515;font-size:15px;font-weight:500}
+.period-panel .range button.on{background:#f2f2f2!important;font-weight:700}.period-panel .range button.on:after{content:"✓"}
 .period.wide{margin:0 0 14px}.period.wide>summary{justify-content:center;min-height:48px;font-size:15px}.period.wide .period-panel{left:0;right:0;width:auto}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk">{{ wordmark|safe }}</a>
@@ -339,6 +349,45 @@ var items=Array.prototype.filter.call(s.options,function(o){return o.value;}).ma
 var extra=s.dataset.add&&{text:s.dataset.addText,run:function(){var d=document.getElementById(s.dataset.add);d.showModal();}};
 open(title(s,'Выберите'),items,s.value,items.length>8,function(v){s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}));},extra);});});};
 window.enhanceSelects(document);
+/* Свой календарь вместо системного */
+var MON=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'],
+MONG=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+function iso(y,m,d){return y+'-'+('0'+(m+1)).slice(-2)+'-'+('0'+d).slice(-2);}
+function nice(v){var p=v.split('-');return (+p[2])+' '+MONG[p[1]-1]+' '+p[0];}
+function calendar(o){
+var back=el('div','pick-back'),box=el('div','pick-box cal'),head=el('div','pick-head'),x=el('button','','Закрыть'),nav=el('div','cal-nav'),prev=el('button','','‹'),next=el('button','','›'),cap=el('b'),grid=el('div','cal-grid'),foot=el('div','cal-foot'),ok=el('button','cal-ok',o.ok||'Готово'),hint=el('p','muted cal-hint');
+var from=o.from||'',to=o.range?(o.to||''):'',now=new Date(),today=iso(now.getFullYear(),now.getMonth(),now.getDate()),base=(to||from||today).split('-'),y=+base[0],m=base[1]-1,time;
+[x,prev,next,ok].forEach(function(b){b.type='button';});
+head.appendChild(el('span','',o.title));head.appendChild(x);nav.appendChild(prev);nav.appendChild(cap);nav.appendChild(next);
+box.appendChild(head);box.appendChild(nav);box.appendChild(grid);if(o.range)foot.appendChild(hint);
+if(o.time!==undefined){var l=el('label','cal-time','Время');time=el('input');time.value=o.time;time.inputMode='numeric';time.maxLength=5;time.placeholder='ЧЧ:ММ';
+time.addEventListener('input',function(){var v=time.value.replace(/\\D/g,'').slice(0,4);time.value=v.length>2?v.slice(0,2)+':'+v.slice(2):v;draw();});l.appendChild(time);foot.appendChild(l);}
+foot.appendChild(ok);box.appendChild(foot);back.appendChild(box);document.body.appendChild(back);document.body.style.overflow='hidden';
+function close(){back.remove();document.body.style.overflow='';}
+function draw(){cap.textContent=MON[m]+' '+y;grid.textContent='';
+['пн','вт','ср','чт','пт','сб','вс'].forEach(function(d){grid.appendChild(el('span','cal-wd',d));});
+var skip=(new Date(y,m,1).getDay()+6)%7,days=new Date(y,m+1,0).getDate();
+for(var i=0;i<skip;i++)grid.appendChild(el('span'));
+for(var d=1;d<=days;d++){(function(v,d){var b=el('button','cal-day',String(d));b.type='button';
+if(v===from||v===to)b.classList.add('on');else if(from&&to&&v>from&&v<to)b.classList.add('mid');if(v===today)b.classList.add('now');
+b.addEventListener('click',function(){if(!o.range){from=v;}else if(!from||to){from=v;to='';}else if(v<from){to=from;from=v;}else{to=v;}draw();});grid.appendChild(b);})(iso(y,m,d),d);}
+if(o.range)hint.textContent=!from?'Выберите первый день':!to?nice(from)+' — выберите последний день или нажмите «'+ok.textContent+'»':nice(from)+' — '+nice(to);
+ok.disabled=!from||(time&&!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time.value));}
+function step(n){m+=n;if(m<0){m=11;y--;}if(m>11){m=0;y++;}draw();}
+prev.addEventListener('click',function(){step(-1);});next.addEventListener('click',function(){step(1);});
+x.addEventListener('click',close);back.addEventListener('click',function(e){if(e.target===back)close();});
+ok.addEventListener('click',function(){close();o.done(from,to||from,time&&time.value);});draw();}
+window.enhanceDates=function(root){root.querySelectorAll('input[type=date]:not(.sel-native),input[type=datetime-local]:not(.sel-native)').forEach(function(i){
+var withTime=i.type==='datetime-local',b=el('button','sel-btn date-btn'),t=el('span');b.type='button';b.appendChild(t);
+function show(){t.textContent=i.value?nice(i.value.slice(0,10))+(withTime?', '+i.value.slice(11,16):''):'Выберите дату';}
+function pick(){calendar({title:title(i,'Дата'),from:i.value.slice(0,10),time:withTime?i.value.slice(11,16)||'12:00':undefined,
+done:function(d,_,tm){i.value=withTime?d+'T'+tm:d;i.dispatchEvent(new Event('change',{bubbles:true}));}});}
+i.classList.add('sel-native');i.tabIndex=-1;i.parentNode.insertBefore(b,i.nextSibling);i.addEventListener('change',show);show();
+b.addEventListener('click',function(e){e.preventDefault();pick();});i.addEventListener('invalid',function(e){e.preventDefault();pick();});});};
+window.enhanceDates(document);
+document.querySelectorAll('form.range').forEach(function(f){f.querySelector('button').addEventListener('click',function(){
+var d=f.closest('details');if(d)d.open=false;
+calendar({title:'Свой период',range:true,ok:'Показать',from:f.elements.from.value,to:f.elements.to.value,done:function(a,b){f.elements.from.value=a;f.elements.to.value=b;f.submit();}});});});
 function own(i){if(i&&i.tagName==='INPUT'&&i.getAttribute('list')){i.dataset.list=i.getAttribute('list');i.removeAttribute('list');i.inputMode='none';}return i&&i.dataset&&i.dataset.list;}
 document.addEventListener('focusin',function(e){own(e.target);});
 document.addEventListener('pointerdown',function(e){own(e.target);});
@@ -411,9 +460,9 @@ def mark(ok, size=20):
                   f'stroke-linejoin="round" style="flex:none;vertical-align:middle" aria-label="{"готово" if ok else "внимание"}"><circle cx="12" cy="12" r="12" fill="{"#151515" if ok else "#d98a00"}" stroke="none"/>{d}</svg>')
 
 
-_PERIOD = """<details class="period wide" id="period"><summary><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>{{ label }}<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+_PERIOD = """<details class="period{{ ' wide' if wide }}" id="period"><summary><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>{{ label }}<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
 <div class="period-panel">{% for name, href, on in options %}<a class="{{ 'on' if on }}" href="{{ href }}">{{ name }}</a>{% endfor %}
-<form class="dates" method="get" action="{{ action }}">{% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<label>С<input type="date" name="from" value="{{ d1 }}" required></label><label>По<input type="date" name="to" value="{{ d2 }}" required></label><button type="submit">Показать</button></form></div></details>
+<form class="range" method="get" action="{{ action }}">{% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="from" value="{{ d1 }}"><input type="hidden" name="to" value="{{ d2 }}"><button type="button" class="{{ 'on' if not options|selectattr(2)|list }}">Свой период</button></form></div></details>
 <script>document.addEventListener('click',function(e){var p=document.getElementById('period');if(p.open&&!p.contains(e.target))p.open=false;});</script>"""
 
 
@@ -431,9 +480,9 @@ def span(a, b):
     return f"{start} – {end}"
 
 
-def period_button(label, options, action, d1, d2, hidden=()):
-    """Длинная кнопка выбора периода: готовые варианты и свои даты."""
-    return Markup(env.from_string(_PERIOD).render(label=label, options=options, action=action, d1=d1, d2=d2, hidden=hidden))
+def period_button(label, options, action, d1, d2, hidden=(), wide=True):
+    """Кнопка выбора периода: готовые варианты и свои даты в календаре."""
+    return Markup(env.from_string(_PERIOD).render(label=label, options=options, action=action, d1=d1, d2=d2, hidden=hidden, wide=wide))
 
 
 env.globals.update(mark=mark, place_name=lambda: os.getenv("MAIN_PLACE_NAME", "ARNA") if tenant.is_main() else tenant.place().get("name", ""), csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, wordmark=WORDMARK, icons=ICONS)
