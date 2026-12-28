@@ -109,7 +109,6 @@ body.bare .wrap{padding:0 24px!important;min-height:100dvh;display:flex;flex-dir
 .lg .box input{display:block;width:100%;border:0!important;border-radius:0!important;outline:0!important;background:#fff;padding:0 18px;min-height:56px;font-size:16px}
 .lg .box input+input{border-top:1px solid #e2e2e2!important}
 .lg .box input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset}
-.lg .box input:-webkit-autofill::first-line{font-family:Inter,-apple-system,"Segoe UI",sans-serif;font-size:16px}
 .lg button{width:100%;height:56px;border-radius:16px;font-size:15px;margin-top:12px}
 .hero+.note{margin:28px 0 -32px}
 </style>
@@ -117,7 +116,9 @@ body.bare .wrap{padding:0 24px!important;min-height:100dvh;display:flex;flex-dir
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
 <form method="post" action="/login" class="lg"><div class="box"><input name="user" placeholder="Логин" aria-label="Логин" autocomplete="username" autocapitalize="none" required>
 <input type="password" name="password" placeholder="Пароль" aria-label="Пароль" autocomplete="current-password" required></div>
-<button class="btn" type="submit">Войти</button></form>"""
+<button class="btn" type="submit">Войти</button></form>
+<script>/* пустые поля, пока не нажали: иначе браузер заранее рисует сохранённые данные своим мелким шрифтом */
+document.querySelectorAll('.lg input').forEach(function(i){i.readOnly=true;['pointerdown','touchstart','focus'].forEach(function(e){i.addEventListener(e,function(){i.readOnly=false},{passive:true})})})</script>"""
 
 PLACES = """<style>
 body.bare .wrap{padding:0 24px!important;min-height:100dvh;display:flex;flex-direction:column;box-sizing:border-box}
