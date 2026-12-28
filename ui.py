@@ -96,7 +96,6 @@ border-radius:18px;padding:12px 14px;box-shadow:0 6px 24px #10253630;margin-top:
 .actionbar .tot{flex:1;min-width:0}.actionbar .tot b{font-size:20px;display:block;line-height:1.1}.actionbar .tot span{font-size:12.5px;color:var(--muted)}.actionbar .tot span.bad{color:var(--bad);font-weight:700}
 .busy{position:fixed;inset:0;z-index:2000;background:#0a1018d9;display:none;align-items:center;justify-content:center;flex-direction:column;color:#fff;text-align:center;padding:24px;font-size:18px}
 .busy.on{display:flex}.spin{width:46px;height:46px;border:5px solid #ffffff4d;border-top-color:#fff;border-radius:50%;animation:sp 1s linear infinite;margin-bottom:16px}@keyframes sp{to{transform:rotate(360deg)}}
-.going{position:fixed;left:0;top:0;height:3px;width:0;z-index:3000;background:#151515}.going.on{width:90%;transition:width 8s cubic-bezier(.1,.7,.2,1)}
 .tabs{display:none}
 @media(max-width:820px){
  .dnav,.out{display:none}.top-in{justify-content:center;padding:9px 16px}
@@ -328,10 +327,7 @@ input[type=checkbox]:checked{border-color:#151515!important;background:#151515 u
 <script>
 (function(){var b=document.getElementById('busy');
 document.querySelectorAll('form[data-busy]').forEach(function(f){f.addEventListener('submit',function(){document.getElementById('busyText').innerHTML=f.dataset.busy;b.classList.add('on');});});
-window.addEventListener('pageshow',function(){b.classList.remove('on');});
-var g=document.createElement('div');g.className='going';document.body.appendChild(g);
-document.addEventListener('click',function(e){var a=e.target.closest('a[href]');if(!a||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||a.target||a.hasAttribute('download')||a.getAttribute('href').charAt(0)!=='/'||/xlsx|export/.test(a.href))return;g.classList.add('on');});
-window.addEventListener('pageshow',function(){g.classList.remove('on');});})();
+window.addEventListener('pageshow',function(){b.classList.remove('on');});})();
 document.querySelectorAll('.tabs a,.dnav a').forEach(function(a){a.addEventListener('click',function(e){
 if(e.metaKey||e.ctrlKey||e.shiftKey)return;
 a.parentNode.querySelectorAll('a').forEach(function(x){x.classList.remove('on');});a.classList.add('on');});});
