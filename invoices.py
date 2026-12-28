@@ -30,19 +30,7 @@ PRICE_ALERT = 10.0  # % изменения цены, после которого
 
 UPLOAD = """<div class="ph"><h1>Накладные</h1></div>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
-""" + ui.uploader("/recognize", "Читаю накладную…<br><small>обычно 10–30 секунд</small>", "/manual", "Ввести накладную вручную") + """
-<details class="card"><summary>Бесплатно: распознать в любом ИИ-чате (ChatGPT, Gemini, Claude)</summary>
-<ol style="padding-left:20px;margin:12px 0"><li style="margin:6px 0">Скопируйте подсказку: <button type="button" class="btn sec sm" id="copy-prompt">Скопировать</button></li>
-<li style="margin:6px 0">Отправьте в чат фото накладной вместе с этой подсказкой.</li><li style="margin:6px 0">Вставьте ответ чата сюда и проверьте накладную.</li></ol>
-<textarea id="prompt-text" rows="3" readonly style="font-size:12px">{{ prompt }}</textarea>
-<form method="post" action="/recognize-text" data-busy="Читаю ответ…" style="margin-top:12px">{{ csrf() }}<textarea name="text" rows="6" required placeholder="Вставьте сюда ответ чата"></textarea>
-<button class="btn full" type="submit" style="margin-top:10px">Проверить накладную</button></form>
-<script>document.getElementById('copy-prompt').addEventListener('click',function(){var t=document.getElementById('prompt-text');t.select();try{navigator.clipboard.writeText(t.value)}catch(e){document.execCommand('copy')}this.textContent='Скопировано';});</script></details>
-<div class="card"><h2>Последние загрузки</h2>
-{% for r in recent %}<div class="check"><i>{{ '✅' if r.status == 'ok' else '⚠️' }}</i><div style="flex:1"><b>№{{ r.number }}</b> · {{ r.supplier_name }}<br>
-<small class="muted">{{ r.ts|when }} · {{ r.total|money }}{% if r.status != 'ok' %} · {{ r.message }}{% endif %}</small></div></div>
-{% else %}<div class="empty"><b>Пока пусто</b>Здесь появятся загруженные накладные.</div>{% endfor %}</div>
-"""
+""" + ui.uploader("/recognize", "Читаю накладную…<br><small>обычно 10–30 секунд</small>", "/manual", "Ввести накладную вручную") + """"""
 
 REVIEW = """<div class="ph"><h1>Проверьте накладную</h1><p>Исправьте, если что-то прочиталось неверно, и выберите товар iiko для каждой позиции.</p></div>
 {% if dup %}<div class="note err">Накладная №{{ inv.number }} от этого поставщика уже загружалась. Если она есть в iiko, повторная загрузка будет заблокирована.</div>{% endif %}
