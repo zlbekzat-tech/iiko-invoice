@@ -1,6 +1,5 @@
 """Проводки по одной статье плана счетов (только чтение): OLAP-отчёт TRANSACTIONS из iiko."""
 import time
-from datetime import date
 
 import requests
 from flask import redirect, request
@@ -16,7 +15,6 @@ TYPES = {"CUSTOM": "Проводка", "INVOICE": "Приходная накла
          "PAYOUT": "Изъятие из кассы", "PAYIN": "Внесение в кассу", "CASH_ORDER": "Кассовый ордер", "PAYMENT": "Оплата",
          "INVENTORY_CORRECTION": "Инвентаризация", "SESSION_ACCEPTANCE": "Приём смены", "OPENING_BALANCE": "Начальный остаток"}
 LIMIT = 300
-MONTHS = ("Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь")
 _columns = {}
 
 
@@ -27,40 +25,6 @@ def columns(iiko):
     return hit[1]
 
 
-def olap(iiko, a, b, group, names=None):
-    filters = {"DateTime.DateTyped": {"filterType": "DateRange", "periodType": "CUSTOM", "from": a.isoformat(), "to": b.isoformat(),
-                                      "includeLow": "true", "includeHigh": "false"}}
-    if names:
-        filters["Account.Name"] = {"filterType": "IncludeValues", "values": names}
-    body = {"reportType": "TRANSACTIONS", "buildSummary": "false", "groupByColFields": [], "groupByRowFields": group,
-            "aggregateFields": ["Sum.ResignedSum"], "filters": filters}
-    r = requests.post(f"{iiko.url}/api/v2/reports/olap", params={"key": iiko.key}, json=body, verify=iiko.verify, timeout=150)
-    if not r.ok:
-        raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
-    return r.json().get("data") or []
-
-
-def exact_names(iiko, account, a, b):
-    """Названия счёта так, как они записаны в iiko (с лишними пробелами, другим регистром)."""
-    want = " ".join(account.split()).casefold()
-    found = {str(x.get("Account.Name") or "") for x in olap(iiko, a, b, ["Account.Name"])}
-    return sorted(n for n in found if " ".join(n.split()).casefold() == want) or [account]
-
-
-def months(core, account, today):
-    """Помесячно за последний год: [(месяц, число дней с проводками, сумма)] — подсказка, когда за период пусто."""
-    a, b = pnl.add_months(today.replace(day=1), -11), today + pnl.timedelta(days=1)
-    with core.Iiko() as iiko:
-        data = olap(iiko, a, b, ["DateTime.DateTyped"], exact_names(iiko, account, a, b))
-    out = {}
-    for x in data:
-        key = str(x.get("DateTime.DateTyped") or "").replace(".", "-")[:7]
-        if len(key) == 7:
-            days, total = out.get(key, (0, 0.0))
-            out[key] = (days + 1, total + float(x.get("Sum.ResignedSum") or 0))
-    return [(k, v[1]) for k, v in sorted(out.items(), reverse=True)]
-
-
 def fetch(core, account, a, b):
     """Проводки по счёту за [a, b): список словарей, новые сверху."""
     with core.Iiko() as iiko:
@@ -68,7 +32,15 @@ def fetch(core, account, a, b):
         ok = lambda f: isinstance(known.get(f), dict) and known[f].get("groupingAllowed", True)
         when = next((f for f in DATE_FIELDS if ok(f)), "DateTime.DateTyped")
         extra = [f for f in EXTRA if ok(f)]
-        data = olap(iiko, a, b, [when] + extra, exact_names(iiko, account, a, b))
+        body = {"reportType": "TRANSACTIONS", "buildSummary": "false", "groupByColFields": [],
+                "groupByRowFields": [when] + extra, "aggregateFields": ["Sum.ResignedSum"],
+                "filters": {"DateTime.DateTyped": {"filterType": "DateRange", "periodType": "CUSTOM", "from": a.isoformat(), "to": b.isoformat(),
+                                                   "includeLow": "true", "includeHigh": "false"},
+                            "Account.Name": {"filterType": "IncludeValues", "values": [account]}}}
+        r = requests.post(f"{iiko.url}/api/v2/reports/olap", params={"key": iiko.key}, json=body, verify=iiko.verify, timeout=150)
+        if not r.ok:
+            raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+        data = r.json().get("data") or []
     rows = []
     for x in data:
         stamp = str(x.get(when) or "").replace(".", "-")
@@ -93,7 +65,7 @@ PAGE = """<style>.undo{display:inline-flex;align-items:center;justify-content:ce
 <br><small class="muted">{{ r.kind }}{% if r.doc %} № {{ r.doc }}{% endif %}{% if r.other %}<br>{{ r.other }}{% endif %}{% if r.comment %}<br>{{ r.comment }}{% endif %}</small></div>
 <div style="text-align:right;white-space:nowrap"><div class="num">{{ r.sum|money }}</div>
 {% if r.state in ('sent', 'send_unknown') and allow %}<form method="post" action="/finance/expense/{{ r.own }}/cancel" data-busy="Отменяю проводку…" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="next" value="{{ here }}"><button class="undo" aria-label="Отменить" title="Отменить"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H10"/></svg></button></form>
-{% elif r.state == 'cancelled' %}<span class="pill">Отменено</span>{% elif r.state in ('cancelling', 'cancel_unknown') %}<span class="pill bad">Проверьте в iikoOffice</span>{% endif %}</div></div>{% else %}<p class="muted">За этот период проводок нет.</p>{% if other %}<p><b>Есть в другие месяцы:</b></p>{% for label, url, sum in other %}<a href="{{ url }}" style="display:flex;justify-content:space-between;gap:12px;padding:10px 0;color:inherit;text-decoration:none;border-bottom:1px solid var(--line)"><span>{{ label }}</span><span style="white-space:nowrap">{{ sum|money }} ₸ ›</span></a>{% endfor %}{% elif searched %}<p class="muted">За последние 12 месяцев iiko тоже не отдаёт проводок по этому счёту.</p>{% endif %}{% endfor %}
+{% elif r.state == 'cancelled' %}<span class="pill">Отменено</span>{% elif r.state in ('cancelling', 'cancel_unknown') %}<span class="pill bad">Проверьте в iikoOffice</span>{% endif %}</div></div>{% else %}<p class="muted">За этот период проводок нет.</p>{% endfor %}
 {% if count > rows|length %}<p class="muted">Показаны последние {{ rows|length }}. Чтобы увидеть остальные, выберите период короче.</p>{% endif %}</div>{% endif %}"""
 
 
@@ -126,18 +98,12 @@ def register(app, core):
                                   "/ledger", a.isoformat(), last.isoformat(), keep + [("p", "c")])
         back = {"money": "/finance?tab=money", "list": "/finance?tab=list&" + pnl.urlencode({"p": p, "from": a.isoformat(), "to": last.isoformat()})}.get(
             source, "/pnl?" + pnl.urlencode({"p": p, "from": a.isoformat(), "to": last.isoformat()}))
-        rows, err, other, searched = [], None, [], False
+        rows, err = [], None
         try:
             rows = fetch(core, account, a, b)
             mark_own(rows, account)
-            if not rows:
-                for key, total in months(core, account, date.today()):
-                    y, m = int(key[:4]), int(key[5:])
-                    end = pnl.add_months(date(y, m, 1), 1) - pnl.timedelta(days=1)
-                    other.append((f"{MONTHS[m - 1]} {y}", "/ledger?" + pnl.urlencode(keep + [("p", "c"), ("from", f"{key}-01"), ("to", end.isoformat())]), total))
-                searched = True
         except Exception as exc:
             print("LEDGER error", ui.scrub(exc)[:300], flush=True)
             err = "Не удалось получить проводки из iiko: " + ui.scrub(exc)[:300]
         return ui.render(PAGE, "pnl", account, account=account, button=button, back=back, err=err,
-                         rows=rows[:LIMIT], other=other, searched=searched, allow=tenant.can_write(), here=request.full_path, count=len(rows), total=sum(r["sum"] for r in rows))
+                         rows=rows[:LIMIT], allow=tenant.can_write(), here=request.full_path, count=len(rows), total=sum(r["sum"] for r in rows))
