@@ -1,35 +1,57 @@
-"""Показатели рабочего стола из отчёта по продажам iiko (только чтение). Подгружаются отдельно, чтобы стол открывался сразу."""
+"""Рабочий стол: показатели, открытые и закрытые счета, отчёт о продажах (только чтение, отчёт по продажам iiko)."""
 import time
 from datetime import date, timedelta
+from urllib.parse import urlencode
 
 import requests
-from flask import request
+from flask import redirect, request
 
 import tenant
 import ui
 
 _cache = {}
+MONEY, COST, QTY = "DishDiscountSumInt", "ProductCostBase.ProductCost", "DishAmountInt"
+ORDER = ["OpenDate.Typed", "OrderNum", "OpenTime", "CloseTime", "OrderWaiter.Name", "PayTypes", "TableNum"]
+LIMIT = 300
 
-PART = """<style>
-.w-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px}
-.w{border:1px solid #ececec;border-radius:18px;padding:14px 16px;min-width:0}
-.w>small{display:block;font-size:12px;color:#888;font-weight:600}.w>b{display:block;font-size:22px;margin-top:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.w>em{display:block;font-style:normal;font-size:12px;color:#888;margin-top:2px}
-.w-wide{margin:0 0 10px}.w-wide h2{margin:0 0 10px;font-size:15px}
-.hours{display:flex;align-items:flex-end;gap:3px;height:110px}.hours i{flex:1;min-width:0;background:#151515;border-radius:4px 4px 0 0;min-height:2px}
-.hx{display:flex;gap:3px;margin-top:5px}.hx span{flex:1;min-width:0;text-align:center;font-size:9px;color:#999}
-.ln{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:8px 0 4px}.ln b{white-space:nowrap}
-.track{height:4px;border-radius:4px;background:#f0f0f0}.track i{display:block;height:4px;border-radius:4px;background:#151515}
-</style>
-<div class="w-grid">
-<div class="w"><small>Средний чек</small><b>{{ avg|money0 }} ₸</b><em>чеков: {{ checks }}</em></div>
-<div class="w"><small>Фудкост</small><b>{{ food ~ '%' if food is not none else '—' }}</b><em>по продажам</em></div></div>
-<div class="w w-wide"><small>Сравнение выручки</small><b>{{ '—' if diff is none else ('+' if diff > 0 else '') ~ diff ~ '%' }}</b><em>{{ prev_label }}: {{ prev|money0 }} ₸</em></div>
-{% if hours %}<div class="w w-wide"><h2>Выручка по часам</h2><div class="hours">{% for h, v, pct in hours %}<i style="height:{{ pct }}%" title="{{ h }}:00 — {{ v|money0 }} ₸"></i>{% endfor %}</div>
-<div class="hx">{% for h, v, pct in hours %}<span>{{ h if loop.index0 % 2 == 0 else '' }}</span>{% endfor %}</div><small class="muted">Пик: {{ peak[0] }}:00, {{ peak[1]|money0 }} ₸</small></div>{% endif %}
-{% if pays %}<div class="w w-wide"><h2>Выручка по оплатам</h2>{% for name, v, pct in pays %}<div class="ln"><span>{{ name }}</span><b>{{ v|money0 }} ₸</b></div><div class="track"><i style="width:{{ pct }}%"></i></div>{% endfor %}</div>{% endif %}
-{% if dishes %}<div class="w w-wide"><h2>Топ-5 блюд</h2>{% for name, v, n, pct in dishes %}<div class="ln"><span>{{ loop.index }}. {{ name }}<br><small class="muted">{{ n }} шт</small></span><b>{{ v|money0 }} ₸</b></div><div class="track"><i style="width:{{ pct }}%"></i></div>{% endfor %}</div>{% endif %}
-{% if not hours %}<p class="muted">За этот период продаж нет.</p>{% endif %}"""
+CSS = """<style>
+.cells{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}
+.cell{display:block;border:1px solid #ececec;border-radius:16px;padding:12px 14px;min-width:0;color:inherit;text-decoration:none}
+.cell small{display:block;font-size:12px;color:#888;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cell b{display:block;font-size:18px;margin-top:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cell em{display:block;font-style:normal;font-size:12px;color:#888;margin-top:2px}
+a.cell small:after{content:" ›"}
+.ln{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.ln>div{min-width:0}.ln>b{white-space:nowrap;font-variant-numeric:tabular-nums}
+</style>"""
+
+PART = CSS + """<div class="cells">
+<div class="cell"><small>Выручка</small><b>{{ total|money0 }} ₸</b><em>{{ label }}</em></div>
+<div class="cell"><small>Средний чек</small><b>{{ avg|money0 }} ₸</b><em>чеков: {{ checks }}</em></div>
+<a class="cell" href="/desk/orders?state=open&{{ q }}"><small>Открытые счета</small><b>{{ open_sum|money0 }} ₸</b><em>{{ open_n }} шт</em></a>
+<a class="cell" href="/desk/orders?state=closed&{{ q }}"><small>Закрытые счета</small><b>{{ total|money0 }} ₸</b><em>{{ checks }} шт</em></a>
+<div class="cell"><small>Фудкост</small><b>{{ food ~ '%' if food is not none else '—' }}</b><em>{{ label }}</em></div>
+<div class="cell"><small>К прошлому периоду</small><b>{{ '—' if diff is none else ('+' if diff > 0 else '') ~ diff ~ '%' }}</b><em>было {{ prev|money0 }} ₸</em></div>
+{% for name, v in pays %}<div class="cell"><small>{{ name }}</small><b>{{ v|money0 }} ₸</b></div>{% endfor %}</div>
+<a class="btn full" href="/desk/sales?{{ q }}">Продажи</a>"""
+
+ORDERS = CSS + """<p><a href="/desk?{{ q }}">← Назад</a></p><div class="ph"><h1>{{ 'Открытые счета' if state == 'open' else 'Закрытые счета' }}</h1></div>
+{% if err %}<div class="note err">{{ err }}</div>{% else %}<p class="muted" style="text-align:center">{{ label }} · {{ count }} шт · {{ total|money0 }} ₸</p>
+<div class="card">{% for o in rows %}<a class="ln" href="/desk/order?{{ o.link }}"><div><b>№ {{ o.num }}</b>{% if o.table %} · стол {{ o.table }}{% endif %}<br><small class="muted">{{ o.waiter }} · {{ o.when }}{% if o.pays %}<br>{{ o.pays|map(attribute=0)|join(', ') }}{% endif %}</small></div><b>{{ o.sum|money0 }} ₸</b></a>{% else %}<p class="muted">Таких счетов нет.</p>{% endfor %}
+{% if count > rows|length %}<p class="muted">Показаны последние {{ rows|length }}.</p>{% endif %}</div>{% endif %}"""
+
+ONE = CSS + """<p><a href="{{ back }}">← Назад</a></p><div class="ph"><h1>Счёт № {{ num }}</h1></div>
+{% if err %}<div class="note err">{{ err }}</div>{% else %}
+<div class="cells"><div class="cell"><small>Сумма</small><b>{{ o.sum|money0 }} ₸</b></div><div class="cell"><small>Статус</small><b>{{ 'Открыт' if o.open else 'Закрыт' }}</b></div>
+<div class="cell"><small>Официант</small><b style="white-space:normal;font-size:15px">{{ o.waiter }}</b></div><div class="cell"><small>Стол</small><b>{{ o.table or '—' }}</b></div>
+<div class="cell"><small>Открыт</small><b style="font-size:15px">{{ o.opened or '—' }}</b></div><div class="cell"><small>Закрыт</small><b style="font-size:15px">{{ o.closed or '—' }}</b></div></div>
+<div class="card"><h2>Оплата</h2>{% for name, v in o.pays %}<div class="ln"><div>{{ name }}</div><b>{{ v|money0 }} ₸</b></div>{% else %}<p class="muted">Ещё не оплачен.</p>{% endfor %}</div>
+<div class="card"><h2>Блюда</h2>{% for name, n, v in dishes %}<div class="ln"><div>{{ name }}<br><small class="muted">{{ n }} шт</small></div><b>{{ v|money0 }} ₸</b></div>{% endfor %}</div>{% endif %}"""
+
+SALES = CSS + """<p><a href="/desk?{{ q }}">← Назад</a></p><div class="ph"><h1>Продажи</h1></div>
+{% if err %}<div class="note err">{{ err }}</div>{% else %}<p class="muted" style="text-align:center">{{ label }}</p>
+<div class="cells"><div class="cell"><small>Сумма</small><b>{{ total|money0 }} ₸</b></div><div class="cell"><small>Продано</small><b>{{ qty }} шт</b></div></div>
+<div class="card">{% for name, n, v, share in rows %}<div class="ln"><div>{{ name }}<br><small class="muted">{{ n }} шт · {{ share }}%</small></div><b>{{ v|money0 }} ₸</b></div>{% else %}<p class="muted">За этот период продаж нет.</p>{% endfor %}</div>{% endif %}"""
 
 
 def num(v):
@@ -39,17 +61,61 @@ def num(v):
         return 0.0
 
 
-def olap(iiko, columns, a, b, group, sums):
+def whole(v):
+    return int(v) if v == int(v) else round(v, 2)
+
+
+def when(v):
+    """'2026-12-28T13:05:11' → '28.12 13:05'."""
+    s = str(v or "")
+    return f"{s[8:10]}.{s[5:7]} {s[11:16]}" if len(s) >= 16 else ""
+
+
+def olap(core, a, b, group, sums):
+    """Отчёт по продажам без удалённых; кэш на 2 минуты, чтобы переходы между экранами не ждали iiko."""
+    key = (tenant.key(), a, b, tuple(group), tuple(sums))
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < 120:
+        return hit[1]
     only = {"filterType": "IncludeValues", "values": ["NOT_DELETED"]}
-    body = {"reportType": "SALES", "buildSummary": "false", "groupByColFields": [], "groupByRowFields": group,
-            "aggregateFields": [s for s in sums if s in columns],
-            "filters": {"OpenDate.Typed": {"filterType": "DateRange", "periodType": "CUSTOM", "from": a.isoformat(), "to": b.isoformat(),
-                                           "includeLow": "true", "includeHigh": "true"},
-                        "DeletedWithWriteoff": only, "OrderDeleted": only}}
-    r = requests.post(f"{iiko.url}/api/v2/reports/olap", params={"key": iiko.key}, json=body, verify=iiko.verify, timeout=120)
+    with core.Iiko() as iiko:
+        columns = iiko.get("/api/v2/reports/olap/columns", reportType="SALES").json()
+        body = {"reportType": "SALES", "buildSummary": "false", "groupByColFields": [],
+                "groupByRowFields": [g for g in group if g in columns], "aggregateFields": [s for s in sums if s in columns],
+                "filters": {"OpenDate.Typed": {"filterType": "DateRange", "periodType": "CUSTOM", "from": a.isoformat(), "to": b.isoformat(),
+                                               "includeLow": "true", "includeHigh": "true"},
+                            "DeletedWithWriteoff": only, "OrderDeleted": only}}
+        r = requests.post(f"{iiko.url}/api/v2/reports/olap", params={"key": iiko.key}, json=body, verify=iiko.verify, timeout=120)
     if not r.ok:
         raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
-    return r.json().get("data") or []
+    data = r.json().get("data") or []
+    if len(_cache) > 60:
+        _cache.clear()
+    _cache[key] = (time.time(), data)
+    return data
+
+
+def orders(rows):
+    """Строки отчёта в счета. Открытый счёт: у него ещё нет времени закрытия."""
+    found = {}
+    for x in rows:
+        day, number, opened = str(x.get("OpenDate.Typed") or "")[:10], str(x.get("OrderNum") or ""), str(x.get("OpenTime") or "")
+        o = found.setdefault((day, number, opened), {"day": day, "num": number, "stamp": opened or day, "opened": when(opened), "closed": "",
+                                                     "waiter": "", "table": "", "sum": 0.0, "cost": 0.0, "pays": {}, "open": True})
+        o["sum"] += num(x.get(MONEY))
+        o["cost"] += num(x.get(COST))
+        o["waiter"] = o["waiter"] or str(x.get("OrderWaiter.Name") or "")
+        o["table"] = o["table"] or str(x.get("TableNum") or "")
+        if x.get("CloseTime"):
+            o["open"], o["closed"] = False, when(x.get("CloseTime"))
+            pay = str(x.get("PayTypes") or "Без оплаты")
+            o["pays"][pay] = o["pays"].get(pay, 0.0) + num(x.get(MONEY))
+    for o in found.values():
+        o["waiter"] = o["waiter"] or "официант не указан"
+        o["pays"] = sorted(o["pays"].items(), key=lambda p: -p[1])
+        o["when"] = o["opened"] if o["open"] else o["closed"]
+        o["link"] = urlencode({"day": o["day"], "num": o["num"], "t": o["stamp"]})
+    return sorted(found.values(), key=lambda o: o["stamp"], reverse=True)
 
 
 def previous(a, b):
@@ -62,46 +128,102 @@ def previous(a, b):
 
 
 def collect(core, a, b):
+    all_orders = orders(olap(core, a, b, ORDER, [MONEY, COST]))
+    closed = [o for o in all_orders if not o["open"]]
+    opened = [o for o in all_orders if o["open"]]
     pa, pb = previous(a, b)
-    money, cost = "DishDiscountSumInt", "ProductCostBase.ProductCost"
-    with core.Iiko() as iiko:
-        columns = iiko.get("/api/v2/reports/olap/columns", reportType="SALES").json()
-        count = next((c for c in ("UniqOrderId.OrdersCount", "UniqOrderId") if c in columns), "UniqOrderId")
-        by_hour = olap(iiko, columns, a, b, ["HourOpen"], [money, count, cost])
-        by_pay = olap(iiko, columns, a, b, ["PayTypes"], [money])
-        by_dish = olap(iiko, columns, a, b, ["DishName"], [money, "DishAmountInt"])
-        before = olap(iiko, columns, pa, pb, ["HourOpen"], [money])
-    total = sum(num(x.get(money)) for x in by_hour)
-    checks = int(sum(num(x.get(count)) for x in by_hour))
-    prev = sum(num(x.get(money)) for x in before)
-    hours = sorted((int(num(x.get("HourOpen"))), num(x.get(money))) for x in by_hour)
-    top = max((v for _, v in hours), default=0)
-    filled = dict(hours)
-    if hours:
-        hours = [(h, filled.get(h, 0.0), round(filled.get(h, 0.0) / top * 100) if top else 0) for h in range(hours[0][0], hours[-1][0] + 1)]
-    pays = sorted(((str(x.get("PayTypes") or "Без оплаты"), num(x.get(money))) for x in by_pay), key=lambda p: -p[1])
-    pays = [(n, v, max(0, round(v / total * 100)) if total else 0) for n, v in pays if abs(v) > 0.005]
-    dishes = sorted(((str(x.get("DishName") or "—"), num(x.get(money)), num(x.get("DishAmountInt"))) for x in by_dish), key=lambda d: -d[1])[:5]
-    dishes = [(n, v, int(q) if q == int(q) else round(q, 2), max(0, round(v / dishes[0][1] * 100)) if dishes[0][1] else 0) for n, v, q in dishes if v > 0]
-    spent = sum(num(x.get(cost)) for x in by_hour)
-    return {"avg": total / checks if checks else 0, "checks": checks, "prev": prev,
-            "prev_label": ui.span(pa, pb), "diff": round((total - prev) / prev * 100, 1) if prev else None,
-            "food": round(spent / total * 100, 1) if total and cost in columns else None,
-            "hours": hours, "peak": max(((h, v) for h, v, _ in hours), key=lambda p: p[1], default=None), "pays": pays, "dishes": dishes}
+    prev = sum(o["sum"] for o in orders(olap(core, pa, pb, ORDER, [MONEY, COST])) if not o["open"])
+    total, cost = sum(o["sum"] for o in closed), sum(o["cost"] for o in closed)
+    pays = {}
+    for o in closed:
+        for name, v in o["pays"]:
+            pays[name] = pays.get(name, 0.0) + v
+    return {"total": total, "checks": len(closed), "avg": total / len(closed) if closed else 0,
+            "open_n": len(opened), "open_sum": sum(o["sum"] for o in opened),
+            "food": round(cost / total * 100, 1) if total and cost else None,
+            "prev": prev, "diff": round((total - prev) / prev * 100, 1) if prev else None,
+            "pays": sorted(pays.items(), key=lambda p: -p[1])}
+
+
+def span():
+    a, b = date.fromisoformat(request.args["from"]), date.fromisoformat(request.args["to"])
+    if a > b or (b - a).days > 366:
+        raise ValueError("Некорректный диапазон")
+    return a, b
 
 
 def register(app, core):
+    def page(tpl, title, **ctx):
+        return ui.render(tpl, "desk", title, **ctx)
+
+    def common():
+        a, b = span()
+        return a, b, {"q": urlencode({"from": a, "to": b}), "label": ui.span(a, b)}
+
+    def failed(exc):
+        print("WIDGETS error", ui.scrub(exc)[:300], flush=True)
+        return "Не удалось получить данные из iiko: " + ui.scrub(exc)[:200]
+
     @app.get("/desk/widgets")
     def desk_widgets():
         try:
-            a, b = date.fromisoformat(request.args["from"]), date.fromisoformat(request.args["to"])
-            if a > b or (b - a).days > 366:
-                raise ValueError("Некорректный диапазон")
-            key = (tenant.key(), a, b)
-            hit = _cache.get(key)
-            if not hit or time.time() - hit[0] > 180:
-                hit = _cache[key] = (time.time(), collect(core, a, b))
-            return ui.env.from_string(PART).render(**hit[1])
+            a, b, ctx = common()
+            return ui.env.from_string(PART).render(**ctx, **collect(core, a, b))
         except Exception as exc:
-            print("WIDGETS error", ui.scrub(exc)[:300], flush=True)
-            return ui.env.from_string('<div class="note err">Не удалось получить показатели из iiko: {{ e }}</div>').render(e=ui.scrub(exc)[:200])
+            return ui.env.from_string('<div class="note err">{{ e }}</div>').render(e=failed(exc))
+
+    @app.get("/desk/orders")
+    def desk_orders():
+        try:
+            a, b, ctx = common()
+        except (KeyError, ValueError):
+            return redirect("/desk")
+        state = "open" if request.args.get("state") == "open" else "closed"
+        try:
+            found = [o for o in orders(olap(core, a, b, ORDER, [MONEY, COST])) if o["open"] == (state == "open")]
+            return page(ORDERS, "Счета", err=None, state=state, rows=found[:LIMIT], count=len(found), total=sum(o["sum"] for o in found), **ctx)
+        except Exception as exc:
+            return page(ORDERS, "Счета", err=failed(exc), state=state, **ctx)
+
+    @app.get("/desk/order")
+    def desk_order():
+        try:
+            day = date.fromisoformat(request.args.get("day", ""))
+        except ValueError:
+            return redirect("/desk")
+        number, stamp = request.args.get("num", ""), request.args.get("t", "")
+        back = "/desk?" + urlencode({"from": day, "to": day})
+        try:
+            rows = [x for x in olap(core, day, day, ORDER + ["DishName"], [MONEY, COST, QTY])
+                    if str(x.get("OrderNum") or "") == number and (str(x.get("OpenTime") or "") or str(day)) == stamp]
+            if not rows:
+                raise ValueError("Счёт не найден.")
+            o = orders(rows)[0]
+            dishes = {}
+            for x in rows:
+                d = dishes.setdefault(str(x.get("DishName") or "—"), [0.0, 0.0])
+                d[0] += num(x.get(QTY))
+                d[1] += num(x.get(MONEY))
+            back = "/desk/orders?" + urlencode({"state": "open" if o["open"] else "closed", "from": day, "to": day})
+            return page(ONE, "Счёт", err=None, num=number, o=o, back=back, dishes=[(n, whole(q), v) for n, (q, v) in dishes.items()])
+        except Exception as exc:
+            return page(ONE, "Счёт", err=failed(exc), num=number, back=back)
+
+    @app.get("/desk/sales")
+    def desk_sales():
+        try:
+            a, b, ctx = common()
+        except (KeyError, ValueError):
+            return redirect("/desk")
+        try:
+            data = [x for x in olap(core, a, b, ["DishName", "CloseTime"], [MONEY, QTY]) if x.get("CloseTime")]  # открытые счета не продажи
+            total, qty = sum(num(x.get(MONEY)) for x in data), sum(num(x.get(QTY)) for x in data)
+            dishes = {}
+            for x in data:
+                d = dishes.setdefault(str(x.get("DishName") or "—"), [0.0, 0.0])
+                d[0] += num(x.get(QTY))
+                d[1] += num(x.get(MONEY))
+            rows = [(n, whole(q), v, round(v / total * 100, 1) if total else 0) for n, (q, v) in sorted(dishes.items(), key=lambda i: -i[1][1])]
+            return page(SALES, "Продажи", err=None, rows=rows, total=total, qty=whole(qty), **ctx)
+        except Exception as exc:
+            return page(SALES, "Продажи", err=failed(exc), **ctx)

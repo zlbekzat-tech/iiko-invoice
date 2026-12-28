@@ -15,9 +15,6 @@ DESK = """<style>
 <div class="desk-head"><h1>Рабочий стол</h1>
 {{ button }}</div>
 {% if not persistent %}<div class="note warn">База данных не подключена: комментарии, разнесение расходов и журнал пропадут при перезапуске сервиса.</div>{% endif %}
-{% if err %}<div class="note err">{{ err }}</div>{% else %}
-<section class="desk-summary"><div class="desk-total"><small>ВЫРУЧКА · {{ period_label|upper }}</small><strong>{{ total|money0 }} ₸</strong></div>
-<div class="desk-breakdown"><div><small>НАЛИЧНЫЕ</small><b>{{ cash|money0 }}</b></div><div><small>КАРТА</small><b>{{ card|money0 }}</b></div><div><small>КРЕДИТ</small><b>{{ credit|money0 }}</b></div></div></section>{% endif %}
 <div id="widgets" data-url="/desk/widgets?from={{ d1 }}&to={{ d2 }}"><p class="muted" style="text-align:center">Загружаю показатели…</p></div>
 <script>(function(){var w=document.getElementById('widgets');fetch(w.dataset.url,{credentials:'same-origin'}).then(function(r){if(!r.ok||r.redirected)throw 0;return r.text();}).then(function(h){w.innerHTML=h;}).catch(function(){w.innerHTML='<p class="muted" style="text-align:center">Показатели не загрузились. Обновите страницу.</p>';});})();</script>"""
 
@@ -54,21 +51,16 @@ def register(app, core):
         elif preset == "yesterday": period_label = "Вчера"
         elif preset == "week": period_label = "Последние 7 дней"
         elif preset == "month": period_label = "С начала месяца"
-        err, rows = None, []
-        cash = card = credit = 0.0
-        try:
-            rows = shifts.enrich(shifts.load_list(core, d1, d2))
+        try:  # чтобы вкладка «Смены» открылась сразу
             week = (tenant.key(), (today - timedelta(days=7)).isoformat(), today.isoformat(), "ANY")
             if week not in shifts.CACHE:
-                shifts.refresh(core, week)  # чтобы вкладка «Смены» открылась сразу
+                shifts.refresh(core, week)
         except Exception as e:
-            err = "Не удалось получить смены из iiko: " + ui.scrub(e)
-        for r in rows:
-            cash += shifts.num(r, "salesCash"); card += shifts.num(r, "salesCard"); credit += shifts.num(r, "salesCredit")
+            print("DESK shifts", ui.scrub(e)[:200], flush=True)
         button = ui.period_button({"week":"7 дней","month":"Месяц"}.get(preset,period_label.replace(" — ","–")),
                                   [(name, f"/desk?p={key}", preset == key) for key, name in (("today","Сегодня"),("yesterday","Вчера"),("week","Последние 7 дней"),("month","С начала месяца"))],
                                   "/desk", d1, d2, wide=False)
-        return ui.render(DESK,"desk","Рабочий стол",button=button,d1=d1,d2=d2,preset=preset,period_label=period_label,err=err,total=cash+card+credit,cash=cash,card=card,credit=credit,persistent=db.PERSISTENT)
+        return ui.render(DESK,"desk","Рабочий стол",button=button,d1=d1,d2=d2,persistent=db.PERSISTENT)
 
     def diagnostics():
         results, today = [], date.today().isoformat()
