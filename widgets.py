@@ -22,6 +22,7 @@ CSS = """<style>
 .cell em{display:block;font-style:normal;font-size:12px;color:#888;margin-top:2px}
 a.cell small:after{content:" ›"}
 .ln{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.card>.ln:last-child{border-bottom:0}.card:has(>.ln:last-child){padding-bottom:0}
 .ln>div{min-width:0}.ln>b{white-space:nowrap;font-variant-numeric:tabular-nums}
 </style>"""
 
