@@ -30,7 +30,7 @@ a.cell small:after{content:"›";flex:none;width:16px;height:16px;border-radius:
 a.cell b{margin-top:10px;line-height:24px;font-size:19px}
 a.cell em{line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 a.cell.wait b,a.cell.wait em{font-size:0}
-a.cell.wait b{display:flex;align-items:center;gap:5px}
+a.cell.wait b{display:flex;align-items:center;gap:5px;height:24px}
 a.cell b i{width:6px;height:6px;border-radius:50%;background:#141414;opacity:.15;animation:wait 1.2s ease-in-out infinite}
 a.cell b i:nth-child(2){animation-delay:.2s}a.cell b i:nth-child(3){animation-delay:.4s}
 @keyframes wait{40%{opacity:1}}
