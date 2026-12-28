@@ -136,7 +136,7 @@ def pay_view(pays, names):
     return view
 
 
-LIST = """<div class="ph"><h1>Кассовые смены</h1><p>Данные из iiko. Статус проверки ведётся в COSTERA и не меняет учёт в iiko.</p></div>
+LIST = """<div class="ph"><h1>Кассовые смены</h1></div>
 {{ button }}
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
 {% if acceptable %}<form method="post" action="/shifts/accept-all" data-busy="Запускаю приём смен…"><input type="hidden" name="from" value="{{ d1 }}"><input type="hidden" name="to" value="{{ d2 }}">{{ csrf() }}<button class="btn full" style="margin-bottom:14px" type="submit">Принять все непринятые ({{ acceptable }})</button></form>{% endif %}
@@ -149,7 +149,7 @@ LIST = """<div class="ph"><h1>Кассовые смены</h1><p>Данные и
 {% else %}<div class="card empty"><b>Смен нет</b>За выбранный период ничего не найдено.</div>{% endfor %}</div>{% endif %}"""
 
 DETAIL = """<p><a href="/shifts">← К списку смен</a></p>
-<h1>Смена №{{ s.sessionNumber or '—' }}</h1>
+<div class="ph"><h1>Смена №{{ s.sessionNumber or '—' }}</h1></div>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 <div class="grid">{% for l,v in fields %}<div class="card metric"><small>{{ l }}</small><b>{{ v if v is string else (v|money) }}</b></div>{% endfor %}</div>
 <div class="card"><h2>Готовность к приёму</h2>{% for ok,t in checks %}<div class="check"><i>{{ mark(ok) }}</i><span>{{ t }}</span></div>{% endfor %}{% if s.closeDate and s.sessionStatus in ('UNACCEPTED', 'HASWARNINGS') %}<form method="post" action="/shifts/{{ sid }}/accept/auto" data-busy="Принимаю смену…<br><small>несколько секунд</small>" style="margin-top:12px">{{ csrf() }}<button class="btn full" type="submit">Принять смену</button></form>

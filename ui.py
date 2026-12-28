@@ -169,6 +169,7 @@ body{background:#fff;color:#171717;font-family:Inter,-apple-system,"Segoe UI",sa
 .wrap{max-width:760px;padding:22px 20px 120px}
 .ph{margin:10px 0 24px}.ph h1,h1{font-family:Inter,sans-serif;font-weight:700;letter-spacing:-.02em;color:#111}
 .ph h1{font-size:30px}.ph p{font-size:13px;color:#777}
+.ph{text-align:center}.desk-head .ph{text-align:left}
 h2{font-size:16px;letter-spacing:-.04em}
 .card{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:17px 0;margin:0 0 10px}
 .grid{gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
