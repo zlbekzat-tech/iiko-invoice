@@ -54,8 +54,8 @@ def fetch(core, account, a, b):
     return rows
 
 
-PAGE = """<style>.undo{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px 0 11px;border:0;border-radius:999px;background:#fdeeed!important;color:#c0362c;font-size:13px;font-weight:600;cursor:pointer}
-.undo:active{background:#f9dcda!important}.undo svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}</style>
+PAGE = """<style>.undo{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;border:0;border-radius:50%;background:#f2f2f2!important;color:#151515;cursor:pointer}
+.undo:active{background:#e6e6e6!important}.undo svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}</style>
 <p><a href="{{ back }}">← Назад</a></p><div class="ph"><h1>{{ account }}</h1></div>
 {{ button }}
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
@@ -64,7 +64,7 @@ PAGE = """<style>.undo{display:inline-flex;align-items:center;gap:6px;min-height
 <div style="min-width:0"><b>{{ r.date }}{% if r.time %} {{ r.time }}{% endif %}</b>
 <br><small class="muted">{{ r.kind }}{% if r.doc %} № {{ r.doc }}{% endif %}{% if r.other %}<br>{{ r.other }}{% endif %}{% if r.comment %}<br>{{ r.comment }}{% endif %}</small></div>
 <div style="text-align:right;white-space:nowrap"><div class="num">{{ r.sum|money }}</div>
-{% if r.state in ('sent', 'send_unknown') and allow %}<form method="post" action="/finance/expense/{{ r.own }}/cancel" data-busy="Отменяю проводку…" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="next" value="{{ here }}"><button class="undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H10"/></svg>Отменить</button></form>
+{% if r.state in ('sent', 'send_unknown') and allow %}<form method="post" action="/finance/expense/{{ r.own }}/cancel" data-busy="Отменяю проводку…" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="next" value="{{ here }}"><button class="undo" aria-label="Отменить" title="Отменить"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H10"/></svg></button></form>
 {% elif r.state == 'cancelled' %}<span class="pill">Отменено</span>{% elif r.state in ('cancelling', 'cancel_unknown') %}<span class="pill bad">Проверьте в iikoOffice</span>{% endif %}</div></div>{% else %}<p class="muted">За этот период проводок нет.</p>{% endfor %}
 {% if count > rows|length %}<p class="muted">Показаны последние {{ rows|length }}. Чтобы увидеть остальные, выберите период короче.</p>{% endif %}</div>{% endif %}"""
 
