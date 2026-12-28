@@ -98,19 +98,21 @@ def PAGE():
 <form method="post" action="/finance/expense/save" id="expense" data-busy="Провожу в iiko…">{{ csrf() }}
 <label>Дата и время проводки<input type="datetime-local" name="occurred_at" value="{{ datetime_local }}" required></label>
 <label style="display:block;margin-top:14px">Откуда<select name="financial_account_id" required><option value="">Выберите счёт</option>{% for a in money_list %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
-<label style="display:block;margin-top:14px">Куда<select name="expense_account_id" required data-add="article" data-add-text="Новая статья расхода"><option value="">Выберите счёт или статью</option><optgroup label="Денежные счета">{% for a in money_list %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</optgroup><optgroup label="Статьи расходов">{% for a in chart_accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == picked }}>{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</optgroup></select></label>
+<label style="display:block;margin-top:14px">Куда<select name="expense_account_id" required data-add="article" data-add-text="Новый счёт"><option value="">Выберите счёт или статью</option><optgroup label="Денежные счета">{% for a in money_list %}<option value="{{ a.id }}" {{ 'selected' if a.id == picked }}>{{ a.name }}</option>{% endfor %}</optgroup><optgroup label="Статьи расходов">{% for a in chart_accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == picked }}>{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</optgroup></select></label>
 <label style="display:block;margin-top:14px">Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
 <label style="display:block;margin-top:14px">Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
 <button class="btn full" style="margin-top:16px" {{ 'disabled' if not allow }}>Провести</button>{% if not allow %}<p class="muted">Запись в iiko для этого заведения выключена.</p>{% endif %}</form></div>
-<dialog class="sheet" id="article"><h2>Новая статья расхода</h2>
+<dialog class="sheet" id="article"><h2>Новый счёт</h2>
 <form method="post" action="/finance/chart/create">{{ csrf() }}
-<label>Название статьи<input name="name" required maxlength="120" placeholder="Например, Реклама"></label>
-<label style="margin-top:12px">Родительская статья <span class="muted">(необязательно)</span><select name="parent_id"><option value="">Без родительской статьи</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
-<button class="btn full" style="margin-top:16px">Создать статью в iiko</button>
+<label>Тип счёта<select name="kind"><option value="EXPENSES">Статья расхода</option><option value="CASH">Денежный счёт</option></select></label>
+<label style="margin-top:12px">Название<input name="name" required maxlength="120" placeholder="Например, Реклама"></label>
+<label id="parent" style="margin-top:12px">Родительская статья <span class="muted">(необязательно)</span><select name="parent_id"><option value="">Без родительской статьи</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
+<button class="btn full" style="margin-top:16px">Создать в iiko</button>
 <button type="button" class="btn sec full" style="margin-top:8px" onclick="this.closest('dialog').close()">Отмена</button></form></dialog>
 <script>(function(){var f=document.getElementById('expense'),d=document.getElementById('article'),names=['occurred_at','financial_account_id','amount','comment'],K='costera-expense';
 /* пока создаётся статья, уже набранное в проводке не теряется */
 try{var v=JSON.parse(sessionStorage.getItem(K)||'null');if(v)names.forEach(function(n){if(v[n])f.elements[n].value=v[n];});sessionStorage.removeItem(K);}catch(e){}
+var k=d.querySelector('[name=kind]'),par=document.getElementById('parent');k.addEventListener('change',function(){par.hidden=k.value!=='EXPENSES';});
 d.querySelector('form').addEventListener('submit',function(){var v={};names.forEach(function(n){v[n]=f.elements[n].value;});try{sessionStorage.setItem(K,JSON.stringify(v));}catch(e){}});})();</script>
 {% elif view == 'money' %}<div class="card">
 {% for r in balance or [] %}<a class="check" href="/ledger?{{ {'acc': r.name, 'src': 'money'}|urlencode }}" style="color:inherit;text-decoration:none"><div style="flex:1;min-width:0">{{ r.name }}</div><b>{{ r.sum|money }} ₸</b><span style="color:#bbb">›</span></a>{% endfor %}
@@ -176,20 +178,22 @@ def register(app):
             name = f.get("name", "").strip()
             code = f.get("code", "").strip()
             description = f.get("description", "").strip()[:250]
-            parent_id = f.get("parent_id", "").strip()
+            kind = "CASH" if f.get("kind") == "CASH" else "EXPENSES"
+            parent_id = f.get("parent_id", "").strip() if kind == "EXPENSES" else ""
 
             if not name:
-                raise ValueError("Укажите название статьи.")
+                raise ValueError("Укажите название счёта.")
             if len(name) > 120:
-                raise ValueError("Название статьи не должно превышать 120 символов.")
+                raise ValueError("Название не должно превышать 120 символов.")
             if len(code) > 30:
                 raise ValueError("Код счёта не должен превышать 30 символов.")
 
             chart = load("chart", force=True)
             expenses = [item for item in chart if is_expense_account(item)]
             normalized_name = name.casefold()
-            if any(pick(item, ("name", "title")).strip().casefold() == normalized_name for item in expenses):
-                raise ValueError("Статья с таким названием уже есть в плане счетов.")
+            same = expenses if kind == "EXPENSES" else money_accounts()
+            if any(pick(item, ("name", "title")).strip().casefold() == normalized_name for item in same):
+                raise ValueError("Счёт с таким названием уже есть в плане счетов.")
             if code and any(pick(item, ("code",)).strip().casefold() == code.casefold() for item in chart):
                 raise ValueError("Такой код уже используется в плане счетов.")
 
@@ -203,7 +207,7 @@ def register(app):
             payload = {
                 "name": name,
                 "description": description or name,
-                "type": "EXPENSES",
+                "type": kind,
                 "startBalanceDate": start_date,
                 "startBalanceSum": 0,
                 "isCustomTransactionsAllowed": True,
@@ -220,14 +224,14 @@ def register(app):
             created = next((
                 item for item in refreshed
                 if pick(item, ("name", "title")).strip().casefold() == normalized_name
-                and pick(item, ("accountType", "type")).strip().upper() == "EXPENSES"
+                and pick(item, ("accountType", "type")).strip().upper() == kind
                 and (not code or pick(item, ("code",)).strip() == code)
             ), None)
 
             audit_details = {
                 "name": name,
                 "code": code or None,
-                "account_type": "EXPENSES",
+                "account_type": kind,
                 "parent_id": parent_id or None,
                 "parent_name": pick(parent, ("name", "title")) if parent else None,
                 "account_id": pick(created, ("id",)) if created else None,
@@ -237,16 +241,16 @@ def register(app):
                 "verified_in_chart": created is not None,
                 "api_result": result,
             }
-            db.audit("admin", "Создана статья расходов плана счетов iiko",
+            db.audit("admin", "Создан счёт в плане счетов iiko",
                      "chart_of_accounts", pick(created, ("id",)) if created else "", audit_details)
 
             if created is None:
-                ui.flash("err", "iiko принял запрос, но новая статья пока не появилась в списке. Обновите план счетов, прежде чем создавать её снова.")
+                ui.flash("err", "iiko принял запрос, но новый счёт пока не появился в списке. Обновите план счетов, прежде чем создавать его снова.")
             else:
                 made = pick(created, ("id",))
-                ui.flash("ok", f"Статья «{name}» создана в плане счетов iiko.")
+                ui.flash("ok", f"Счёт «{name}» создан в плане счетов iiko.")
         except Exception as exc:
-            ui.flash("err", "Не удалось создать статью: " + ui.scrub(exc)[:450])
+            ui.flash("err", "Не удалось создать счёт: " + ui.scrub(exc)[:450])
         return redirect("/finance" + (f"?article={made}" if made else ""))
 
     @app.post("/finance/expense/save")
