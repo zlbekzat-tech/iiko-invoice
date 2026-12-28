@@ -1,4 +1,5 @@
 """Расходы: запись с телефона, остатки по денежным счетам, статьи расходов."""
+import re
 import time
 from datetime import date, timedelta
 
@@ -113,7 +114,7 @@ def PAGE():
 <nav class="tabseg">{% for k, n in (('new','Операция'),('list','План счетов')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 {% if view == 'new' %}<div class="card">
-<form method="post" action="/finance/expense/save" id="expense" data-busy="Провожу в iiko…">{{ csrf() }}
+<form method="post" action="/finance/expense/save" id="expense" data-busy="Провожу в iiko…">{{ csrf() }}{{ once() }}
 <label>Дата и время проводки<input type="datetime-local" name="occurred_at" value="{{ datetime_local }}" required></label>
 <label style="display:block;margin-top:14px">Откуда<select name="financial_account_id" required><option value="">Выберите счёт</option>{% for a in money_list %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
 <label style="display:block;margin-top:14px">Куда<select name="expense_account_id" required data-add="article" data-add-text="Новый счёт"><option value="">Выберите счёт или статью</option><optgroup label="Денежные счета">{% for a in money_list %}<option value="{{ a.id }}" {{ 'selected' if a.id == picked }}>{{ a.name }}</option>{% endfor %}</optgroup><optgroup label="Статьи расходов">{% for a in chart_accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == picked }}>{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</optgroup></select></label>
@@ -270,12 +271,28 @@ def register(app):
             ui.flash("err", "Не удалось создать счёт: " + ui.scrub(exc)[:450])
         return redirect("/finance" + (f"?article={made}" if made else ""))
 
+    def once(form):
+        """Номер формы становится номером записи: повторная отправка той же формы не создаст вторую проводку."""
+        import db
+        value = form.get("once", "")
+        return value if re.fullmatch(r"[0-9a-f]{32}", value) else db.uid()
+
+    def already(eid):
+        import db
+        if not db.q("SELECT id FROM finance_expense_requests WHERE id=:i", i=eid):
+            return False
+        ui.flash("ok", "Эта проводка уже отправлена, второй раз не провожу.")
+        return True
+
     @app.post("/finance/expense/save")
     def finance_expense_save():
         ui.check_csrf()
         from datetime import datetime as dt
         import db
         f = request.form
+        eid = once(f)
+        if already(eid):
+            return redirect("/finance?tab=list")
         try:
             when = dt.strptime(f.get("occurred_at", "").strip(), "%Y-%m-%dT%H:%M")
             amount = round(float(f.get("amount", "")), 2)
@@ -291,7 +308,6 @@ def register(app):
                 raise ValueError("Выберите «Откуда» и «Куда» из списка.")
             if source["id"] == article["id"]:
                 raise ValueError("«Откуда» и «Куда» должны различаться.")
-            eid = db.uid()
             db.ex(
                 """INSERT INTO finance_expense_requests
                    (id, organization_id, occurred_at, financial_account_id, financial_account_name,
@@ -302,6 +318,8 @@ def register(app):
                 comment=f.get("comment", "").strip()[:500], usr=tenant.user(), created=db.now(),
             )
         except Exception as exc:
+            if already(eid):  # вторая отправка пришла одновременно с первой
+                return redirect("/finance?tab=list")
             ui.flash("err", "Не удалось сохранить проводку: " + ui.scrub(exc)[:300])
             return redirect("/finance")
         status = post_expense(eid)
@@ -319,6 +337,9 @@ def register(app):
         f = request.form
         nxt = f.get("next", "")
         nxt = nxt if nxt.startswith("/ledger?") else "/finance?tab=list"
+        eid = once(f)
+        if already(eid):
+            return redirect(nxt)
         try:
             when = dt.strptime(f.get("occurred_at", "").strip(), "%Y-%m-%dT%H:%M")
             picked = [float(v) for v in f.getlist("sel")]
@@ -332,7 +353,6 @@ def register(app):
             target = next((i for i in money + articles if i["id"] == f.get("target")), None)
             if not source or not target or source["id"] == target["id"]:
                 raise ValueError("Выберите корр. счет из списка.")
-            eid = db.uid()
             comment = f.get("comment", "").strip() or f"Перенос выбранных проводок: {len(picked)}"
             db.ex(
                 """INSERT INTO finance_expense_requests
@@ -343,6 +363,8 @@ def register(app):
                 eaid=target["id"], eaname=target["name"], amount=amount, comment=comment[:500], usr=tenant.user(), created=db.now(),
             )
         except Exception as exc:
+            if already(eid):  # вторая отправка пришла одновременно с первой
+                return redirect(nxt)
             ui.flash("err", "Не проведено: " + ui.scrub(exc)[:300])
             return redirect(nxt)
         if post_expense(eid) == "saved_local_only":

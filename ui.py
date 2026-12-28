@@ -3,6 +3,7 @@ import tenant
 import re
 import hmac
 import os
+import uuid
 import secrets
 
 from flask import abort, request, session
@@ -327,7 +328,11 @@ input[type=checkbox]:checked{border-color:#151515!important;background:#151515 u
 <script>
 (function(){var b=document.getElementById('busy');
 document.querySelectorAll('form[data-busy]').forEach(function(f){f.addEventListener('submit',function(){document.getElementById('busyText').innerHTML=f.dataset.busy;b.classList.add('on');});});
-window.addEventListener('pageshow',function(){b.classList.remove('on');});})();
+/* один раз на отправку: окно закрываем, чтобы загрузка не оказалась за ним, повторное нажатие не проходит */
+window.addEventListener('submit',function(e){var f=e.target;if(e.defaultPrevented||(f.getAttribute('method')||'').toLowerCase()!=='post')return;
+if(f.dataset.sent){e.preventDefault();return;}f.dataset.sent='1';
+var d=f.closest('dialog');if(d){d.close();if(!f.dataset.busy){document.getElementById('busyText').textContent='Сохраняю…';b.classList.add('on');}}});
+window.addEventListener('pageshow',function(){b.classList.remove('on');document.querySelectorAll('form[data-sent]').forEach(function(f){delete f.dataset.sent;});});})();
 document.querySelectorAll('.tabs a,.dnav a').forEach(function(a){a.addEventListener('click',function(e){
 if(e.metaKey||e.ctrlKey||e.shiftKey)return;
 a.parentNode.querySelectorAll('a').forEach(function(x){x.classList.remove('on');});a.classList.add('on');});});
@@ -489,7 +494,7 @@ def period_button(label, options, action, d1, d2, hidden=(), wide=True):
     return Markup(env.from_string(_PERIOD).render(label=label, options=options, action=action, d1=d1, d2=d2, hidden=hidden, wide=wide))
 
 
-env.globals.update(mark=mark, place_name=lambda: os.getenv("MAIN_PLACE_NAME", "ARNA") if tenant.is_main() else tenant.place().get("name", ""), csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, wordmark=WORDMARK, icons=ICONS)
+env.globals.update(once=lambda: Markup('<input type="hidden" name="once" value="%s">' % uuid.uuid4().hex), mark=mark, place_name=lambda: os.getenv("MAIN_PLACE_NAME", "ARNA") if tenant.is_main() else tenant.place().get("name", ""), csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, wordmark=WORDMARK, icons=ICONS)
 
 
 CAMERA = '<svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>'
