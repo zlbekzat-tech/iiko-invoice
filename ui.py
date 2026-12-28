@@ -343,7 +343,7 @@ function open(title,items,current,search,done,extra){
 var back=el('div','pick-back'),box=el('div','pick-box'),head=el('div','pick-head'),x=el('button','', 'Закрыть'),list=el('div','pick-list'),q=el('input');
 x.type='button';head.appendChild(el('span','',title));head.appendChild(x);box.appendChild(head);
 q.placeholder='Поиск';q.autocomplete='off';
-var top=el('div','pick-search');if(search||extra){if(search)top.appendChild(q);box.appendChild(top);}
+var top=el('div','pick-search');if(search||extra){top.appendChild(q);box.appendChild(top);}
 if(extra){var add=el('button','pick-add','+');add.type='button';add.setAttribute('aria-label',extra.text);add.title=extra.text;add.addEventListener('click',function(){close();extra.run();});top.appendChild(add);}
 box.appendChild(list);back.appendChild(box);(document.querySelector('dialog[open]')||document.body).appendChild(back);
 document.body.style.overflow='hidden';
