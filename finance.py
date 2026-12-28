@@ -73,7 +73,7 @@ def balances():
     if hit and time.time() - hit[0] < 180:
         return hit[1]
     from iiko_invoice import Iiko
-    wanted = {a["name"].strip().lower() for a in money_accounts()}
+    wanted = {" ".join(a["name"].split()).casefold() for a in money_accounts()}
     body = {"reportType": "TRANSACTIONS", "buildSummary": False, "groupByRowFields": ["Account.Name"],
             "aggregateFields": ["Sum.ResignedSum"],
             "filters": {"DateTime.DateTyped": {"filterType": "DateRange", "periodType": "CUSTOM", "from": "2015-01-01",
@@ -84,7 +84,7 @@ def balances():
             raise RuntimeError(f"iiko не отдал отчёт по проводкам (HTTP {r.status_code}).")
         data = r.json().get("data") or []
     rows = [{"name": x.get("Account.Name"), "sum": float(x.get("Sum.ResignedSum") or 0)} for x in data
-            if str(x.get("Account.Name") or "").strip().lower() in wanted]
+            if " ".join(str(x.get("Account.Name") or "").split()).casefold() in wanted]
     rows.sort(key=lambda x: -x["sum"])
     _cache["balances"] = (time.time(), rows)
     return rows
@@ -92,7 +92,7 @@ def balances():
 
 def PAGE():
     return """<div class="ph"><h1>Финансы</h1></div>
-<nav class="tabseg">{% for k, n in (('new','Операция'),('money','Счета'),('list','История')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
+<nav class="tabseg">{% for k, n in (('new','Операция'),('list','План счетов')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 {% if view == 'new' %}<div class="card">
 <form method="post" action="/finance/expense/save" id="expense" data-busy="Провожу в iiko…">{{ csrf() }}
@@ -114,9 +114,6 @@ def PAGE():
 try{var v=JSON.parse(sessionStorage.getItem(K)||'null');if(v)names.forEach(function(n){if(v[n])f.elements[n].value=v[n];});sessionStorage.removeItem(K);}catch(e){}
 var k=d.querySelector('[name=kind]'),par=document.getElementById('parent');k.addEventListener('change',function(){par.hidden=k.value!=='EXPENSES';});
 d.querySelector('form').addEventListener('submit',function(){var v={};names.forEach(function(n){v[n]=f.elements[n].value;});try{sessionStorage.setItem(K,JSON.stringify(v));}catch(e){}});})();</script>
-{% elif view == 'money' %}<div class="card">
-{% for r in balance or [] %}<a class="check" href="/ledger?{{ {'acc': r.name, 'src': 'money'}|urlencode }}" style="color:inherit;text-decoration:none"><div style="flex:1;min-width:0">{{ r.name }}</div><b>{{ r.sum|money }} ₸</b><span style="color:#bbb">›</span></a>{% endfor %}
-{% if balance %}<div class="check" style="border-top:1px solid var(--line);margin-top:6px;padding-top:12px;font-size:17px"><div style="flex:1"><b>Итого</b></div><b>{{ balance|sum(attribute='sum')|money }} ₸</b></div>{% endif %}</div>
 {% else %}{{ button }}{% for title, total, articles in groups %}<div style="display:flex;justify-content:space-between;gap:12px;margin:18px 4px 8px;font-weight:700;font-size:17px"><span>{{ title }}</span><span style="white-space:nowrap">{{ total|money }} ₸</span></div>
 <div class="card">{% for name, sum in articles %}<a class="check" href="/ledger?{{ {'acc': name.split(' / ', 1)|last, 'src': 'list', 'p': period[0], 'from': period[1], 'to': period[2]}|urlencode }}" style="color:inherit;text-decoration:none;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0">{{ name }}</div><b style="white-space:nowrap">{{ sum|money }} ₸</b><span style="color:#bbb">›</span></a>{% else %}<p class="muted">Статей нет.</p>{% endfor %}</div>{% endfor %}{% endif %}"""
 
@@ -128,13 +125,14 @@ def register(app):
         from datetime import datetime as dt
         import db
         datetime_local = dt.now(ZoneInfo("Asia/Almaty")).strftime("%Y-%m-%dT%H:%M")
-        err, balance, chart_accounts, money_list = None, [], [], []
-        tab = request.args.get("tab") if request.args.get("tab") in ("money", "list") else "new"
+        err, chart_accounts, money_list = None, [], []
+        tab = "list" if request.args.get("tab") in ("money", "list") else "new"
         button, groups, period = "", [], ()
         try:
             if tab == "list":
                 import iiko_invoice
                 import pnl
+                import ledger
                 args = request.args.to_dict()
                 args.setdefault("p", "c" if "from" in args else "m0")
                 p, _, a, b = pnl.period(args)
@@ -142,18 +140,19 @@ def register(app):
                 period = (p, a.isoformat(), last.isoformat())
                 button = ui.period_button(ui.span(a, last), [(n, f"/finance?tab=list&p={k}", p == k) for k, n in pnl.PERIODS],
                                           "/finance", period[1], period[2], [("tab", "list"), ("p", "c")])
+                sums = {}
+                for row in balances():
+                    sums[ledger.norm(row["name"])] = sums.get(ledger.norm(row["name"]), 0.0) + row["sum"]
+                cash = [(i["name"], sums.get(ledger.norm(i["name"]), 0.0)) for i in money_accounts()]
+                groups.append(("Деньги сейчас", sum(v for _, v in cash), sorted(cash, key=lambda x: (-x[1], x[0].lower()))))
                 data = pnl.fetch(iiko_invoice, [(a, b)])[0]
                 for key, title, types in GROUPS:
                     totals = {}
                     for t in (("INCOME", "OTHER_INCOME") if key == "INCOME" else (key,)):
                         totals.update(data.get(t, {}))
-                    moved = {k.split(" / ", 1)[-1] for k in totals}
-                    totals.update({n: 0.0 for n in (pick(i, ("name",)) for i in chart_of(types)) if n and n not in moved})
+                    moved = {ledger.norm(k.split(" / ", 1)[-1]) for k in totals}
+                    totals.update({n: 0.0 for n in (pick(i, ("name",)) for i in chart_of(types)) if n and ledger.norm(n) not in moved})
                     groups.append((title, sum(totals.values()), sorted(totals.items(), key=lambda x: (-abs(x[1]), x[0].lower()))))
-            elif tab == "money":
-                balance = balances()
-                if not balance:
-                    err = "iiko не вернул остатки по денежным счетам."
             else:
                 chart = expense_accounts()
                 chart_accounts = [{"id": pick(i, ("id",)), "name": pick(i, ("name",)), "code": pick(i, ("code",))} for i in chart]
@@ -162,7 +161,7 @@ def register(app):
         except Exception as exc:
             err = "Ошибка iiko: " + ui.scrub(exc)[:500]
             print("FINANCE error", ui.scrub(exc)[:300], flush=True)
-        return ui.render(PAGE(), "finance", "Финансы", view=tab, err=err, balance=balance, datetime_local=datetime_local,
+        return ui.render(PAGE(), "finance", "Финансы", view=tab, err=err, datetime_local=datetime_local,
                          picked=request.args.get("article", ""), chart_accounts=chart_accounts, money_list=money_list,
                          allow=tenant.can_write(), button=button, groups=groups, period=period)
 
@@ -291,7 +290,7 @@ def register(app):
         if status == "saved_local_only":  # iiko не приняла: записи-черновики на сайте больше не показываются
             db.ex("DELETE FROM finance_expense_requests WHERE id=:i AND status='saved_local_only'", i=eid)
             return redirect("/finance")
-        return redirect("/finance?tab=money" if money else "/finance?tab=list")
+        return redirect("/finance?tab=list")
 
     def pending(eid):
         import db

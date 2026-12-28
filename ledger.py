@@ -1,5 +1,6 @@
 """Проводки по одной статье плана счетов (только чтение): OLAP-отчёт TRANSACTIONS из iiko."""
 import time
+from datetime import date
 
 import requests
 from flask import redirect, request
@@ -25,6 +26,37 @@ def columns(iiko):
     return hit[1]
 
 
+def olap(iiko, a, b, group, names=None):
+    filters = {"DateTime.DateTyped": {"filterType": "DateRange", "periodType": "CUSTOM", "from": a.isoformat(), "to": b.isoformat(),
+                                      "includeLow": "true", "includeHigh": "false"}}
+    if names:
+        filters["Account.Name"] = {"filterType": "IncludeValues", "values": names}
+    body = {"reportType": "TRANSACTIONS", "buildSummary": "false", "groupByColFields": [], "groupByRowFields": group,
+            "aggregateFields": ["Sum.ResignedSum"], "filters": filters}
+    r = requests.post(f"{iiko.url}/api/v2/reports/olap", params={"key": iiko.key}, json=body, verify=iiko.verify, timeout=150)
+    if not r.ok:
+        raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+    return r.json().get("data") or []
+
+
+def norm(name):
+    """Название без лишних пробелов и регистра: в iiko они бывают записаны по-разному."""
+    return " ".join(str(name or "").split()).casefold()
+
+
+def exact_names(iiko, account, a, b):
+    """Названия счёта так, как они записаны в iiko."""
+    found = {str(x.get("Account.Name") or "") for x in olap(iiko, a, b, ["Account.Name"])}
+    return sorted(n for n in found if norm(n) == norm(account)) or [account]
+
+
+def balance(core, account):
+    """Остаток счёта: сумма всех проводок за всё время."""
+    with core.Iiko() as iiko:
+        data = olap(iiko, date(2015, 1, 1), date.today() + pnl.timedelta(days=2), ["Account.Name"])
+    return sum(float(x.get("Sum.ResignedSum") or 0) for x in data if norm(x.get("Account.Name")) == norm(account))
+
+
 def fetch(core, account, a, b):
     """Проводки по счёту за [a, b): список словарей, новые сверху."""
     with core.Iiko() as iiko:
@@ -32,15 +64,7 @@ def fetch(core, account, a, b):
         ok = lambda f: isinstance(known.get(f), dict) and known[f].get("groupingAllowed", True)
         when = next((f for f in DATE_FIELDS if ok(f)), "DateTime.DateTyped")
         extra = [f for f in EXTRA if ok(f)]
-        body = {"reportType": "TRANSACTIONS", "buildSummary": "false", "groupByColFields": [],
-                "groupByRowFields": [when] + extra, "aggregateFields": ["Sum.ResignedSum"],
-                "filters": {"DateTime.DateTyped": {"filterType": "DateRange", "periodType": "CUSTOM", "from": a.isoformat(), "to": b.isoformat(),
-                                                   "includeLow": "true", "includeHigh": "false"},
-                            "Account.Name": {"filterType": "IncludeValues", "values": [account]}}}
-        r = requests.post(f"{iiko.url}/api/v2/reports/olap", params={"key": iiko.key}, json=body, verify=iiko.verify, timeout=150)
-        if not r.ok:
-            raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
-        data = r.json().get("data") or []
+        data = olap(iiko, a, b, [when] + extra, exact_names(iiko, account, a, b))
     rows = []
     for x in data:
         stamp = str(x.get(when) or "").replace(".", "-")
@@ -59,7 +83,7 @@ PAGE = """<style>.undo{display:inline-flex;align-items:center;justify-content:ce
 <p><a href="{{ back }}">← Назад</a></p><div class="ph"><h1>{{ account }}</h1></div>
 {{ button }}
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
-<div class="card"><div class="check"><div style="flex:1">Итого, проводок: {{ count }}</div><b style="white-space:nowrap">{{ total|money }} ₸</b></div></div>
+<div class="card">{% if bal is not none %}<div class="check"><div style="flex:1;font-weight:700;font-size:17px">Баланс</div><b style="white-space:nowrap;font-size:19px">{{ bal|money }} ₸</b></div>{% endif %}<div class="check"><div style="flex:1">Итого, проводок: {{ count }}</div><b style="white-space:nowrap">{{ total|money }} ₸</b></div></div>
 <div class="card">{% for r in rows %}<div style="display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)">
 <div style="min-width:0"><b>{{ r.date }}{% if r.time %} {{ r.time }}{% endif %}</b>
 <br><small class="muted">{{ r.kind }}{% if r.doc %} № {{ r.doc }}{% endif %}{% if r.other %}<br>{{ r.other }}{% endif %}{% if r.comment %}<br>{{ r.comment }}{% endif %}</small></div>
@@ -97,14 +121,15 @@ def register(app, core):
         last = b - pnl.timedelta(days=1)
         button = ui.period_button(ui.span(a, last), [(name, "/ledger?" + pnl.urlencode(keep + [("p", k)]), p == k) for k, name in pnl.PERIODS],
                                   "/ledger", a.isoformat(), last.isoformat(), keep + [("p", "c")])
-        back = {"money": "/finance?tab=money", "list": "/finance?tab=list&" + pnl.urlencode({"p": p, "from": a.isoformat(), "to": last.isoformat()})}.get(
+        back = {"money": "/finance?tab=list", "list": "/finance?tab=list&" + pnl.urlencode({"p": p, "from": a.isoformat(), "to": last.isoformat()})}.get(
             source, "/pnl?" + pnl.urlencode({"p": p, "from": a.isoformat(), "to": last.isoformat()}))
-        rows, err = [], None
+        rows, err, bal = [], None, None
         try:
             rows = fetch(core, account, a, b)
             mark_own(rows, account)
+            bal = balance(core, account)
         except Exception as exc:
             print("LEDGER error", ui.scrub(exc)[:300], flush=True)
             err = "Не удалось получить проводки из iiko: " + ui.scrub(exc)[:300]
         return ui.render(PAGE, "pnl", account, account=account, button=button, back=back, err=err,
-                         rows=rows[:LIMIT], allow=tenant.can_write(), here=request.full_path, count=len(rows), total=sum(r["sum"] for r in rows))
+                         rows=rows[:LIMIT], bal=bal, allow=tenant.can_write(), here=request.full_path, count=len(rows), total=sum(r["sum"] for r in rows))
