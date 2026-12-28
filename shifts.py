@@ -137,11 +137,9 @@ def pay_view(pays, names):
 
 
 LIST = """<div class="ph"><h1>Кассовые смены</h1><p>Данные из iiko. Статус проверки ведётся в COSTERA и не меняет учёт в iiko.</p></div>
-<details class="period" id="period" style="margin-bottom:14px"><summary style="justify-content:center;min-height:48px;font-size:15px"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>Последние {{ days }} дней<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
-<div class="period-panel" style="left:0;right:0;width:auto">{% for d in (7, 14, 30) %}<a class="{{ 'on' if days==d }}" href="/shifts?days={{ d }}">Последние {{ d }} дней</a>{% endfor %}</div></details>
-<script>document.addEventListener('click',function(e){var p=document.getElementById('period');if(p.open&&!p.contains(e.target))p.open=false;});</script>
+{{ button }}
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
-{% if acceptable %}<form method="post" action="/shifts/accept-all" data-busy="Запускаю приём смен…"><input type="hidden" name="days" value="{{ days }}">{{ csrf() }}<button class="btn full" style="margin-bottom:14px" type="submit">Принять все непринятые ({{ acceptable }})</button></form>{% endif %}
+{% if acceptable %}<form method="post" action="/shifts/accept-all" data-busy="Запускаю приём смен…"><input type="hidden" name="from" value="{{ d1 }}"><input type="hidden" name="to" value="{{ d2 }}">{{ csrf() }}<button class="btn full" style="margin-bottom:14px" type="submit">Принять все непринятые ({{ acceptable }})</button></form>{% endif %}
 <div class="cards">{% for s in rows %}{% set st = ('Открыта', '') if not s.closeDate else iiko_status.get(s.sessionStatus, (s.sessionStatus or '—', '')) %}
 <div class="card"><a class="scard" href="/shifts/{{ s._id }}"><div class="sh"><b>Смена №{{ s.sessionNumber or '—' }}</b><span class="pill {{ st[1] }}">{{ st[0] }}</span></div>
 <small class="muted">{{ s.openDate|when }} → {{ s.closeDate|when if s.closeDate else 'открыта' }} · касса {{ s.cashRegNumber or '—' }}</small>
@@ -200,6 +198,19 @@ AUDIT = """<h1>Журнал действий</h1><div class="card table"><table>
 {% else %}<tr><td colspan="5" class="muted">Записей пока нет.</td></tr>{% endfor %}</table></div>"""
 
 
+def chosen(args):
+    """(число дней или None для своих дат, с, по). Свой период не длиннее 90 дней."""
+    try:
+        a, b = date.fromisoformat(args.get("from", "")), date.fromisoformat(args.get("to", ""))
+        a, b = min(a, b), max(a, b)
+        return None, max(a, b - timedelta(days=90)).isoformat(), b.isoformat()
+    except ValueError:
+        pass
+    days = args.get("days", type=int)
+    days = days if days in (7, 14, 30) else 7
+    return days, (date.today() - timedelta(days=days)).isoformat(), date.today().isoformat()
+
+
 def register(app, core):
     def money_num(text):
         return round(float(str(text).replace(" ", "").replace(",", ".")), 2)
@@ -212,16 +223,16 @@ def register(app, core):
 
     @app.get("/shifts")
     def shifts_list():
-        days = request.args.get("days", type=int) or 7
-        days = days if days in (7, 14, 30) else 7
-        d2, d1 = date.today().isoformat(), (date.today() - timedelta(days=days)).isoformat()
+        days, d1, d2 = chosen(request.args)
         err, rows = None, []
         try:
             rows = enrich(load_list(core, d1, d2))
             rows.sort(key=lambda r: str(r.get("openDate")), reverse=True)
         except Exception as e:
             err = "Не удалось получить смены из iikoServer: " + ui.scrub(e)
-        return ui.render(LIST, "shifts", "Смены", days=days, err=err, rows=rows, acceptable=sum(1 for r in rows if r['_acceptable']), review=REVIEW, iiko_status=IIKO_STATUS)
+        label = f"Последние {days} дней" if days else ui.span(date.fromisoformat(d1), date.fromisoformat(d2))
+        button = ui.period_button(label, [(f"Последние {n} дней", f"/shifts?days={n}", days == n) for n in (7, 14, 30)], "/shifts", d1, d2)
+        return ui.render(LIST, "shifts", "Смены", button=button, d1=d1, d2=d2, err=err, rows=rows, acceptable=sum(1 for r in rows if r['_acceptable']), review=REVIEW, iiko_status=IIKO_STATUS)
 
     @app.get("/shifts/<sid>")
     def shift_detail(sid):

@@ -11,8 +11,6 @@ import shifts
 import ui
 
 DESK = """<style>
-.dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px;padding:10px 4px 4px;border-top:1px solid #eee}
-.dates input{min-width:0;padding:8px;font-size:14px!important;min-height:42px}.dates button{grid-column:1/-1;min-height:44px}
 </style>
 <div class="desk-head"><h1>Рабочий стол</h1>
 <details class="period" id="period"><summary><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>{{ short }}<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>

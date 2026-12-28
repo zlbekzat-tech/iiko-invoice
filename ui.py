@@ -298,6 +298,9 @@ dialog.sheet{width:min(440px,calc(100vw - 32px));border:0;border-radius:22px;pad
 .period-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:50;width:min(280px,calc(100vw - 40px));padding:8px;background:#fff;border:1px solid #ececec;border-radius:20px;box-shadow:0 16px 44px #00000024}
 .period-panel a{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;color:#151515;text-decoration:none;font-size:15px;font-weight:500}
 .period-panel a.on{background:#f2f2f2;font-weight:700}.period-panel a.on:after{content:"✓"}
+.dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px;padding:10px 4px 4px;border-top:1px solid #eee}
+.dates input{min-width:0;padding:8px;font-size:14px!important;min-height:42px}.dates button{grid-column:1/-1;min-height:44px}
+.period.wide{margin:0 0 14px}.period.wide>summary{justify-content:center;min-height:48px;font-size:15px}.period.wide .period-panel{left:0;right:0;width:auto}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk">{{ wordmark|safe }}</a>
 <nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places">{{ place_name() }} ▾</a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
@@ -406,6 +409,31 @@ def mark(ok, size=20):
     d = '<path d="M7 12.5l3.2 3.2L17 9"/>' if ok else '<path d="M12 7v6M12 16.6v.1"/>'
     return Markup(f'<svg viewBox="0 0 24 24" width="{size}" height="{size}" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" '
                   f'stroke-linejoin="round" style="flex:none;vertical-align:middle" aria-label="{"готово" if ok else "внимание"}"><circle cx="12" cy="12" r="12" fill="{"#151515" if ok else "#d98a00"}" stroke="none"/>{d}</svg>')
+
+
+_PERIOD = """<details class="period wide" id="period"><summary><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>{{ label }}<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+<div class="period-panel">{% for name, href, on in options %}<a class="{{ 'on' if on }}" href="{{ href }}">{{ name }}</a>{% endfor %}
+<form class="dates" method="get" action="{{ action }}">{% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<label>С<input type="date" name="from" value="{{ d1 }}" required></label><label>По<input type="date" name="to" value="{{ d2 }}" required></label><button type="submit">Показать</button></form></div></details>
+<script>document.addEventListener('click',function(e){var p=document.getElementById('period');if(p.open&&!p.contains(e.target))p.open=false;});</script>"""
+
+
+MONTHS = ("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
+
+
+def span(a, b):
+    """«1 – 28 декабря 2026»."""
+    end = f"{b.day} {MONTHS[b.month - 1]} {b.year}"
+    if a == b:
+        return end
+    if (a.year, a.month) == (b.year, b.month):
+        return f"{a.day} – {end}"
+    start = f"{a.day} {MONTHS[a.month - 1]}" + ("" if a.year == b.year else f" {a.year}")
+    return f"{start} – {end}"
+
+
+def period_button(label, options, action, d1, d2, hidden=()):
+    """Длинная кнопка выбора периода: готовые варианты и свои даты."""
+    return Markup(env.from_string(_PERIOD).render(label=label, options=options, action=action, d1=d1, d2=d2, hidden=hidden))
 
 
 env.globals.update(mark=mark, place_name=lambda: os.getenv("MAIN_PLACE_NAME", "ARNA") if tenant.is_main() else tenant.place().get("name", ""), csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, wordmark=WORDMARK, icons=ICONS)

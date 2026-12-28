@@ -403,8 +403,7 @@ def register(app, core):
         if not tenant.can_write():
             ui.flash("err", "Приём смен отключён в настройках сервиса.")
             return redirect("/shifts")
-        days = request.form.get("days", type=int) or 7
-        d2, d1 = date.today().isoformat(), (date.today() - timedelta(days=min(max(days, 1), 90))).isoformat()
+        _, d1, d2 = shifts.chosen(request.form)  # тот же период, что показан в списке
         try:
             rows = [r for r in shifts.rows_of(core_list(core, d1, d2)) if r.get("closeDate") and str(r.get("sessionStatus")) in ("UNACCEPTED", "HASWARNINGS")]
         except Exception as e:
