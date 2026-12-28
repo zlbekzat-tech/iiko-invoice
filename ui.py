@@ -380,7 +380,7 @@ ok.addEventListener('click',function(){close();o.done(from,time&&time.value);});
 window.enhanceDates=function(root){root.querySelectorAll('input[type=date]:not(.sel-native),input[type=datetime-local]:not(.sel-native)').forEach(function(i){
 var withTime=i.type==='datetime-local',b=el('button','sel-btn date-btn'),t=el('span');b.type='button';b.appendChild(t);
 function show(){var short=i.closest('.dates')&&i.value;t.textContent=short?i.value.slice(0,10).split('-').reverse().join('.'):i.value?nice(i.value.slice(0,10))+(withTime?', '+i.value.slice(11,16):''):'Выберите дату';}
-function pick(){calendar({title:title(i,'Дата'),from:i.value.slice(0,10),time:withTime?i.value.slice(11,16)||'12:00':undefined,
+function pick(){calendar({title:i.closest('.dates')?'':title(i,'Дата'),from:i.value.slice(0,10),time:withTime?i.value.slice(11,16)||'12:00':undefined,
 done:function(d,tm){i.value=withTime?d+'T'+tm:d;i.dispatchEvent(new Event('change',{bubbles:true}));}});}
 i.classList.add('sel-native');i.tabIndex=-1;i.parentNode.insertBefore(b,i.nextSibling);i.addEventListener('change',show);show();
 b.addEventListener('click',function(e){e.preventDefault();pick();});i.addEventListener('invalid',function(e){e.preventDefault();pick();});});};
