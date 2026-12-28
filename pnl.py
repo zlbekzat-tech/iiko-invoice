@@ -9,7 +9,7 @@ from flask import Response, request
 
 import ui
 
-TYPES = [("INCOME", "Выручка"), ("COST_OF_GOODS_SOLD", "Себестоимость"), ("EXPENSES", "Расходы")]
+TYPES = [("INCOME", "Выручка"), ("COST_OF_GOODS_SOLD", "Себестоимость"), ("EXPENSES", "Расходы"), ("OTHER_INCOME", "Прочие доходы")]
 PERIODS = [("m1", "Прошлый месяц"), ("m0", "Этот месяц"), ("q", "3 месяца"), ("y", "С начала года")]
 
 PAGE = """<style>
@@ -66,7 +66,7 @@ def fetch(core, spans):
                     "groupByRowFields": ["Account.Type", "Account.AccountHierarchyTop", "Account.Name"], "aggregateFields": ["Sum.ResignedSum"],
                     "filters": {"DateTime.DateTyped": {"filterType": "DateRange", "periodType": "CUSTOM", "from": a.isoformat(), "to": b.isoformat(),
                                                       "includeLow": "true", "includeHigh": "false"},
-                                "Account.Type": {"filterType": "IncludeValues", "values": [t for t, _ in TYPES]}}}
+                                "Account.Type": {"filterType": "IncludeValues", "values": [t for t, _ in TYPES] + ["OTHER_EXPENSES"]}}}
             r = requests.post(f"{iiko.url}/api/v2/reports/olap", params={"key": iiko.key}, json=body, verify=iiko.verify, timeout=120)
             if not r.ok:
                 raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
@@ -74,7 +74,8 @@ def fetch(core, spans):
             for row in r.json().get("data") or []:
                 top, name = (row.get("Account.AccountHierarchyTop") or "").strip(), (row.get("Account.Name") or "").strip()
                 label = name if not top or top == name else f"{top} / {name}"
-                bucket = data.get(row.get("Account.Type"))
+                kind = row.get("Account.Type")
+                bucket = data.get("EXPENSES" if kind == "OTHER_EXPENSES" else kind)
                 if bucket is not None:
                     bucket[label] = bucket.get(label, 0.0) + float(row.get("Sum.ResignedSum") or 0)
             out.append(data)
@@ -109,7 +110,9 @@ def build(cur, prev):
     gross, pgross = income - tot["COST_OF_GOODS_SOLD"], ptot["INCOME"] - ptot["COST_OF_GOODS_SOLD"]
     rows.append({"kind": "result", "label": "Валовая прибыль", "cur": gross, "sub": sub(gross, pgross)})
     section("EXPENSES", "Расходы")
-    net, pnet = gross - tot["EXPENSES"], pgross - ptot["EXPENSES"]
+    if abs(tot["OTHER_INCOME"]) > 0.005:
+        section("OTHER_INCOME", "Прочие доходы")
+    net, pnet = gross - tot["EXPENSES"] + tot["OTHER_INCOME"], pgross - ptot["EXPENSES"] + ptot["OTHER_INCOME"]
     rows.append({"kind": "result", "label": "Чистая прибыль", "cur": net, "sub": sub(net, pnet)})
     totals = {"income": income, "gross": gross, "net": net, "gross_pct": pct(gross, income), "net_pct": pct(net, income),
               "food_pct": pct(tot["COST_OF_GOODS_SOLD"], income)}

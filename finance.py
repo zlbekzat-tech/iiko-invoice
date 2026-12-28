@@ -28,6 +28,15 @@ def is_expense_account(item):
     return account_type == "EXPENSES" and account_group in ("", "INCOME_EXPENSES") and not item.get("isDeleted", False)
 
 
+GROUPS = (("INCOME", "Доходы", ("INCOME", "OTHER_INCOME")),
+          ("COST_OF_GOODS_SOLD", "Себестоимость", ("COST_OF_GOODS_SOLD",)),
+          ("EXPENSES", "Расходы", ("EXPENSES", "OTHER_EXPENSES")))
+
+
+def chart_of(types):
+    return [i for i in load("chart") if pick(i, ("accountType", "type", "kind")).strip().upper() in types and not i.get("isDeleted", False)]
+
+
 def expense_accounts():
     return [item for item in load("chart") if is_expense_account(item)]
 
@@ -82,8 +91,8 @@ def balances():
 
 
 def PAGE():
-    return """<div class="ph"><h1>Расходы</h1></div>
-<nav class="tabseg">{% for k, n in (('new','Новый расход'),('money','Денежные средства'),('list','Реестр расходов')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
+    return """<div class="ph"><h1>Финансы</h1></div>
+<nav class="tabseg">{% for k, n in (('new','Новый расход'),('money','Денежные средства'),('list','Проводки')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 {% if view == 'new' %}<div class="card">
 <form method="post" action="/finance/expense/save" id="expense" data-busy="Провожу в iiko…">{{ csrf() }}
@@ -106,14 +115,8 @@ d.querySelector('form').addEventListener('submit',function(){var v={};names.forE
 {% elif view == 'money' %}<div class="card">
 {% for r in balance or [] %}<a class="check" href="/ledger?{{ {'acc': r.name, 'src': 'money'}|urlencode }}" style="color:inherit;text-decoration:none"><div style="flex:1;min-width:0">{{ r.name }}</div><b>{{ r.sum|money }} ₸</b><span style="color:#bbb">›</span></a>{% endfor %}
 {% if balance %}<div class="check" style="border-top:1px solid var(--line);margin-top:6px;padding-top:12px;font-size:17px"><div style="flex:1"><b>Итого</b></div><b>{{ balance|sum(attribute='sum')|money }} ₸</b></div>{% endif %}</div>
-{% else %}{{ button }}<div class="card">{% for name, total in articles %}<a class="check" href="/ledger?{{ {'acc': name.split(' / ', 1)|last, 'src': 'list', 'p': period[0], 'from': period[1], 'to': period[2]}|urlencode }}" style="color:inherit;text-decoration:none;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0">{{ name }}</div><b style="white-space:nowrap">{{ total|money }} ₸</b><span style="color:#bbb">›</span></a>{% else %}<p class="muted">Статей расходов нет.</p>{% endfor %}</div>{% endif %}"""
-
-
-CHECK = """{% if err %}<p>{{ err }}</p>{% endif %}
-<p><b>Всего счетов: {{ rows|length }}. В реестре расходов: {{ inside }}.</b></p>
-<p>{% for k, n in types.items() %}{{ k or 'без типа' }}: {{ n }}<br>{% endfor %}</p>
-{% for name, kind, group, why in rows %}<div style="padding:8px 0;border-bottom:1px solid #eee">{{ '—' if why else '✓' }} <b>{{ name }}</b><br><small>{{ kind }}{% if group %} · {{ group }}{% endif %}{% if why %} · {{ why }}{% endif %}</small></div>{% endfor %}
-<p><small>Поля ответа: {{ fields|join(', ') }}</small></p>"""
+{% else %}{{ button }}{% for title, total, articles in groups %}<div style="display:flex;justify-content:space-between;gap:12px;margin:18px 4px 8px;font-weight:700;font-size:17px"><span>{{ title }}</span><span style="white-space:nowrap">{{ total|money }} ₸</span></div>
+<div class="card">{% for name, sum in articles %}<a class="check" href="/ledger?{{ {'acc': name.split(' / ', 1)|last, 'src': 'list', 'p': period[0], 'from': period[1], 'to': period[2]}|urlencode }}" style="color:inherit;text-decoration:none;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0">{{ name }}</div><b style="white-space:nowrap">{{ sum|money }} ₸</b><span style="color:#bbb">›</span></a>{% else %}<p class="muted">Статей нет.</p>{% endfor %}</div>{% endfor %}{% endif %}"""
 
 
 def register(app):
@@ -125,7 +128,7 @@ def register(app):
         datetime_local = dt.now(ZoneInfo("Asia/Almaty")).strftime("%Y-%m-%dT%H:%M")
         err, balance, chart_accounts, money_list = None, [], [], []
         tab = request.args.get("tab") if request.args.get("tab") in ("money", "list") else "new"
-        button, articles, period = "", [], ()
+        button, groups, period = "", [], ()
         try:
             if tab == "list":
                 import iiko_invoice
@@ -137,11 +140,14 @@ def register(app):
                 period = (p, a.isoformat(), last.isoformat())
                 button = ui.period_button(ui.span(a, last), [(n, f"/finance?tab=list&p={k}", p == k) for k, n in pnl.PERIODS],
                                           "/finance", period[1], period[2], [("tab", "list"), ("p", "c")])
-                totals = pnl.fetch(iiko_invoice, [(a, b)])[0]["EXPENSES"]
-                moved = {k.split(" / ", 1)[-1] for k in totals}
-                shown = dict(totals)
-                shown.update({n: 0.0 for n in (pick(i, ("name",)) for i in expense_accounts()) if n and n not in moved})
-                articles = sorted(shown.items(), key=lambda x: (-abs(x[1]), x[0].lower()))
+                data = pnl.fetch(iiko_invoice, [(a, b)])[0]
+                for key, title, types in GROUPS:
+                    totals = {}
+                    for t in (("INCOME", "OTHER_INCOME") if key == "INCOME" else (key,)):
+                        totals.update(data.get(t, {}))
+                    moved = {k.split(" / ", 1)[-1] for k in totals}
+                    totals.update({n: 0.0 for n in (pick(i, ("name",)) for i in chart_of(types)) if n and n not in moved})
+                    groups.append((title, sum(totals.values()), sorted(totals.items(), key=lambda x: (-abs(x[1]), x[0].lower()))))
             elif tab == "money":
                 balance = balances()
                 if not balance:
@@ -154,38 +160,9 @@ def register(app):
         except Exception as exc:
             err = "Ошибка iiko: " + ui.scrub(exc)[:500]
             print("FINANCE error", ui.scrub(exc)[:300], flush=True)
-        return ui.render(PAGE(), "finance", "Расходы", view=tab, err=err, balance=balance, datetime_local=datetime_local,
+        return ui.render(PAGE(), "finance", "Финансы", view=tab, err=err, balance=balance, datetime_local=datetime_local,
                          picked=request.args.get("article", ""), chart_accounts=chart_accounts, money_list=money_list,
-                         allow=tenant.can_write(), button=button, articles=articles, period=period)
-
-    @app.get("/finance/check")
-    def finance_check():
-        """Временная проверка: все счета, какие отдаёт iiko, и почему попали или не попали в статьи расходов."""
-        err, rows, types, fields = None, [], {}, []
-        try:
-            chart = load("chart", force=True)
-            fields = sorted({k for i in chart for k in i})
-            seen = set()
-            for i in chart:
-                name = pick(i, ("name", "title"))
-                kind = pick(i, ("accountType", "type", "kind"))
-                group = pick(i, ("accountGroup", "group"))
-                if is_expense_account(i):
-                    why = "дубль названия" if name.casefold() in seen else ""
-                    seen.add(name.casefold())
-                elif i.get("isDeleted"):
-                    why = "удалён"
-                elif kind.strip().upper() != "EXPENSES":
-                    why = "другой тип"
-                else:
-                    why = "другая группа"
-                rows.append((name, kind, group, why))
-                types[kind] = types.get(kind, 0) + 1
-            rows.sort(key=lambda r: (r[1], r[0].lower()))
-        except Exception as exc:
-            err = "Ошибка iiko: " + ui.scrub(exc)[:500]
-        return ui.render(CHECK, "finance", "Проверка счетов", err=err, rows=rows, types=types, fields=fields,
-                         inside=sum(1 for r in rows if not r[3]))
+                         allow=tenant.can_write(), button=button, groups=groups, period=period)
 
     @app.post("/finance/chart/create")
     def finance_chart_create():

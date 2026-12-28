@@ -33,7 +33,7 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 
 MENU = """<div class="ph"><h1>Меню</h1></div>
 <a href="/places" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;margin-bottom:14px;border-radius:18px;background:#151515;color:#fff;text-decoration:none"><span><small style="display:block;opacity:.65">Заведение</small><b style="font-size:19px">{{ place_name() }}</b></span><span style="font-size:13px;font-weight:600">Сменить ›</span></a>
-<div class="card list"><a href="/add">Добавить в номенклатуру<span class="arr">›</span></a><a href="/finance">Расходы<span class="arr">›</span></a><a href="/pnl">Прибыли и убытки<span class="arr">›</span></a><a href="/audit-check">Опасные операции<span class="arr">›</span></a><a href="/logout">Выйти<span class="arr">›</span></a></div>"""
+<div class="card list"><a href="/add">Добавить в номенклатуру<span class="arr">›</span></a><a href="/finance">Финансы<span class="arr">›</span></a><a href="/pnl">Прибыли и убытки<span class="arr">›</span></a><a href="/audit-check">Опасные операции<span class="arr">›</span></a><a href="/logout">Выйти<span class="arr">›</span></a></div>"""
 
 
 @app.get("/")
