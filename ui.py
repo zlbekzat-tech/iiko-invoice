@@ -393,7 +393,14 @@ def flashes():
 
 env = Environment(loader=DictLoader({"base.html": BASE}), autoescape=True)
 env.filters.update(money=money, money0=money0, when=when)
-env.globals.update(place_name=lambda: os.getenv("MAIN_PLACE_NAME", "ARNA") if tenant.is_main() else tenant.place().get("name", ""), csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, wordmark=WORDMARK, icons=ICONS)
+def mark(ok, size=20):
+    """Круглый значок «готово» или «внимание» вместо эмодзи."""
+    d = '<path d="M7 12.5l3.2 3.2L17 9"/>' if ok else '<path d="M12 7v6M12 16.6v.1"/>'
+    return Markup(f'<svg viewBox="0 0 24 24" width="{size}" height="{size}" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" '
+                  f'stroke-linejoin="round" style="flex:none;vertical-align:middle" aria-label="{"готово" if ok else "внимание"}"><circle cx="12" cy="12" r="12" fill="{"#151515" if ok else "#d98a00"}" stroke="none"/>{d}</svg>')
+
+
+env.globals.update(mark=mark, place_name=lambda: os.getenv("MAIN_PLACE_NAME", "ARNA") if tenant.is_main() else tenant.place().get("name", ""), csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, wordmark=WORDMARK, icons=ICONS)
 
 
 CAMERA = '<svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>'

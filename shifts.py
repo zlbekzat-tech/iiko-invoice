@@ -153,7 +153,7 @@ DETAIL = """<p><a href="/shifts">← К списку смен</a></p>
 <h1>Смена №{{ s.sessionNumber or '—' }}</h1>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 <div class="grid">{% for l,v in fields %}<div class="card metric"><small>{{ l }}</small><b>{{ v if v is string else (v|money) }}</b></div>{% endfor %}</div>
-<div class="card"><h2>Готовность к приёму</h2>{% for ok,t in checks %}<div class="check"><i>{{ '✅' if ok else '⚠️' }}</i><span>{{ t }}</span></div>{% endfor %}{% if s.closeDate and s.sessionStatus in ('UNACCEPTED', 'HASWARNINGS') %}<form method="post" action="/shifts/{{ sid }}/accept/auto" data-busy="Принимаю смену…<br><small>несколько секунд</small>" style="margin-top:12px">{{ csrf() }}<button class="btn full" type="submit">Принять смену</button></form>
+<div class="card"><h2>Готовность к приёму</h2>{% for ok,t in checks %}<div class="check"><i>{{ mark(ok) }}</i><span>{{ t }}</span></div>{% endfor %}{% if s.closeDate and s.sessionStatus in ('UNACCEPTED', 'HASWARNINGS') %}<form method="post" action="/shifts/{{ sid }}/accept/auto" data-busy="Принимаю смену…<br><small>несколько секунд</small>" style="margin-top:12px">{{ csrf() }}<button class="btn full" type="submit">Принять смену</button></form>
 <a class="btn sec full" style="margin-top:8px" href="/shifts/{{ sid }}/accept">Настроить вручную</a>{% elif s.closeDate %}<a class="btn sec full" style="margin-top:10px" href="/shifts/{{ sid }}/accept">Посмотреть документ приёма</a>{% endif %}</div>
 <div class="two">
 <div class="card"><h2>Проверка в COSTERA</h2>

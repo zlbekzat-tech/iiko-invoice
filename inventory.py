@@ -67,7 +67,7 @@ REVIEW = """<div class="ph"><h1>Проверьте остатки</h1><p>Пус�
 <datalist id="prod">{% for p in products %}<option value="{{ p.name }}">{% endfor %}</datalist>
 <button class="btn full" type="submit">Создать инвентаризацию в iiko</button></form>"""
 
-RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:54px">{{ '✅' if ok else '⚠️' }}</div>
+RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:54px">{{ mark(ok, 64) }}</div>
 <h2>{{ 'Готово' if ok else 'Не получилось' }}</h2><p>{{ message }}</p>
 <div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="/inventory">К инвентаризации</a>
 {% if not ok %}<a class="btn sec" href="javascript:history.back()">Назад и исправить</a>{% endif %}</div></div>"""

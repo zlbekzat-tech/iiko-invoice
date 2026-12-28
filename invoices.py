@@ -35,7 +35,7 @@ UPLOAD = """<div class="ph"><h1>Накладные</h1></div>
 
 REVIEW = """<div class="ph"><h1>Проверьте накладную</h1><p>Исправьте, если что-то прочиталось неверно, и выберите товар iiko для каждой позиции.</p></div>
 {% if dup %}<div class="note err">Накладная №{{ inv.number }} от этого поставщика уже загружалась. Если она есть в iiko, повторная загрузка будет заблокирована.</div>{% endif %}
-{% for w in warnings %}<div class="note warn">⚠️ {{ w }}</div>{% endfor %}
+{% for w in warnings %}<div class="note warn">{{ w }}</div>{% endfor %}
 <form method="post" action="/send" data-busy="Загружаю накладную в iiko…">{{ csrf() }}<input type="hidden" name="inv_supplier" value="{{ inv.supplier_name or '' }}">
 <div class="card"><label>Поставщик<select name="supplier" required>{% if not supplier_id %}<option value="">Выберите (в накладной: {{ inv.supplier_name }})</option>{% endif %}
 {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if s.id == supplier_id }}>{{ s.name }}</option>{% endfor %}</select></label>
@@ -87,13 +87,13 @@ document.querySelectorAll('.item-store').forEach(function(l){var s=l.querySelect
 m.addEventListener('change',window.syncStores);})();</script>"""
 
 CONFIRM = """<div class="ph"><h1>Похоже на дубль</h1><p>Накладная ещё не загружена в iiko.</p></div>
-{% for w in found %}<div class="note warn">⚠️ {{ w }}</div>{% endfor %}
+{% for w in found %}<div class="note warn">{{ w }}</div>{% endfor %}
 <form method="post" action="/send" data-busy="Загружаю накладную в iiko…">{% for k, v in fields %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <input type="hidden" name="dup_ok" value="1">
 <div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="javascript:history.back()">Назад, не загружать</a>
 <button class="btn sec" type="submit">Это не дубль, загрузить</button></div></form>"""
 
-RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:54px;line-height:1">{{ '✅' if ok else '⚠️' }}</div>
+RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:54px;line-height:1">{{ mark(ok, 64) }}</div>
 <h2 style="margin-top:12px;font-size:21px">{{ 'Готово' if ok else 'Не получилось' }}</h2><p>{{ message }}</p>
 <div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="/invoices">{{ 'Следующая накладная' if ok else 'К накладным' }}</a>
 {% if not ok %}<a class="btn sec" href="javascript:history.back()">Назад и исправить</a>{% endif %}</div></div>"""

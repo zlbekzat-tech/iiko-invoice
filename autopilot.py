@@ -27,8 +27,8 @@ PAGE = """<div class="ph"><h1>Автопилот</h1><p>Каждый день в
 {% if report %}<div class="card"><h2>Последний отчёт ({{ report.ts }})</h2>
 {% if report.error %}<div class="note err">{{ report.error }}</div>{% endif %}
 <p>Принято: <b>{{ report.ok|length }}</b> · с ошибками: <b>{{ report.fail|length }}</b></p>
-{% for label, msg in report.fail %}<div class="check"><i>⚠️</i><div><b>{{ label }}</b><br><small class="muted">{{ msg }}</small></div></div>{% endfor %}
-{% for label, msg in report.ok %}<div class="check"><i>✅</i><div><b>{{ label }}</b><br><small class="muted">{{ msg }}</small></div></div>{% endfor %}</div>{% endif %}
+{% for label, msg in report.fail %}<div class="check"><i>{{ mark(false) }}</i><div><b>{{ label }}</b><br><small class="muted">{{ msg }}</small></div></div>{% endfor %}
+{% for label, msg in report.ok %}<div class="check" style="align-items:center;padding:10px 0"><i>{{ mark(true) }}</i><span>{{ label }}</span></div>{% endfor %}</div>{% endif %}
 <div class="card"><h2>Чтобы сервис работал всегда</h2><p class="muted">Автопилот выполняется внутри сайта, поэтому сервис должен не засыпать: платный тариф Render или проверка доступности каждые 5 минут по адресу <b>/health</b>.</p></div>"""
 
 

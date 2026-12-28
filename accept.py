@@ -58,7 +58,7 @@ PREVIEW = """<p><a href="/shifts/{{ sid }}/accept">← Изменить</a></p><
 <label style="display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--text);font-weight:500"><input type="checkbox" name="confirm" value="1" style="width:24px;height:24px;min-height:0;margin:0">Проверил(а): приём создаст проводки в iiko по этой смене.</label>
 <button class="btn full" style="margin-top:12px" type="submit">Принять смену в iiko</button></form>{% endif %}"""
 
-RESULT = """<div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:54px">{{ '✅' if ok else '⚠️' }}</div><h2 style="margin-top:10px">{{ heading }}</h2>
+RESULT = """<div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:54px">{{ mark(ok, 64) }}</div><h2 style="margin-top:10px">{{ heading }}</h2>
 {% for t in lines %}<p>{{ t }}</p>{% endfor %}<div style="display:grid;gap:10px;margin-top:16px"><a class="btn" href="/shifts/{{ sid }}">К смене</a>
 {% if not ok %}<a class="btn sec" href="javascript:history.back()">Назад и исправить</a>{% endif %}</div></div>"""
 
@@ -289,8 +289,8 @@ JOB = """<div class="ph"><h1>Приём смен</h1><p>{{ 'Готово' if job
 <div class="card"><b>{{ job.done }} из {{ job.total }}</b><div class="bar" style="margin-top:8px"><i style="width:{{ pct }}%"></i></div>
 <p style="margin:10px 0 0">Принято: <b>{{ job.ok|length }}</b> · с ошибками: <b>{{ job.fail|length }}</b></p></div>
 {% if job.error %}<div class="note err">{{ job.error }}</div>{% endif %}
-{% if job.fail %}<div class="card"><h2>Не удалось принять</h2>{% for label, msg in job.fail %}<div class="check"><i>⚠️</i><div><b>{{ label }}</b><br><small class="muted">{{ msg }}</small></div></div>{% endfor %}</div>{% endif %}
-{% if job.ok %}<div class="card"><h2>Принято</h2>{% for label, msg in job.ok %}<div class="check"><i>✅</i><div><b>{{ label }}</b><br><small class="muted">{{ msg }}</small></div></div>{% endfor %}</div>{% endif %}
+{% if job.fail %}<div class="card"><h2>Не удалось принять</h2>{% for label, msg in job.fail %}<div class="check"><i>{{ mark(false) }}</i><div><b>{{ label }}</b><br><small class="muted">{{ msg }}</small></div></div>{% endfor %}</div>{% endif %}
+{% if job.ok %}<div class="card"><h2>Принято</h2>{% for label, msg in job.ok %}<div class="check" style="align-items:center;padding:10px 0"><i>{{ mark(true) }}</i><span>{{ label }}</span></div>{% endfor %}</div>{% endif %}
 <a class="btn full" href="/shifts">{{ 'К списку смен' if job.finished else 'Обновить' }}</a>
 {% if not job.finished %}<script>setTimeout(function(){location.reload()},3000)</script>{% endif %}"""
 
