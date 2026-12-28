@@ -21,6 +21,7 @@ import pnl
 import pwa
 import shifts
 import ui
+import widgets
 import iiko_invoice as core
 
 APP_USER = os.environ["APP_USER"]
@@ -57,6 +58,7 @@ inventory.register(app, core)
 finance.register(app)
 pnl.register(app, core)
 ledger.register(app, core)
+widgets.register(app, core)
 autopilot.register(app, core)
 checks.register(app, core)
 audit.register(app, core)

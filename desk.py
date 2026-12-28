@@ -17,7 +17,9 @@ DESK = """<style>
 {% if not persistent %}<div class="note warn">База данных не подключена: комментарии, разнесение расходов и журнал пропадут при перезапуске сервиса.</div>{% endif %}
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
 <section class="desk-summary"><div class="desk-total"><small>ВЫРУЧКА · {{ period_label|upper }}</small><strong>{{ total|money0 }} ₸</strong></div>
-<div class="desk-breakdown"><div><small>НАЛИЧНЫЕ</small><b>{{ cash|money0 }}</b></div><div><small>КАРТА</small><b>{{ card|money0 }}</b></div><div><small>КРЕДИТ</small><b>{{ credit|money0 }}</b></div></div></section>{% endif %}"""
+<div class="desk-breakdown"><div><small>НАЛИЧНЫЕ</small><b>{{ cash|money0 }}</b></div><div><small>КАРТА</small><b>{{ card|money0 }}</b></div><div><small>КРЕДИТ</small><b>{{ credit|money0 }}</b></div></div></section>{% endif %}
+<div id="widgets" data-url="/desk/widgets?from={{ d1 }}&to={{ d2 }}"><p class="muted" style="text-align:center">Загружаю показатели…</p></div>
+<script>(function(){var w=document.getElementById('widgets');fetch(w.dataset.url,{credentials:'same-origin'}).then(function(r){if(!r.ok||r.redirected)throw 0;return r.text();}).then(function(h){w.innerHTML=h;}).catch(function(){w.innerHTML='<p class="muted" style="text-align:center">Показатели не загрузились. Обновите страницу.</p>';});})();</script>"""
 
 DIAG = """<h1>Диагностика подключения</h1><p class="muted">Проверка идёт только на чтение. Если метод недоступен, функция, которая на него опирается, работать не будет, и мы увидим это сразу, а не по неверным данным.</p>
 <div class="card table"><table><tr><th>Проверка</th><th>Результат</th><th>Подробности</th></tr>
