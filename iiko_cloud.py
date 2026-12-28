@@ -64,6 +64,17 @@ def post(path, payload=None):
             headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
             timeout=45,
         )
+    # Чтение справочников повторяем: облако iiko иногда на секунды отвечает «no available server».
+    # Запись не повторяем никогда, чтобы не создать что-то дважды.
+    if path.endswith(("/list", "/organizations")):
+        for pause in (1, 3):
+            if response.status_code not in (502, 503, 504):
+                break
+            time.sleep(pause)
+            response = requests.post(BASE_URL + path, json=payload or {},
+                                     headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"}, timeout=45)
+    if response.status_code in (502, 503, 504):
+        raise IikoCloudError("облако iiko временно не отвечает. Обновите страницу через минуту.")
     if not response.ok:
         # Keep the API's validation details; never include credentials or authorization headers.
         detail = (response.text or "").strip()

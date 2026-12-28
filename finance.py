@@ -64,9 +64,15 @@ def load(kind, force=False):
     hit = _cache.get(kind)
     if not force and hit and time.time() - hit[0] < 180:
         return hit[1]
-    orgs = iiko_cloud.organizations()
-    org = orgs[0].get("id") if orgs and isinstance(orgs[0], dict) else None
-    items = [i for i in iiko_cloud.finance_list(kind, org) if isinstance(i, dict)]
+    try:
+        orgs = iiko_cloud.organizations()
+        org = orgs[0].get("id") if orgs and isinstance(orgs[0], dict) else None
+        items = [i for i in iiko_cloud.finance_list(kind, org) if isinstance(i, dict)]
+    except Exception as exc:
+        if hit and not force:  # iiko не отвечает: показываем то, что загрузили раньше
+            print("FINANCE stale", kind, ui.scrub(exc)[:200], flush=True)
+            return hit[1]
+        raise
     _cache[kind] = (time.time(), items)
     return items
 
