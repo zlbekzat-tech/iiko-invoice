@@ -19,7 +19,7 @@ import ui
 
 ADMIN = "admin"
 PUBLIC = ("/login", "/manifest.webmanifest", "/apple-touch-icon.png", "/icon-", "/health", "/cron/")
-OWN_PAGES = ("/places", "/users", "/password", "/logout")  # работают без выбранного заведения
+OWN_PAGES = ("/places", "/users", "/password", "/logout", "/phone")  # работают без выбранного заведения
 FAILS = {}
 BLOCKED = "В подключённых заведениях запись смен, финансы и автопилот пока выключены."
 

@@ -6,7 +6,30 @@ from flask import Response
 from PIL import Image, ImageDraw
 
 
+# Вид телефона на компьютере: тот же сайт в окне шириной с iPhone, поэтому работает мобильное оформление
+PHONE = """<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Как на телефоне · COSTERA</title><style>
+html,body{margin:0;height:100%;overflow:hidden;background:#ececec;font:14px -apple-system,"Segoe UI",sans-serif}
+.back{position:fixed;left:16px;top:14px;color:#333}
+.box{height:100%;display:flex;align-items:center;justify-content:center}
+.phone{width:390px;height:844px;flex:none;border:12px solid #111;border-radius:54px;overflow:hidden;background:#fff}
+iframe{width:390px;height:844px;border:0;display:block}
+</style></head><body><a class="back" href="/desk">← Обычный вид</a>
+<div class="box"><div class="phone" id="phone"><iframe id="screen" src="/desk" title="COSTERA"></iframe></div></div>
+<script>
+var p=document.getElementById('phone'),f=document.getElementById('screen');
+function fit(){p.style.zoom=Math.min(1,(innerHeight-32)/868);}
+fit();addEventListener('resize',fit);
+f.addEventListener('load',function(){var d=f.contentDocument;if(!d)return;  // полоса прокрутки не должна сужать экран
+var s=d.createElement('style');s.textContent='html{scrollbar-width:none}::-webkit-scrollbar{display:none}';d.head.appendChild(s);});
+</script></body></html>"""
+
+
 def register(app):
+    @app.get("/phone")
+    def phone():
+        return PHONE
+
     @app.get("/manifest.webmanifest")
     def manifest():
         data = {"name": "COSTERA", "short_name": "COSTERA", "start_url": "/", "scope": "/",
