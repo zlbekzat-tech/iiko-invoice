@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 import requests
 from flask import redirect, request
 
+import fresh
 import openbills
 import tenant
 import ui
@@ -29,7 +30,7 @@ a.cell small:after{content:" ›"}a.cell:active,a.ln:active{background:#f4f4f4}
 .ln>div{min-width:0}.ln>b{white-space:nowrap;font-variant-numeric:tabular-nums}
 </style>"""
 
-PART = CSS + """<div class="cells">
+PART = CSS + """{{ refresh(here) }}<div class="cells">
 {% for c in cells %}<a class="cell" href="{{ c.href }}"><small>{{ c.name }}</small><b>{{ c.value }}</b>{% if c.note %}<em>{{ c.note }}</em>{% endif %}</a>{% endfor %}</div>"""
 
 BACK = """<p><a href="{{ back }}" onclick="if(history.length>1){history.back();return false}">← Назад</a></p>"""
@@ -37,7 +38,7 @@ BACK = """<p><a href="{{ back }}" onclick="if(history.length>1){history.back();r
 ONE_ERROR = CSS + BACK + """<div class="ph"><h1>Открытые счета</h1></div><div class="note err">Не удалось получить открытые счета: {{ e }}</div>"""
 
 LIST = CSS + BACK + """<div class="ph"><h1>{{ title }}</h1></div>
-{% if err %}<div class="note err">{{ err }}</div>{% else %}<p class="muted" style="text-align:center">{{ label }}</p>
+{% if err %}<div class="note err">{{ err }}</div>{% else %}<p class="muted" style="text-align:center">{{ label }}</p>{% if here %}{{ refresh(here) }}{% endif %}
 {% if top %}<div class="cells">{% for name, value in top %}<div class="cell"><small>{{ name }}</small><b>{{ value }}</b></div>{% endfor %}</div>{% endif %}
 {% for cap, rows in sections %}<div class="card">{% if cap %}<h2>{{ cap }}</h2>{% endif %}{% for r in rows %}{% if r.href %}<a class="ln" href="{{ r.href }}">{% else %}<div class="ln">{% endif %}<div><b style="font-weight:600">{{ r.name }}</b>{% if r.sub %}<br><small class="muted">{{ r.sub }}</small>{% endif %}</div><b>{{ r.value }}</b>{% if r.href %}</a>{% else %}</div>{% endif %}{% else %}<p class="muted">{{ empty }}</p>{% endfor %}</div>{% endfor %}{% endif %}"""
 
@@ -67,10 +68,11 @@ def when(v):
 
 
 def olap(core, a, b, group, sums):
-    """Отчёт по продажам без удалённых; кэш на 2 минуты, чтобы переходы между экранами не ждали iiko."""
+    """Отчёт по продажам без удалённых; помнится 10 минут (fresh.TTL), переходы между экранами не ждут iiko."""
     key = (tenant.key(), a, b, tuple(group), tuple(sums))
     hit = _cache.get(key)
-    if hit and time.time() - hit[0] < 120:
+    if hit and time.time() - hit[0] < fresh.TTL:
+        fresh.used(hit[0])
         return hit[1]
     only = {"filterType": "IncludeValues", "values": ["NOT_DELETED"]}
     with core.Iiko() as iiko:
@@ -87,6 +89,7 @@ def olap(core, a, b, group, sums):
     if len(_cache) > 60:
         _cache.clear()
     _cache[key] = (time.time(), data)
+    fresh.used(time.time())
     return data
 
 
@@ -235,7 +238,7 @@ def register(app, core):
                 back = "/desk?" + ctx["q"]
                 try:
                     title, top, sections, empty = build(a, b, ctx)
-                    return ui.render(LIST, "desk", title, top=top, sections=sections, empty=empty, err=None, back=back, label=ctx["label"])
+                    return ui.render(LIST, "desk", title, top=top, sections=sections, empty=empty, err=None, back=back, label=ctx["label"], here=request.path + "?" + request.query_string.decode().replace("&fresh=1", ""))
                 except Exception as exc:
                     return ui.render(LIST, "desk", "Показатели", err=failed(exc), back=back)
             app.add_url_rule(path, "desk_" + build.__name__, view)
@@ -246,7 +249,7 @@ def register(app, core):
     def desk_widgets():
         try:
             a, b, ctx = common()
-            return ui.env.from_string(PART).render(cells=cells(core, a, b, ctx))
+            return ui.env.from_string(PART).render(cells=cells(core, a, b, ctx), here="/desk?" + ctx["q"])
         except Exception as exc:
             return ui.env.from_string('<div class="note err">{{ e }}</div>').render(e=failed(exc))
 
@@ -330,7 +333,7 @@ def register(app, core):
         rows = [row(f"№ {o['num']}" + (f" · стол {o['table']}" if o["table"] else ""), money(o["sum"]),
                     " · ".join(x for x in (o["waiter"], o["opened"], "пречек" if o["bill"] else "") if x),
                     "/desk/open?" + urlencode({"id": o["id"]})) for o in found]
-        return ui.render(LIST, "desk", "Открытые счета", err=None, back=back, label="Сейчас на кассе", empty="Открытых счетов нет.",
+        return ui.render(LIST, "desk", "Открытые счета", err=None, back=back, label="Сейчас на кассе", empty="Открытых счетов нет.", here="/desk/open",
                          top=[("Сумма", money(sum(o["sum"] for o in found))), ("Счетов", len(found))], sections=[("", rows)])
 
     @detail("/desk/waiters")
