@@ -11,7 +11,7 @@ import shifts
 import ui
 
 DESK = """<style>
-.desk-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 20px}.desk-head h1{margin:0;font-size:28px;white-space:nowrap}
+.desk-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0 0 20px}.desk-head h1{margin:0;font-size:28px;white-space:nowrap}
 .period{position:relative;flex:none}
 .period>summary{list-style:none;display:flex;align-items:center;gap:7px;min-height:40px;padding:0 12px;border-radius:999px;background:#151515;color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
 .period>summary::-webkit-details-marker{display:none}
@@ -76,7 +76,7 @@ def register(app, core):
             err = "Не удалось получить смены из iiko: " + ui.scrub(e)
         for r in rows:
             cash += shifts.num(r, "salesCash"); card += shifts.num(r, "salesCard"); credit += shifts.num(r, "salesCredit")
-        return ui.render(DESK,"desk","Рабочий стол",d1=d1,d2=d2,preset=preset,short={"week":"7 дней","month":"Месяц"}.get(preset,period_label),period_label=period_label,err=err,total=cash+card+credit,cash=cash,card=card,credit=credit,persistent=db.PERSISTENT)
+        return ui.render(DESK,"desk","Рабочий стол",d1=d1,d2=d2,preset=preset,short={"week":"7 дней","month":"Месяц"}.get(preset,period_label.replace(" — ","–")),period_label=period_label,err=err,total=cash+card+credit,cash=cash,card=card,credit=credit,persistent=db.PERSISTENT)
 
     def diagnostics():
         results, today = [], date.today().isoformat()
