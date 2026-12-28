@@ -288,8 +288,8 @@ input[type=number]{-moz-appearance:textfield}input[type=number]::-webkit-inner-s
 .pick-list{overflow-y:auto;overscroll-behavior:contain;flex:1;padding-bottom:env(safe-area-inset-bottom)}
 .pick-list button{display:flex;width:100%;justify-content:space-between;text-align:left;min-height:50px;padding:10px 12px;background:none!important;color:#151515;border-bottom:1px solid #eee;border-radius:0;font-size:15px;font-weight:500}
 .pick-group{padding:14px 4px 4px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#888}
-.pick-list button.on{background:#151515!important;color:#fff;font-weight:700;border-radius:12px;border-color:transparent}
-.pick-box .pick-add{flex:none;width:100%;justify-content:center;gap:5px;min-height:52px;background:none!important;color:#888;border-top:1px solid #eee;border-radius:0;font-size:14px;font-weight:500;margin-bottom:env(safe-area-inset-bottom)}.pick-add b{color:#151515;text-decoration:underline}.pick-group{padding-left:12px!important}
+.pick-list button.on{background:#ececec!important;font-weight:700;border-radius:12px;border-color:transparent}
+.pick-search{display:flex;gap:8px;margin-bottom:6px;flex:none}.pick-search input{flex:1;min-width:0;margin:0!important}.pick-box .pick-add{flex:none;width:48px;min-height:48px;padding:0;margin-left:auto;display:flex;align-items:center;justify-content:center;background:#151515!important;color:#fff;border-radius:12px;font-size:26px;font-weight:400;line-height:1}.pick-group{padding-left:12px!important}
 dialog.sheet{width:min(440px,calc(100vw - 32px));border:0;border-radius:22px;padding:20px;color:#151515}dialog.sheet::backdrop{background:#0006}
 .tabseg{display:flex;gap:2px;padding:4px;margin:0 0 16px;background:#f2f2f2;border-radius:14px}
 .tabseg a{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;min-height:40px;padding:4px;border-radius:11px;color:#666;text-decoration:none;font-size:12.5px;font-weight:600;line-height:1.2}
@@ -301,7 +301,7 @@ dialog.sheet{width:min(440px,calc(100vw - 32px));border:0;border-radius:22px;pad
 .period svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.period summary svg.chev{width:13px;height:13px;transition:transform .2s}.period[open] summary svg.chev{transform:rotate(180deg)}
 .period-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:50;width:min(280px,calc(100vw - 40px));padding:8px;background:#fff;border:1px solid #ececec;border-radius:20px;box-shadow:0 16px 44px #00000024}
 .period-panel a{display:flex;gap:12px;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;color:#151515;text-decoration:none;font-size:15px;font-weight:500}
-.period-panel a.on{background:#151515;color:#fff;font-weight:700}
+.period-panel a.on{background:#ececec;font-weight:700}
 .cal{height:auto;max-height:92%;overflow-y:auto;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
 .cal-nav{display:flex;align-items:center;justify-content:space-between;margin:2px 0 8px;color:#151515;font-size:16px}
 .cal-nav button{width:42px;min-height:42px;padding:0;border-radius:999px;background:#f2f2f2!important;color:#151515;font-size:22px}
@@ -342,9 +342,10 @@ function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=c
 function open(title,items,current,search,done,extra){
 var back=el('div','pick-back'),box=el('div','pick-box'),head=el('div','pick-head'),x=el('button','', 'Закрыть'),list=el('div','pick-list'),q=el('input');
 x.type='button';head.appendChild(el('span','',title));head.appendChild(x);box.appendChild(head);
-q.placeholder='Поиск';q.autocomplete='off';if(search)box.appendChild(q);box.appendChild(list);
-if(extra){var add=el('button','pick-add','Нет нужного?');add.type='button';add.appendChild(el('b','','Создать счёт'));add.addEventListener('click',function(){close();extra.run();});box.appendChild(add);}
-back.appendChild(box);(document.querySelector('dialog[open]')||document.body).appendChild(back);
+q.placeholder='Поиск';q.autocomplete='off';
+var top=el('div','pick-search');if(search||extra){if(search)top.appendChild(q);box.appendChild(top);}
+if(extra){var add=el('button','pick-add','+');add.type='button';add.setAttribute('aria-label',extra.text);add.title=extra.text;add.addEventListener('click',function(){close();extra.run();});top.appendChild(add);}
+box.appendChild(list);back.appendChild(box);(document.querySelector('dialog[open]')||document.body).appendChild(back);
 document.body.style.overflow='hidden';
 function close(){back.remove();document.body.style.overflow='';}
 function draw(){var f=q.value.trim().toLowerCase(),n=0,g='';list.textContent='';
