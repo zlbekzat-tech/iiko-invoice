@@ -96,6 +96,7 @@ border-radius:18px;padding:12px 14px;box-shadow:0 6px 24px #10253630;margin-top:
 .actionbar .tot{flex:1;min-width:0}.actionbar .tot b{font-size:20px;display:block;line-height:1.1}.actionbar .tot span{font-size:12.5px;color:var(--muted)}.actionbar .tot span.bad{color:var(--bad);font-weight:700}
 .busy{position:fixed;inset:0;z-index:2000;background:#0a1018d9;display:none;align-items:center;justify-content:center;flex-direction:column;color:#fff;text-align:center;padding:24px;font-size:18px}
 .busy.on{display:flex}.spin{width:46px;height:46px;border:5px solid #ffffff4d;border-top-color:#fff;border-radius:50%;animation:sp 1s linear infinite;margin-bottom:16px}@keyframes sp{to{transform:rotate(360deg)}}
+.going{position:fixed;left:0;top:0;height:3px;width:0;z-index:3000;background:#151515}.going.on{width:90%;transition:width 8s cubic-bezier(.1,.7,.2,1)}
 .tabs{display:none}
 @media(max-width:820px){
  .dnav,.out{display:none}.top-in{justify-content:center;padding:9px 16px}
@@ -327,7 +328,10 @@ input[type=checkbox]:checked{border-color:#151515!important;background:#151515 u
 <script>
 (function(){var b=document.getElementById('busy');
 document.querySelectorAll('form[data-busy]').forEach(function(f){f.addEventListener('submit',function(){document.getElementById('busyText').innerHTML=f.dataset.busy;b.classList.add('on');});});
-window.addEventListener('pageshow',function(){b.classList.remove('on');});})();
+window.addEventListener('pageshow',function(){b.classList.remove('on');});
+var g=document.createElement('div');g.className='going';document.body.appendChild(g);
+document.addEventListener('click',function(e){var a=e.target.closest('a[href]');if(!a||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||a.target||a.hasAttribute('download')||a.getAttribute('href').charAt(0)!=='/'||/xlsx|export/.test(a.href))return;g.classList.add('on');});
+window.addEventListener('pageshow',function(){g.classList.remove('on');});})();
 document.querySelectorAll('.tabs a,.dnav a').forEach(function(a){a.addEventListener('click',function(e){
 if(e.metaKey||e.ctrlKey||e.shiftKey)return;
 a.parentNode.querySelectorAll('a').forEach(function(x){x.classList.remove('on');});a.classList.add('on');});});
@@ -349,12 +353,13 @@ function title(node,fallback){var l=node.closest('label');return (l&&l.firstChil
 window.enhanceSelects=function(root){root.querySelectorAll('select:not(.sel-native)').forEach(function(s){
 var b=el('button','sel-btn'),t=el('span');b.type='button';b.appendChild(t);
 function show(){var o=s.options[s.selectedIndex];t.textContent=o?o.text:'Выберите';}
-s.classList.add('sel-native');s.tabIndex=-1;s.parentNode.insertBefore(b,s.nextSibling);s.addEventListener('change',show);show();
+s.classList.add('sel-native');s.tabIndex=-1;s.setAttribute('inert','');s.addEventListener('invalid',function(e){e.preventDefault();b.click();});s.parentNode.insertBefore(b,s.nextSibling);s.addEventListener('change',show);show();
 b.addEventListener('click',function(e){e.preventDefault();
 var items=Array.prototype.filter.call(s.options,function(o){return o.value;}).map(function(o){return {value:o.value,text:o.text,group:o.parentNode.tagName==='OPTGROUP'?o.parentNode.label:''};});
 var extra=s.dataset.add&&{text:s.dataset.addText,run:function(){var d=document.getElementById(s.dataset.add);d.showModal();}};
 open(title(s,'Выберите'),items,s.value,items.length>8,function(v){s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}));},extra);});});};
 window.enhanceSelects(document);
+document.addEventListener('click',function(e){var l=e.target.closest('label');if(l&&l.querySelector('.sel-native')&&!e.target.closest('button'))e.preventDefault();});
 /* Свой календарь вместо системного */
 var MON=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'],
 MONG=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
@@ -368,7 +373,7 @@ head.appendChild(el('span','',o.title));head.appendChild(x);nav.appendChild(prev
 box.appendChild(head);box.appendChild(nav);box.appendChild(grid);
 if(o.time!==undefined){var l=el('label','cal-time','Время');time=el('input');time.value=o.time;time.inputMode='numeric';time.maxLength=5;time.placeholder='ЧЧ:ММ';
 time.addEventListener('input',function(){var v=time.value.replace(/\\D/g,'').slice(0,4);time.value=v.length>2?v.slice(0,2)+':'+v.slice(2):v;draw();});l.appendChild(time);foot.appendChild(l);}
-foot.appendChild(ok);box.appendChild(foot);back.appendChild(box);document.body.appendChild(back);document.body.style.overflow='hidden';
+foot.appendChild(ok);box.appendChild(foot);back.appendChild(box);(document.querySelector('dialog[open]')||document.body).appendChild(back);document.body.style.overflow='hidden';
 back.addEventListener('click',function(e){e.stopPropagation();});
 function close(){back.remove();document.body.style.overflow='';}
 function draw(){cap.textContent=MON[m]+' '+y;grid.textContent='';
@@ -388,7 +393,7 @@ var withTime=i.type==='datetime-local',b=el('button','sel-btn date-btn'),t=el('s
 function show(){var short=i.closest('.dates')&&i.value;t.textContent=short?i.value.slice(0,10).split('-').reverse().join('.'):i.value?nice(i.value.slice(0,10))+(withTime?', '+i.value.slice(11,16):''):'Выберите дату';}
 function pick(){calendar({title:i.closest('.dates')?'':title(i,'Дата'),from:i.value.slice(0,10),time:withTime?i.value.slice(11,16)||'12:00':undefined,
 done:function(d,tm){i.value=withTime?d+'T'+tm:d;i.dispatchEvent(new Event('change',{bubbles:true}));}});}
-i.classList.add('sel-native');i.tabIndex=-1;i.parentNode.insertBefore(b,i.nextSibling);i.addEventListener('change',show);show();
+i.classList.add('sel-native');i.tabIndex=-1;i.setAttribute('inert','');i.parentNode.insertBefore(b,i.nextSibling);i.addEventListener('change',show);show();
 b.addEventListener('click',function(e){e.preventDefault();pick();});i.addEventListener('invalid',function(e){e.preventDefault();pick();});});};
 window.enhanceDates(document);
 function own(i){if(i&&i.tagName==='INPUT'&&i.getAttribute('list')){i.dataset.list=i.getAttribute('list');i.removeAttribute('list');i.inputMode='none';}return i&&i.dataset&&i.dataset.list;}

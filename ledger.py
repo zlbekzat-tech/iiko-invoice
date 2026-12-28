@@ -18,6 +18,7 @@ TYPES = {"CUSTOM": "Проводка", "INVOICE": "Приходная накла
          "INVENTORY_CORRECTION": "Инвентаризация", "SESSION_ACCEPTANCE": "Приём смены", "OPENING_BALANCE": "Начальный остаток"}
 LIMIT = 300
 _columns = {}
+_data = {}  # (заведение, счёт, с, по) -> (время, проводки, баланс); сбрасывается после любой записи
 
 
 def columns(iiko):
@@ -51,21 +52,19 @@ def exact_names(iiko, account, a, b):
     return sorted(n for n in found if norm(n) == norm(account)) or [account]
 
 
-def balance(core, account):
+def balance(iiko, account):
     """Остаток счёта: сумма всех проводок за всё время."""
-    with core.Iiko() as iiko:
-        data = olap(iiko, date(2015, 1, 1), date.today() + pnl.timedelta(days=2), ["Account.Name"])
+    data = olap(iiko, date(2015, 1, 1), date.today() + pnl.timedelta(days=2), ["Account.Name"])
     return sum(float(x.get("Sum.ResignedSum") or 0) for x in data if norm(x.get("Account.Name")) == norm(account))
 
 
-def fetch(core, account, a, b):
+def fetch(iiko, account, a, b):
     """Проводки по счёту за [a, b): список словарей, новые сверху."""
-    with core.Iiko() as iiko:
-        known = columns(iiko)
-        ok = lambda f: isinstance(known.get(f), dict) and known[f].get("groupingAllowed", True)
-        when = next((f for f in DATE_FIELDS if ok(f)), "DateTime.DateTyped")
-        extra = [f for f in EXTRA if ok(f)]
-        data = olap(iiko, a, b, [when] + extra, exact_names(iiko, account, a, b))
+    known = columns(iiko)
+    ok = lambda f: isinstance(known.get(f), dict) and known[f].get("groupingAllowed", True)
+    when = next((f for f in DATE_FIELDS if ok(f)), "DateTime.DateTyped")
+    extra = [f for f in EXTRA if ok(f)]
+    data = olap(iiko, a, b, [when] + extra, exact_names(iiko, account, a, b))
     rows = []
     for x in data:
         stamp = str(x.get(when) or "").replace(".", "-")
@@ -77,6 +76,18 @@ def fetch(core, account, a, b):
                      "comment": x.get("Comment") or "", "sum": float(x.get("Sum.ResignedSum") or 0)})
     rows.sort(key=lambda r: r["stamp"], reverse=True)
     return rows
+
+
+def load(core, account, a, b):
+    key = (tenant.key(), account, a, b)
+    hit = _data.get(key)
+    if not hit or time.time() - hit[0] > 60:
+        with core.Iiko() as iiko:
+            found = (fetch(iiko, account, a, b), balance(iiko, account))
+        if len(_data) > 40:
+            _data.clear()
+        hit = _data[key] = (time.time(), *found)
+    return [dict(r) for r in hit[1]], hit[2]
 
 
 PAGE = """<style>.undo{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;border:0;border-radius:50%;background:#f2f2f2!important;color:#151515;cursor:pointer}
@@ -129,6 +140,12 @@ def mark_own(rows, account):
 
 
 def register(app, core):
+    @app.after_request
+    def forget(response):
+        if request.method == "POST":
+            _data.clear()
+        return response
+
     @app.get("/ledger")
     def ledger_page():
         account = (request.args.get("acc") or "").strip()[:200]
@@ -146,9 +163,8 @@ def register(app, core):
             source, "/pnl?" + pnl.urlencode({"p": p, "from": a.isoformat(), "to": last.isoformat()}))
         rows, err, bal = [], None, None
         try:
-            rows = fetch(core, account, a, b)
+            rows, bal = load(core, account, a, b)
             mark_own(rows, account)
-            bal = balance(core, account)
         except Exception as exc:
             print("LEDGER error", ui.scrub(exc)[:300], flush=True)
             err = "Не удалось получить проводки из iiko: " + ui.scrub(exc)[:300]
