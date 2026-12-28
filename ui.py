@@ -311,6 +311,10 @@ dialog.sheet{width:min(440px,calc(100vw - 32px));border:0;border-radius:22px;pad
 .dates{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin-top:8px;padding:10px 4px 4px;border-top:1px solid #eee}
 .dates .date-btn{min-height:42px;padding:0 8px;font-size:14px;font-weight:600;gap:4px}.dates .date-btn:after{display:none}.dates .date-btn{justify-content:center}.dates>button{grid-column:1/-1;min-height:44px}.dates .date-btn{margin:0}.dates .dash{color:#999;font-size:16px}
 .period.wide{margin:0 0 14px}.period.wide>summary{justify-content:center;min-height:48px;font-size:15px}.period.wide .period-panel{left:0;right:0;width:auto}
+/* Галочки в стиле сайта: общий appearance:none делал отметку невидимой */
+input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:22px!important;height:22px!important;min-height:0!important;margin:0!important;padding:0!important;border:1.5px solid #bbb!important;border-radius:7px!important;background:#fff center/14px 14px no-repeat!important;cursor:pointer}
+input[type=checkbox]:checked{border-color:#151515!important;background:#151515 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E") center/14px 14px no-repeat!important}
+.agree{display:flex;align-items:center;gap:10px;margin-top:4px;font-size:15px!important;font-weight:500;text-transform:none!important;letter-spacing:0!important;color:#151515!important}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk">{{ wordmark|safe }}</a>
 <nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places">{{ place_name() }} ▾</a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}

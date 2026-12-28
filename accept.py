@@ -53,8 +53,8 @@ PREVIEW = """<p><a href="/shifts/{{ sid }}/accept">← Изменить</a></p><
 {% if not allow %}<div class="note warn">Запись в iiko выключена, поэтому кнопки отправки здесь нет.</div>{% endif %}
 <div class="card"><h2>Итог по счетам</h2>{% for name, n, total in by_acc %}<div class="check"><div style="flex:1"><b>{{ name }}</b><br><small class="muted">строк: {{ n }}</small></div><b>{{ total|money }}</b></div>{% endfor %}
 <p class="muted" style="margin:10px 0 0">Строк в документе: {{ count }} · {% for k, v in statuses.items() %}{{ v }}: {{ stat.get(k, 0) }}{{ ' · ' if not loop.last }}{% endfor %}</p></div>
-<details class="card"><summary>Что будет отправлено (JSON)</summary><pre style="overflow:auto;font-size:12px;white-space:pre-wrap">{{ payload_text }}</pre></details>
-{% if allow %}<form method="post" action="/shifts/{{ sid }}/accept/send" data-busy="Отправляю приём смены в iiko…">{{ csrf() }}<textarea name="payload" hidden>{{ payload_json }}</textarea>
+<details class="card"><summary>Что уйдёт в iiko (JSON)</summary><pre style="overflow:auto;font-size:12px;white-space:pre-wrap">{{ payload_text }}</pre></details>
+{% if allow %}<form method="post" action="/shifts/{{ sid }}/accept/send" data-busy="Принимаю смену в iiko…">{{ csrf() }}<textarea name="payload" hidden>{{ payload_json }}</textarea>
 <label style="display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--text);font-weight:500"><input type="checkbox" name="confirm" value="1" style="width:24px;height:24px;min-height:0;margin:0">Проверил(а): приём создаст проводки в iiko по этой смене.</label>
 <button class="btn full" style="margin-top:12px" type="submit">Принять смену в iiko</button></form>{% endif %}"""
 

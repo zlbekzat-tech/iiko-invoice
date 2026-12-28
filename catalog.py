@@ -167,7 +167,7 @@ FORM = """<div class="ph"><h1>Добавить</h1></div>
 <label style="margin-top:14px">Группа<select name="parent"><option value="">Без группы</option>{% for id, n in groups %}<option value="{{ id }}" {{ 'selected' if f.get('parent') == id }}>{{ n }}</option>{% endfor %}</select></label>
 <label style="margin-top:14px">Единица измерения<select name="unit" id="unit" required><option value="">Выберите</option>{% for u in units %}<option value="{{ u.id }}" data-n="{{ u.name }}" {{ 'selected' if f.get('unit') == u.id }}>{{ u.name }}</option>{% endfor %}</select></label>
 <label style="margin-top:14px">Цена продажи, ₸<input name="price" inputmode="decimal" value="{{ f.get('price', '') }}" placeholder="0"></label>
-<label style="display:flex;align-items:center;gap:10px;margin-top:16px;font-size:15px;font-weight:500;text-transform:none;letter-spacing:0;color:#151515"><input type="checkbox" name="in_menu" value="1" {{ 'checked' if f.get('in_menu') }} style="width:22px;height:22px;min-height:0;margin:0;-webkit-appearance:checkbox;appearance:auto">Добавить в меню всех точек продаж</label>
+<label style="display:flex;align-items:center;gap:10px;margin-top:16px;font-size:15px;font-weight:500;text-transform:none;letter-spacing:0;color:#151515"><input type="checkbox" name="in_menu" value="1" {{ 'checked' if f.get('in_menu') }} style="width:22px;height:22px;min-height:0;margin:0">Добавить в меню всех точек продаж</label>
 </div>
 <div class="card" id="recipe"><h2>Техкарта на 1 единицу</h2>
 <p class="muted">Количество пишите в единицах ингредиента: 200 г = 0,2 кг.</p>
