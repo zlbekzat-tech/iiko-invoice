@@ -16,19 +16,22 @@ DESK = """<style>
 <div class="desk-head"><h1>Рабочий стол</h1>
 {{ button }}</div>
 {% if not persistent %}<div class="note warn">База данных не подключена: комментарии, разнесение расходов и журнал пропадут при перезапуске сервиса.</div>{% endif %}
-<div id="widgets" data-url="/desk/widgets?from={{ d1 }}&to={{ d2 }}">{{ blank|safe }}</div>
+<div id="widgets" data-place="{{ place }}" data-url="/desk/widgets?from={{ d1 }}&to={{ d2 }}">{{ blank|safe }}</div>
 <script>(function(){var w=document.getElementById('widgets');
 function get(u){return fetch(u,{credentials:'same-origin'}).then(function(r){if(!r.ok||r.redirected)throw 0;return r;});}
 function fail(c){c.classList.remove('wait');c.querySelector('b').textContent='—';c.querySelector('em').textContent='';}
 var still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function digit(){return String(Math.floor(Math.random()*10));}
 function roll(){w.querySelectorAll('.cell.wait b[data-mask]').forEach(function(b){b.textContent=b.dataset.mask.replace(/8/g,digit);});}
+/* типы оплат заранее неизвестны: помним только их названия, чтобы ячейки сразу стояли на местах */
+var memo='pays:'+w.dataset.place;
+try{var grid=w.querySelector('.cells'),proto=grid.firstElementChild;JSON.parse(localStorage.getItem(memo)||'[]').forEach(function(n){var c=proto.cloneNode(true);c.href=c.getAttribute('href').replace('/desk/revenue?','/desk/orders?state=closed&pay='+encodeURIComponent(n)+'&');c.querySelector('small span').textContent=n;grid.appendChild(c);});}catch(e){}
 if(!still){roll();setInterval(roll,70);}
-function count(el){var t=el.textContent,start;if(still||!/\d/.test(t))return;
+function count(el){var t=el.textContent,start;if(still||!/\\d/.test(t))return;
 function step(now){start=start||now;var k=Math.min((now-start)/600,1),n=Math.floor(k*t.length);
-el.textContent=k<1?t.slice(0,n)+t.slice(n).replace(/\d/g,digit):t;if(k<1)requestAnimationFrame(step);}
-el.textContent=t.replace(/\d/g,digit);requestAnimationFrame(step);}
-get(w.dataset.url).then(function(r){return r.text();}).then(function(h){w.innerHTML=h;w.querySelectorAll('.cell:not(.wait) b').forEach(count);w.querySelectorAll('[data-lazy]').forEach(function(c){
+el.textContent=k<1?t.slice(0,n)+t.slice(n).replace(/\\d/g,digit):t;if(k<1)requestAnimationFrame(step);}
+el.textContent=t.replace(/\\d/g,digit);requestAnimationFrame(step);}
+get(w.dataset.url).then(function(r){return r.text();}).then(function(h){w.innerHTML=h;try{localStorage.setItem(memo,JSON.stringify([].map.call(w.querySelectorAll('a.cell[href*="pay="] small span'),function(s){return s.textContent;})));}catch(e){}w.querySelectorAll('.cell:not(.wait) b').forEach(count);w.querySelectorAll('[data-lazy]').forEach(function(c){
 get(c.dataset.lazy).then(function(r){return r.json();}).then(function(x){c.classList.remove('wait');var b=c.querySelector('b');b.textContent=x.value;c.querySelector('em').textContent=x.note;count(b);}).catch(function(){fail(c);});});
 }).catch(function(){w.querySelectorAll('.cell').forEach(fail);w.insertAdjacentHTML('afterbegin','<p class="muted" style="text-align:center">Показатели не загрузились. Обновите страницу.</p>');});})();</script>"""
 
@@ -77,7 +80,7 @@ def register(app, core):
         button = ui.period_button({"week":"7 дней","month":"Месяц"}.get(preset,period_label.replace(" — ","–")),
                                   [(name, f"/desk?p={key}", preset == key) for key, name in (("today","Сегодня"),("yesterday","Вчера"),("week","Последние 7 дней"),("month","С начала месяца"))],
                                   "/desk", d1, d2, wide=False)
-        return ui.render(DESK,"desk","Рабочий стол",button=button,d1=d1,d2=d2,persistent=db.PERSISTENT,blank=widgets.blank(start,end))
+        return ui.render(DESK,"desk","Рабочий стол",button=button,d1=d1,d2=d2,persistent=db.PERSISTENT,blank=widgets.blank(start,end),place=tenant.key())
 
     def diagnostics():
         results, today = [], date.today().isoformat()

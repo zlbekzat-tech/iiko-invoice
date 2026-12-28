@@ -29,7 +29,7 @@ a.cell small span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 a.cell small:after{content:"›";flex:none;width:16px;height:16px;border-radius:50%;background:#f1f1f1;font-size:13px;line-height:14px;text-align:center}
 a.cell b{margin-top:10px;line-height:24px;font-size:19px}
 a.cell em{line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-a.cell.wait em{visibility:hidden}
+a.cell.wait em{color:#c4c4c4}
 a.cell.wait b{color:#b9b9b9}
 a.cell:active,a.ln:active{background:#f4f4f4}
 .ln{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
@@ -223,7 +223,7 @@ MASKS = {"Динамика": "88.8%", "Фудкост": "88.8%", "Закрыты
 def blank(a, b):
     """Стол до ответа iiko: все ячейки на местах, вместо цифр многоточие."""
     q = urlencode({"from": a, "to": b})
-    found = [{"name": name, "value": "…", "note": "…", "wait": True, "mask": MASKS.get(name), "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
+    found = [{"name": name, "value": "…", "note": "загружаю", "wait": True, "mask": MASKS.get(name), "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
              for name, path, extra in NAMES]
     return ui.env.from_string(PART).render(cells=found)
 

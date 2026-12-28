@@ -20,6 +20,7 @@ import stock
 import invoices
 import pnl
 import pwa
+import quick
 import shifts
 import ui
 import widgets
@@ -65,6 +66,7 @@ autopilot.register(app, core)
 checks.register(app, core)
 audit.register(app, core)
 catalog.register(app, core)
+quick.register(app)
 if os.getenv("AUTOPILOT_THREAD", "1") == "1":
     threading.Thread(target=autopilot.loop, args=(core,), daemon=True).start()
 

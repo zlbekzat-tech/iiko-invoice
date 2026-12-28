@@ -6,7 +6,7 @@ import os
 import uuid
 import secrets
 
-from flask import abort, request, session
+from flask import has_request_context, abort, request, session
 from jinja2 import DictLoader, Environment
 from markupsafe import Markup
 
@@ -328,7 +328,7 @@ input[type=checkbox]:checked{border-color:#151515!important;background:#151515 u
 <div class="busy" id="busy"><div class="spin"></div><div id="busyText"></div></div>
 <script>
 (function(){var b=document.getElementById('busy');
-document.querySelectorAll('form[data-busy]').forEach(function(f){f.addEventListener('submit',function(){document.getElementById('busyText').innerHTML=f.dataset.busy;b.classList.add('on');});});
+document.addEventListener('submit',function(e){var f=e.target;if(f.dataset.busy===undefined)return;document.getElementById('busyText').innerHTML=f.dataset.busy;b.classList.add('on');},true);
 /* один раз на отправку: окно закрываем, чтобы загрузка не оказалась за ним, повторное нажатие не проходит */
 window.addEventListener('submit',function(e){var f=e.target;if(e.defaultPrevented||(f.getAttribute('method')||'').toLowerCase()!=='post')return;
 if(f.dataset.sent){e.preventDefault();return;}f.dataset.sent='1';
@@ -531,5 +531,7 @@ var i=new Image();i.src=URL.createObjectURL(file);box.appendChild(i);});all.file
 
 def render(body, active="", title="", bare=False, **ctx):
     tab = active if active in {t[0] for t in TABS} else "menu"
+    if has_request_context() and request.headers.get("X-Part"):  # догрузка в уже открытую страницу (quick.py)
+        return env.from_string(body).render(active=active, title=title, **ctx)
     tpl = env.from_string("{% extends 'base.html' %}{% block content %}" + body + "{% endblock %}")
     return tpl.render(active=active, tab=tab, title=title, bare=bare, **ctx)
