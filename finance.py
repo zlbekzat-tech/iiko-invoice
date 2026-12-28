@@ -109,6 +109,13 @@ d.querySelector('form').addEventListener('submit',function(){var v={};names.forE
 {% else %}{{ button }}<div class="card">{% for name, total in articles %}<a class="check" href="/ledger?{{ {'acc': name.split(' / ', 1)|last, 'src': 'list', 'p': period[0], 'from': period[1], 'to': period[2]}|urlencode }}" style="color:inherit;text-decoration:none;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0">{{ name }}</div><b style="white-space:nowrap">{{ total|money }} ₸</b><span style="color:#bbb">›</span></a>{% else %}<p class="muted">Статей расходов нет.</p>{% endfor %}</div>{% endif %}"""
 
 
+CHECK = """{% if err %}<p>{{ err }}</p>{% endif %}
+<p><b>Всего счетов: {{ rows|length }}. В реестре расходов: {{ inside }}.</b></p>
+<p>{% for k, n in types.items() %}{{ k or 'без типа' }}: {{ n }}<br>{% endfor %}</p>
+{% for name, kind, group, why in rows %}<div style="padding:8px 0;border-bottom:1px solid #eee">{{ '—' if why else '✓' }} <b>{{ name }}</b><br><small>{{ kind }}{% if group %} · {{ group }}{% endif %}{% if why %} · {{ why }}{% endif %}</small></div>{% endfor %}
+<p><small>Поля ответа: {{ fields|join(', ') }}</small></p>"""
+
+
 def register(app):
     @app.get("/finance")
     def finance_page():
@@ -150,6 +157,35 @@ def register(app):
         return ui.render(PAGE(), "finance", "Расходы", view=tab, err=err, balance=balance, datetime_local=datetime_local,
                          picked=request.args.get("article", ""), chart_accounts=chart_accounts, money_list=money_list,
                          allow=tenant.can_write(), button=button, articles=articles, period=period)
+
+    @app.get("/finance/check")
+    def finance_check():
+        """Временная проверка: все счета, какие отдаёт iiko, и почему попали или не попали в статьи расходов."""
+        err, rows, types, fields = None, [], {}, []
+        try:
+            chart = load("chart", force=True)
+            fields = sorted({k for i in chart for k in i})
+            seen = set()
+            for i in chart:
+                name = pick(i, ("name", "title"))
+                kind = pick(i, ("accountType", "type", "kind"))
+                group = pick(i, ("accountGroup", "group"))
+                if is_expense_account(i):
+                    why = "дубль названия" if name.casefold() in seen else ""
+                    seen.add(name.casefold())
+                elif i.get("isDeleted"):
+                    why = "удалён"
+                elif kind.strip().upper() != "EXPENSES":
+                    why = "другой тип"
+                else:
+                    why = "другая группа"
+                rows.append((name, kind, group, why))
+                types[kind] = types.get(kind, 0) + 1
+            rows.sort(key=lambda r: (r[1], r[0].lower()))
+        except Exception as exc:
+            err = "Ошибка iiko: " + ui.scrub(exc)[:500]
+        return ui.render(CHECK, "finance", "Проверка счетов", err=err, rows=rows, types=types, fields=fields,
+                         inside=sum(1 for r in rows if not r[3]))
 
     @app.post("/finance/chart/create")
     def finance_chart_create():
