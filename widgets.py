@@ -29,10 +29,12 @@ a.cell small span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 a.cell small:after{content:"›";flex:none;width:16px;height:16px;border-radius:50%;background:#f1f1f1;font-size:13px;line-height:14px;text-align:center}
 a.cell b{margin-top:10px;line-height:24px;font-size:19px}
 a.cell em{line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-a.cell.wait b,a.cell.wait em{font-size:0;border-radius:6px;background:linear-gradient(90deg,#f0f0f0 25%,#e2e2e2 45%,#f0f0f0 65%);background-size:300% 100%;animation:wait 1.2s linear infinite}
-a.cell.wait b{height:18px;width:70%;margin:13px 0 3px}a.cell.wait em{height:10px;width:45%;margin-top:5px}
-@keyframes wait{from{background-position:100% 0}to{background-position:0 0}}
-@media(prefers-reduced-motion:reduce){a.cell.wait b,a.cell.wait em{animation:none}}
+a.cell.wait b,a.cell.wait em{font-size:0}
+a.cell.wait b{display:flex;align-items:center;gap:5px}
+a.cell b i{width:6px;height:6px;border-radius:50%;background:#141414;opacity:.15;animation:wait 1.2s ease-in-out infinite}
+a.cell b i:nth-child(2){animation-delay:.2s}a.cell b i:nth-child(3){animation-delay:.4s}
+@keyframes wait{40%{opacity:1}}
+@media(prefers-reduced-motion:reduce){a.cell b i{animation:none;opacity:.4}}
 a.cell:active,a.ln:active{background:#f4f4f4}
 .ln{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
 .card>.ln:last-child{border-bottom:0}.card:has(>.ln:last-child){padding-bottom:0}
@@ -40,7 +42,7 @@ a.cell:active,a.ln:active{background:#f4f4f4}
 </style>"""
 
 PART = CSS + """<div class="cells">
-{% for c in cells %}<a class="cell{% if c.wait or c.lazy %} wait{% endif %}" href="{{ c.href }}"{% if c.lazy %} data-lazy="{{ c.lazy }}"{% endif %}><small><span>{{ c.name }}</span></small><b>{{ c.value }}</b><em>{{ c.note }}</em></a>{% endfor %}</div>"""
+{% for c in cells %}<a class="cell{% if c.wait or c.lazy %} wait{% endif %}" href="{{ c.href }}"{% if c.lazy %} data-lazy="{{ c.lazy }}"{% endif %}><small><span>{{ c.name }}</span></small><b>{% if c.wait or c.lazy %}<i></i><i></i><i></i>{% else %}{{ c.value }}{% endif %}</b><em>{{ c.note }}</em></a>{% endfor %}</div>"""
 
 BACK = """<p><a href="{{ back }}" onclick="if(history.length>1){history.back();return false}">← Назад</a></p>"""
 
