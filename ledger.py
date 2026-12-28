@@ -61,8 +61,23 @@ PAGE = """<p><a href="{{ back }}">← Назад</a></p><div class="ph"><h1>{{ a
 <div class="card">{% for r in rows %}<div style="display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)">
 <div style="min-width:0"><b>{{ r.date }}{% if r.time %} {{ r.time }}{% endif %}</b>
 <br><small class="muted">{{ r.kind }}{% if r.doc %} № {{ r.doc }}{% endif %}{% if r.other %}<br>{{ r.other }}{% endif %}{% if r.comment %}<br>{{ r.comment }}{% endif %}</small></div>
-<div class="num" style="white-space:nowrap">{{ r.sum|money }}</div></div>{% else %}<p class="muted">За этот период проводок нет.</p>{% endfor %}
+<div style="text-align:right;white-space:nowrap"><div class="num">{{ r.sum|money }}</div>
+{% if r.state in ('sent', 'send_unknown') and allow %}<form method="post" action="/finance/expense/{{ r.own }}/cancel" data-busy="Отменяю проводку…" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="next" value="{{ here }}"><button class="btn sec sm">Отменить</button></form>
+{% elif r.state == 'cancelled' %}<span class="pill">Отменено</span>{% elif r.state in ('cancelling', 'cancel_unknown') %}<span class="pill bad">Проверьте в iikoOffice</span>{% endif %}</div></div>{% else %}<p class="muted">За этот период проводок нет.</p>{% endfor %}
 {% if count > rows|length %}<p class="muted">Показаны последние {{ rows|length }}. Чтобы увидеть остальные, выберите период короче.</p>{% endif %}</div>{% endif %}"""
+
+
+def mark_own(rows, account):
+    """Отмечает проводки, заведённые с сайта: только их можно отменить отсюда (для них известны оба счёта)."""
+    import db
+    mine = db.q("SELECT * FROM finance_expense_requests WHERE expense_account_name=:a AND status IN ('sent','send_unknown','cancelled','cancelling','cancel_unknown')", a=account)
+    for row in rows:
+        for m in mine:
+            size = min(16, len(row["stamp"]))
+            if m["occurred_at"][:size] == row["stamp"][:size] and abs(float(m["amount"]) - row["sum"]) < 0.005 and (m["comment"] or "") == row["comment"]:
+                row["own"], row["state"] = m["id"], m["status"]
+                mine.remove(m)
+                break
 
 
 def register(app, core):
@@ -84,8 +99,9 @@ def register(app, core):
         rows, err = [], None
         try:
             rows = fetch(core, account, a, b)
+            mark_own(rows, account)
         except Exception as exc:
             print("LEDGER error", ui.scrub(exc)[:300], flush=True)
             err = "Не удалось получить проводки из iiko: " + ui.scrub(exc)[:300]
         return ui.render(PAGE, "pnl", account, account=account, button=button, back=back, err=err,
-                         rows=rows[:LIMIT], count=len(rows), total=sum(r["sum"] for r in rows))
+                         rows=rows[:LIMIT], allow=tenant.can_write(), here=request.full_path, count=len(rows), total=sum(r["sum"] for r in rows))

@@ -92,7 +92,7 @@ def PAGE():
 <label style="display:block;margin-top:14px">Статья расхода<select name="expense_account_id" required data-add="article" data-add-text="Новая статья расхода"><option value="">Выберите статью</option>{% for a in chart_accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == picked }}>{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
 <label style="display:block;margin-top:14px">Сумма, ₸<input type="number" name="amount" min="0.01" step="0.01" required></label>
 <label style="display:block;margin-top:14px">Комментарий <span class="muted">(необязательно)</span><input name="comment" maxlength="500"></label>
-<button class="btn full" style="margin-top:16px">{{ 'Провести расход' if allow else 'Сохранить расход' }}</button></form></div>
+<button class="btn full" style="margin-top:16px" {{ 'disabled' if not allow }}>Провести расход</button>{% if not allow %}<p class="muted">Запись в iiko для этого заведения выключена.</p>{% endif %}</form></div>
 <dialog class="sheet" id="article"><h2>Новая статья расхода</h2>
 <form method="post" action="/finance/chart/create">{{ csrf() }}
 <label>Название статьи<input name="name" required maxlength="120" placeholder="Например, Реклама"></label>
@@ -106,18 +106,7 @@ d.querySelector('form').addEventListener('submit',function(){var v={};names.forE
 {% elif view == 'money' %}<div class="card">
 {% for r in balance or [] %}<a class="check" href="/ledger?{{ {'acc': r.name, 'src': 'money'}|urlencode }}" style="color:inherit;text-decoration:none"><div style="flex:1;min-width:0">{{ r.name }}</div><b>{{ r.sum|money }} ₸</b><span style="color:#bbb">›</span></a>{% endfor %}
 {% if balance %}<div class="check" style="border-top:1px solid var(--line);margin-top:6px;padding-top:12px;font-size:17px"><div style="flex:1"><b>Итого</b></div><b>{{ balance|sum(attribute='sum')|money }} ₸</b></div>{% endif %}</div>
-{% else %}<div style="display:flex;flex-direction:column">
-<section>{{ button }}<div class="card">{% for name, total in articles %}<a class="check" href="/ledger?{{ {'acc': name.split(' / ', 1)|last, 'src': 'list', 'p': period[0], 'from': period[1], 'to': period[2]}|urlencode }}" style="color:inherit;text-decoration:none;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0">{{ name }}</div><b style="white-space:nowrap">{{ total|money }} ₸</b><span style="color:#bbb">›</span></a>{% else %}<p class="muted">Статей расходов нет.</p>{% endfor %}</div></section>
-<section style="order:{{ -1 if expense_requests|selectattr('status', 'in', ('saved_local_only', 'sending', 'send_unknown', 'cancelling', 'cancel_unknown'))|list else 1 }}"><h2>Записано с сайта</h2>
-<div class="card">
-{% if expense_requests %}<p><a class="btn sec full" href="/finance/expenses.xlsx">Скачать в Excel</a></p>
-{% for r in expense_requests %}<div class="check"><div style="flex:1;min-width:0"><b>{{ r.expense_account_name }}</b> · {{ r.amount|money }} ₸<br><small class="muted">{{ r.occurred_at[8:10] }}.{{ r.occurred_at[5:7] }} {{ r.occurred_at[11:16] }} · {{ r.financial_account_name }}{% if r.comment %} · {{ r.comment }}{% endif %}</small><br>
-{% if r.status == 'saved_local_only' %}<span class="pill warn">Не проведено</span><br>{% if allow %}<form method="post" action="/finance/expense/{{ r.id }}/send" style="display:inline" data-busy="Провожу в iiko…">{{ csrf() }}<button class="btn sm">Провести</button></form> {% endif %}<form method="post" action="/finance/expense/{{ r.id }}/delete" style="display:inline">{{ csrf() }}<button class="btn sec sm">Удалить</button></form>
-{% elif r.status == 'cancel_unknown' or r.status == 'cancelling' %}<span class="pill bad">Отмена: проверьте в iikoOffice</span><br><form method="post" action="/finance/expense/{{ r.id }}/undone" style="display:inline">{{ csrf() }}<button class="btn sec sm">Отмена прошла</button></form> <form method="post" action="/finance/expense/{{ r.id }}/kept" style="display:inline">{{ csrf() }}<button class="btn sec sm">Отмены нет</button></form>
-{% elif r.status in ('sending', 'send_unknown') %}<span class="pill bad">Проверьте в iikoOffice</span><br><form method="post" action="/finance/expense/{{ r.id }}/found" style="display:inline">{{ csrf() }}<button class="btn sec sm">Проводка есть</button></form> <form method="post" action="/finance/expense/{{ r.id }}/missing" style="display:inline" onsubmit="return confirm('Точно нет в iikoOffice? Иначе будет двойная проводка.')">{{ csrf() }}<button class="btn sec sm">Проводки нет</button></form>
-{% elif r.status == 'cancelled' %}<span class="pill">Отменено</span>
-{% else %}<span class="pill ok">{{ {'iiko_draft': 'Акт создан в iiko', 'sent': 'Проведено в iiko'}.get(r.status, 'Отмечен как внесённый вручную') }}</span>{% if r.status == 'sent' and allow %} <form method="post" action="/finance/expense/{{ r.id }}/cancel" style="display:inline" data-busy="Отменяю проводку…">{{ csrf() }}<button class="btn sec sm">Отменить</button></form>{% endif %}{% if r.status == 'entered' %} <form method="post" action="/finance/expense/{{ r.id }}/undo" style="display:inline">{{ csrf() }}<button class="btn sec sm">Отменить отметку</button></form>{% endif %}{% endif %}</div></div>{% endfor %}
-{% else %}<p class="muted">Пока нет расходов.</p>{% endif %}</div></section></div>{% endif %}"""
+{% else %}{{ button }}<div class="card">{% for name, total in articles %}<a class="check" href="/ledger?{{ {'acc': name.split(' / ', 1)|last, 'src': 'list', 'p': period[0], 'from': period[1], 'to': period[2]}|urlencode }}" style="color:inherit;text-decoration:none;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0">{{ name }}</div><b style="white-space:nowrap">{{ total|money }} ₸</b><span style="color:#bbb">›</span></a>{% else %}<p class="muted">Статей расходов нет.</p>{% endfor %}</div>{% endif %}"""
 
 
 def register(app):
@@ -127,12 +116,11 @@ def register(app):
         from datetime import datetime as dt
         import db
         datetime_local = dt.now(ZoneInfo("Asia/Almaty")).strftime("%Y-%m-%dT%H:%M")
-        err, balance, chart_accounts, money_list, expense_requests = None, [], [], [], []
+        err, balance, chart_accounts, money_list = None, [], [], []
         tab = request.args.get("tab") if request.args.get("tab") in ("money", "list") else "new"
         button, articles, period = "", [], ()
         try:
             if tab == "list":
-                expense_requests = db.q("SELECT * FROM finance_expense_requests ORDER BY occurred_at DESC LIMIT 100")
                 import iiko_invoice
                 import pnl
                 args = request.args.to_dict()
@@ -161,7 +149,7 @@ def register(app):
             print("FINANCE error", ui.scrub(exc)[:300], flush=True)
         return ui.render(PAGE(), "finance", "Расходы", view=tab, err=err, balance=balance, datetime_local=datetime_local,
                          picked=request.args.get("article", ""), chart_accounts=chart_accounts, money_list=money_list,
-                         expense_requests=expense_requests, allow=tenant.can_write(), button=button, articles=articles, period=period)
+                         allow=tenant.can_write(), button=button, articles=articles, period=period)
 
     @app.post("/finance/chart/create")
     def finance_chart_create():
@@ -261,6 +249,8 @@ def register(app):
                 raise ValueError("Проверьте сумму.")
             source = next((i for i in money_accounts() if i["id"] == f.get("financial_account_id")), None)
             article = next((i for i in named(expense_accounts()) if i["id"] == f.get("expense_account_id")), None)
+            if not tenant.can_write():
+                raise ValueError("Запись в iiko выключена.")
             if not source or not article:
                 raise ValueError("Выберите счёт и статью из списка.")
             eid = db.uid()
@@ -276,10 +266,10 @@ def register(app):
         except Exception as exc:
             ui.flash("err", "Не удалось сохранить расход: " + ui.scrub(exc)[:300])
             return redirect("/finance")
-        if tenant.can_write():
-            post_expense(eid)
-        else:
-            ui.flash("ok", "Расход записан на сайте. В iiko его ещё нет.")
+        status = post_expense(eid)
+        if status == "saved_local_only":  # iiko не приняла: записи-черновики на сайте больше не показываются
+            db.ex("DELETE FROM finance_expense_requests WHERE id=:i AND status='saved_local_only'", i=eid)
+            return redirect("/finance")
         return redirect("/finance?tab=list")
 
     def pending(eid):
@@ -316,30 +306,22 @@ def register(app):
         db.ex("UPDATE finance_expense_requests SET status=:s WHERE id=:i", s=status, i=eid)
         db.audit(tenant.user(), "Расход: проведение в iiko (" + status + ")", "expense", record or eid,
                  {"сумма": float(row["amount"]), "откуда": row["financial_account_name"], "статья": row["expense_account_name"]})
-
-    @app.get("/finance/expense/<eid>/send")
-    def finance_expense_old_link(eid):
-        return redirect("/finance?tab=list")
-
-    @app.post("/finance/expense/<eid>/send")
-    def finance_expense_send(eid):
-        ui.check_csrf()
-        if tenant.can_write():
-            post_expense(eid)
-        return redirect("/finance?tab=list")
+        return status
 
     @app.post("/finance/expense/<eid>/cancel")
     def finance_expense_cancel(eid):
         """Отмена с сайта: вторая проводка с той же датой и обратным знаком (сторно)."""
         ui.check_csrf()
         import db
+        nxt = request.form.get("next", "")
+        nxt = nxt if nxt.startswith("/ledger?") else "/finance?tab=list"  # вернуться в ту же статью
         if not tenant.can_write():
-            return redirect("/finance?tab=list")
+            return redirect(nxt)
         with db.conn() as c:  # двойное нажатие не создаст два сторно
-            taken = c.execute(db.text("UPDATE finance_expense_requests SET status='cancelling' WHERE id=:i AND status='sent'"),
+            taken = c.execute(db.text("UPDATE finance_expense_requests SET status='cancelling' WHERE id=:i AND status IN ('sent','send_unknown')"),
                               {"i": eid}).rowcount
         if not taken:
-            return redirect("/finance?tab=list")
+            return redirect(nxt)
         row = dict(db.q("SELECT * FROM finance_expense_requests WHERE id=:i", i=eid)[0])
         back = {**row, "id": row["id"] + ":storno", "amount": -float(row["amount"]),
                 "comment": ("Отмена расхода с сайта. " + (row["comment"] or "")).strip()[:500]}
@@ -361,53 +343,4 @@ def register(app):
         db.ex("UPDATE finance_expense_requests SET status=:s WHERE id=:i", s=status, i=eid)
         db.audit(tenant.user(), "Расход: отмена в iiko (" + status + ")", "expense", record or eid,
                  {"сумма": float(row["amount"]), "откуда": row["financial_account_name"], "статья": row["expense_account_name"]})
-        return redirect("/finance?tab=list")
-
-    @app.post("/finance/expense/<eid>/<action>")
-    def finance_expense_change(eid, action):
-        ui.check_csrf()
-        import db
-        if action == "done":
-            db.ex("UPDATE finance_expense_requests SET status='entered' WHERE id=:i AND status='saved_local_only'", i=eid)
-        elif action == "undo":
-            db.ex("UPDATE finance_expense_requests SET status='saved_local_only' WHERE id=:i AND status='entered'", i=eid)
-        elif action == "delete":
-            db.ex("DELETE FROM finance_expense_requests WHERE id=:i AND status='saved_local_only'", i=eid)
-        elif action == "undone":
-            db.ex("UPDATE finance_expense_requests SET status='cancelled' WHERE id=:i AND status IN ('cancelling','cancel_unknown')", i=eid)
-        elif action == "kept":
-            db.ex("UPDATE finance_expense_requests SET status='sent' WHERE id=:i AND status IN ('cancelling','cancel_unknown')", i=eid)
-        elif action == "found":
-            db.ex("UPDATE finance_expense_requests SET status='sent' WHERE id=:i AND status IN ('sending','send_unknown')", i=eid)
-        elif action == "missing":
-            db.ex("UPDATE finance_expense_requests SET status='saved_local_only' WHERE id=:i AND status IN ('sending','send_unknown')", i=eid)
-        else:
-            if action != "delete":
-                return redirect("/finance?tab=list")
-        db.audit(tenant.user(), "Расход: " + {"done": "отмечен внесённым вручную", "undo": "отметка снята", "found": "проводка найдена в iiko",
-                                              "missing": "проводки в iiko нет",
-                                              "undone": "отмена найдена в iiko", "kept": "отмены в iiko нет"}.get(action, "удалён"), "expense", eid)
-        return redirect("/finance?tab=list")
-
-    @app.get("/finance/expenses.xlsx")
-    def finance_expenses_xlsx():
-        import io
-        import db
-        from flask import send_file
-        from openpyxl import Workbook
-        book = Workbook()
-        sheet = book.active
-        sheet.title = "Расходы"
-        sheet.append(["Дата и время", "Откуда деньги", "Статья расхода", "Сумма", "Комментарий", "Внесено в iiko"])
-        for r in db.q("SELECT * FROM finance_expense_requests ORDER BY occurred_at"):
-            sheet.append([r["occurred_at"][:16].replace("T", " "), r["financial_account_name"], r["expense_account_name"],
-                          float(r["amount"]), r["comment"], {"saved_local_only": "нет", "sending": "проверить", "send_unknown": "проверить", "cancelled": "отменено",
-                                                                                          "cancelling": "проверить", "cancel_unknown": "проверить"}.get(r["status"], "да")])
-            if str(sheet.cell(sheet.max_row, 5).value or "").startswith("="):
-                sheet.cell(sheet.max_row, 5).data_type = "s"  # комментарий не должен стать формулой
-        for col, width in zip("ABCDEF", (18, 24, 30, 14, 40, 16)):
-            sheet.column_dimensions[col].width = width
-        out = io.BytesIO()
-        book.save(out)
-        out.seek(0)
-        return send_file(out, as_attachment=True, download_name="расходы.xlsx")
+        return redirect(nxt)
