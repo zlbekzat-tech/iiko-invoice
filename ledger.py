@@ -1,0 +1,91 @@
+"""Проводки по одной статье плана счетов (только чтение): OLAP-отчёт TRANSACTIONS из iiko."""
+import time
+
+import requests
+from flask import redirect, request
+
+import pnl
+import tenant
+import ui
+
+DATE_FIELDS = ("DateTime.Typed", "DateTime.DateTyped")
+# какие подробности спрашивать; берутся только те, что iiko отдаёт в этом отчёте
+EXTRA = ("Document", "TransactionType", "Contr-Account.Name", "Counteragent.Name", "Comment")
+TYPES = {"INVOICE": "Приходная накладная", "OUTGOING_INVOICE": "Расходная накладная", "WRITEOFF": "Списание",
+         "PAYOUT": "Изъятие из кассы", "PAYIN": "Внесение в кассу", "CASH_ORDER": "Кассовый ордер", "PAYMENT": "Оплата",
+         "INVENTORY_CORRECTION": "Инвентаризация", "SESSION_ACCEPTANCE": "Приём смены", "OPENING_BALANCE": "Начальный остаток"}
+LIMIT = 300
+_columns = {}
+
+
+def columns(iiko):
+    hit = _columns.get(tenant.key())
+    if not hit or time.time() - hit[0] > 3600:
+        hit = _columns[tenant.key()] = (time.time(), iiko.get("/api/v2/reports/olap/columns", reportType="TRANSACTIONS").json())
+    return hit[1]
+
+
+def fetch(core, account, a, b):
+    """Проводки по счёту за [a, b): список словарей, новые сверху."""
+    with core.Iiko() as iiko:
+        known = columns(iiko)
+        ok = lambda f: isinstance(known.get(f), dict) and known[f].get("groupingAllowed", True)
+        when = next((f for f in DATE_FIELDS if ok(f)), "DateTime.DateTyped")
+        extra = [f for f in EXTRA if ok(f)]
+        body = {"reportType": "TRANSACTIONS", "buildSummary": "false", "groupByColFields": [],
+                "groupByRowFields": [when] + extra, "aggregateFields": ["Sum.ResignedSum"],
+                "filters": {"DateTime.DateTyped": {"filterType": "DateRange", "periodType": "CUSTOM", "from": a.isoformat(), "to": b.isoformat(),
+                                                   "includeLow": "true", "includeHigh": "false"},
+                            "Account.Name": {"filterType": "IncludeValues", "values": [account]}}}
+        r = requests.post(f"{iiko.url}/api/v2/reports/olap", params={"key": iiko.key}, json=body, verify=iiko.verify, timeout=150)
+        if not r.ok:
+            raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+        data = r.json().get("data") or []
+    rows = []
+    for x in data:
+        stamp = str(x.get(when) or "").replace(".", "-")
+        day = stamp[:10]
+        kind = str(x.get("TransactionType") or "")
+        rows.append({"stamp": stamp, "date": f"{day[8:10]}.{day[5:7]}.{day[:4]}" if len(day) == 10 else day,
+                     "time": stamp[11:16] if len(stamp) > 11 else "", "doc": x.get("Document") or "",
+                     "kind": TYPES.get(kind, kind), "other": " · ".join(str(v) for v in (x.get("Contr-Account.Name"), x.get("Counteragent.Name")) if v),
+                     "comment": x.get("Comment") or "", "sum": float(x.get("Sum.ResignedSum") or 0)})
+    rows.sort(key=lambda r: r["stamp"], reverse=True)
+    return rows
+
+
+PAGE = """<p><a href="{{ back }}">← Назад</a></p><div class="ph"><h1>{{ account }}</h1></div>
+{{ button }}
+{% if err %}<div class="note err">{{ err }}</div>{% else %}
+<div class="card"><div class="check"><div style="flex:1">Итого, проводок: {{ count }}</div><b style="white-space:nowrap">{{ total|money }} ₸</b></div></div>
+<div class="card">{% for r in rows %}<div style="display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)">
+<div style="min-width:0"><b>{{ r.date }}{% if r.time %} {{ r.time }}{% endif %}</b>
+<br><small class="muted">{{ r.kind }}{% if r.doc %} № {{ r.doc }}{% endif %}{% if r.other %}<br>{{ r.other }}{% endif %}{% if r.comment %}<br>{{ r.comment }}{% endif %}</small></div>
+<div class="num" style="white-space:nowrap">{{ r.sum|money }}</div></div>{% else %}<p class="muted">За этот период проводок нет.</p>{% endfor %}
+{% if count > rows|length %}<p class="muted">Показаны последние {{ rows|length }}. Чтобы увидеть остальные, выберите период короче.</p>{% endif %}</div>{% endif %}"""
+
+
+def register(app, core):
+    @app.get("/ledger")
+    def ledger_page():
+        account = (request.args.get("acc") or "").strip()[:200]
+        if not account:
+            return redirect("/pnl")
+        args = request.args.to_dict()
+        args.setdefault("p", "c" if "from" in args else "m0")
+        p, _, a, b = pnl.period(args)
+        source = "money" if args.get("src") == "money" else "articles" if args.get("src") == "articles" else "pnl"
+        keep = [("acc", account), ("src", source)]
+        last = b - pnl.timedelta(days=1)
+        button = ui.period_button(ui.span(a, last), [(name, "/ledger?" + pnl.urlencode(keep + [("p", k)]), p == k) for k, name in pnl.PERIODS],
+                                  "/ledger", a.isoformat(), last.isoformat(), keep + [("p", "c")])
+        back = {"money": "/finance?tab=money", "articles": "/finance?tab=articles&" + pnl.urlencode({"p": p, "from": a.isoformat(), "to": last.isoformat()})}.get(
+            source, "/pnl?" + pnl.urlencode({"p": p, "from": a.isoformat(), "to": last.isoformat()}))
+        rows, err = [], None
+        try:
+            rows = fetch(core, account, a, b)
+        except Exception as exc:
+            print("LEDGER error", ui.scrub(exc)[:300], flush=True)
+            err = "Не удалось получить проводки из iiko: " + ui.scrub(exc)[:300]
+        return ui.render(PAGE, "pnl", account, account=account, button=button, back=back, err=err,
+                         rows=rows[:LIMIT], count=len(rows), total=sum(r["sum"] for r in rows))

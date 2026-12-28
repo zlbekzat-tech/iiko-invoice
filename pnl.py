@@ -2,6 +2,7 @@
 (знак уже приведён iiko так, что доходы, себестоимость и расходы положительны в своём направлении)."""
 import io
 from datetime import date, timedelta
+from urllib.parse import urlencode
 
 import requests
 from flask import Response, request
@@ -24,9 +25,9 @@ PAGE = """<style>
 <div><span>Валовая прибыль<small>{{ t.gross_pct }}% выручки</small></span><b>{{ t.gross|money0 }} ₸</b></div>
 <div><span>Чистая прибыль<small>{{ t.net_pct }}% выручки</small></span><b>{{ t.net|money0 }} ₸</b></div>
 <div><span>Food cost<small>себестоимость к выручке</small></span><b>{{ t.food_pct }}%</b></div></div>
-<div class="card">{% for r in rows %}<div style="display:flex;justify-content:space-between;gap:12px;padding:{{ '12px 0' if r.kind != 'line' else '8px 0' }};border-bottom:1px solid var(--line);">
+<div class="card">{% for r in rows %}{% set tag = 'a' if r.account else 'div' %}<{{ tag }}{% if r.account %} href="/ledger?{{ {'acc': r.account, 'src': 'pnl', 'p': p, 'from': a.isoformat(), 'to': last.isoformat()}|urlencode }}"{% endif %} style="display:flex;justify-content:space-between;gap:12px;color:inherit;text-decoration:none;padding:{{ '12px 0' if r.kind != 'line' else '8px 0' }};border-bottom:1px solid var(--line)">
 <div style="min-width:0;padding-left:{{ '14px' if r.kind == 'line' else '0' }}"><span style="{{ 'font-weight:700' if r.kind != 'line' }}">{{ r.label }}</span><br><small class="muted">{{ r.sub }}</small></div>
-<div class="num" style="{{ 'font-weight:700' if r.kind != 'line' }}">{{ r.cur|money0 }}</div></div>{% endfor %}</div>
+<div class="num" style="white-space:nowrap;{{ 'font-weight:700' if r.kind != 'line' }}">{{ r.cur|money0 }}{% if r.account %} <span style="color:#bbb">›</span>{% endif %}</div></{{ tag }}>{% endfor %}</div>
 <a class="btn sec full" href="/pnl.xlsx?p={{ p }}&from={{ a.isoformat() }}&to={{ last.isoformat() }}">Скачать в Excel</a>{% endif %}"""
 
 
@@ -101,7 +102,7 @@ def build(cur, prev):
         for k in labels:
             c, p = cur[t].get(k, 0.0), prev[t].get(k, 0.0)
             if abs(c) > 0.005:  # статьи только из прошлого периода дали бы пустые строки
-                rows.append({"kind": "line", "label": k, "cur": c, "sub": sub(c, p)})
+                rows.append({"kind": "line", "label": k, "cur": c, "sub": sub(c, p), "account": k.split(" / ", 1)[-1]})
 
     section("INCOME", "Выручка")
     section("COST_OF_GOODS_SOLD", "Себестоимость")

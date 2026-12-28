@@ -14,6 +14,7 @@ import checks
 import db
 import desk
 import finance
+import ledger
 import inventory
 import invoices
 import pnl
@@ -56,6 +57,7 @@ invoices.register(app, core)
 inventory.register(app, core)
 finance.register(app)
 pnl.register(app, core)
+ledger.register(app, core)
 autopilot.register(app, core)
 checks.register(app, core)
 audit.register(app, core)
