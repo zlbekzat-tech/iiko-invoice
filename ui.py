@@ -255,12 +255,13 @@ body.bare .wrap{max-width:420px;padding-top:12vh}
 input,select,textarea{font-size:16px!important}
 html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 
-/* Название, переключатель заведения и загрузка фото по макету */
-.logo .word{display:block;height:21px;width:auto;overflow:visible}
-.logo span{width:24px;height:24px}.logo span svg,.logo .logo span svg{width:24px!important;height:24px!important}
-.top .place{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px 0 6px;border:0;border-radius:14px;background:#f2f2f2;font-size:14px}
-.place i{font-style:normal;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#151515;color:#fff;flex:none}
-.place span{overflow:hidden;text-overflow:ellipsis}.place svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+/* Шапка: только название; заведение на телефоне стоит над заголовком страницы */
+.logo .word{display:block;height:19px;width:auto;overflow:visible}
+.top .place{border:0;padding:0;font-size:14px;color:#555}
+.place-m{display:none}
+@media(max-width:820px){.top .top-in{justify-content:center}.top .place{display:none}
+.place-m{display:inline-flex;align-items:center;min-height:32px;margin:-6px 0 0;color:#777;text-decoration:none;font-size:13px;font-weight:600}}
+input[type=number]{-moz-appearance:textfield}input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 [hidden]{display:none!important}
 .upl{display:grid;gap:12px;margin-bottom:22px}
 .upl label.shot,.upl label.gal{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;margin:0;cursor:pointer;text-transform:none;letter-spacing:0;font-weight:600}
@@ -286,9 +287,9 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjus
 .pick-list button{display:flex;width:100%;justify-content:space-between;text-align:left;min-height:50px;padding:10px 4px;background:none!important;color:#151515;border-bottom:1px solid #eee;border-radius:0;font-size:15px;font-weight:500}
 .pick-list button.on{font-weight:700}.pick-list button.on:after{content:"✓"}
 </style></head><body class="{{ 'bare' if bare }}">
-{% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk"><span>{{ logo|safe }}</span>{{ wordmark|safe }}</a>
-<nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places"><i>{{ place_name()[:1]|upper }}</i><span>{{ place_name() }}</span><svg viewBox="0 0 24 24"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg></a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
-<main class="wrap">{% for kind,text in flashes() %}<div class="note {{ kind }}">{{ text }}</div>{% endfor %}
+{% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk">{{ wordmark|safe }}</a>
+<nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places">{{ place_name() }} ▾</a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
+<main class="wrap">{% if not bare %}<a class="place-m" href="/places">{{ place_name() }} ▾</a>{% endif %}{% for kind,text in flashes() %}<div class="note {{ kind }}">{{ text }}</div>{% endfor %}
 {% block content %}{% endblock %}</main>
 {% if not bare %}<nav class="tabs">{% for k,u,l in tabs %}<a href="{{ u }}" class="{{ 'on' if k==tab }}"><svg viewBox="0 0 24 24">{{ icons[k]|safe }}</svg><span>{{ l }}</span></a>{% endfor %}</nav>{% endif %}
 <div class="busy" id="busy"><div class="spin"></div><div id="busyText"></div></div>
@@ -313,13 +314,14 @@ b.addEventListener('click',function(){close();done(it.value);});list.appendChild
 if(!n)list.appendChild(el('p','muted','Ничего не найдено'));}
 x.addEventListener('click',close);back.addEventListener('click',function(e){if(e.target===back)close();});q.addEventListener('input',draw);draw();}
 function title(node,fallback){var l=node.closest('label');return (l&&l.firstChild&&l.firstChild.nodeType===3&&l.firstChild.textContent.trim())||fallback;}
-document.querySelectorAll('select').forEach(function(s){
+window.enhanceSelects=function(root){root.querySelectorAll('select:not(.sel-native)').forEach(function(s){
 var b=el('button','sel-btn'),t=el('span');b.type='button';b.appendChild(t);
 function show(){var o=s.options[s.selectedIndex];t.textContent=o?o.text:'Выберите';}
 s.classList.add('sel-native');s.tabIndex=-1;s.parentNode.insertBefore(b,s.nextSibling);s.addEventListener('change',show);show();
 b.addEventListener('click',function(e){e.preventDefault();
 var items=Array.prototype.filter.call(s.options,function(o){return o.value;}).map(function(o){return {value:o.value,text:o.text};});
-open(title(s,'Выберите'),items,s.value,items.length>8,function(v){s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}));});});});
+open(title(s,'Выберите'),items,s.value,items.length>8,function(v){s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}));});});});};
+window.enhanceSelects(document);
 function own(i){if(i&&i.tagName==='INPUT'&&i.getAttribute('list')){i.dataset.list=i.getAttribute('list');i.removeAttribute('list');i.inputMode='none';}return i&&i.dataset&&i.dataset.list;}
 document.addEventListener('focusin',function(e){own(e.target);});
 document.addEventListener('pointerdown',function(e){own(e.target);});

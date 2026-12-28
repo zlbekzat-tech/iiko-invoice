@@ -219,14 +219,16 @@ def build_xml(inv, matched, supplier_id, store_id):
     ET.SubElement(d, "incomingDate").text = today.isoformat()
     ET.SubElement(d, "useDefaultDocumentTime").text = "true"
     ET.SubElement(d, "status").text = "NEW"  # непроведённой: проводит человек в iikoOffice
-    ET.SubElement(d, "defaultStore").text = store_id
+    # Общий склад в шапке только когда он один: при разных складах iiko берёт склад из каждой строки
+    if len({it.get("store") or store_id for it, _ in matched}) == 1:
+        ET.SubElement(d, "defaultStore").text = matched[0][0].get("store") or store_id
     ET.SubElement(d, "supplier").text = supplier_id
     items = ET.SubElement(d, "items")
     for n, (it, pid) in enumerate(matched, 1):
         i = ET.SubElement(items, "item")
         ET.SubElement(i, "num").text = str(n)
         ET.SubElement(i, "product").text = pid
-        ET.SubElement(i, "store").text = store_id  # iiko требует тот же склад, что у документа
+        ET.SubElement(i, "store").text = it.get("store") or store_id
         ET.SubElement(i, "amount").text = str(it["qty"])
         ET.SubElement(i, "price").text = str(it["price"])
         ET.SubElement(i, "sum").text = str(it["sum"])

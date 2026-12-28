@@ -1,4 +1,5 @@
 """Накладные: фото -> распознавание Claude -> проверка -> приходная накладная в iiko."""
+import hashlib
 import tenant
 import json
 import re
@@ -38,23 +39,25 @@ REVIEW = """<div class="ph"><h1>Проверьте накладную</h1><p>И�
 <form method="post" action="/send" data-busy="Загружаю накладную в iiko…">{{ csrf() }}<input type="hidden" name="inv_supplier" value="{{ inv.supplier_name or '' }}">
 <div class="card"><label>Поставщик<select name="supplier" required>{% if not supplier_id %}<option value="">Выберите (в накладной: {{ inv.supplier_name }})</option>{% endif %}
 {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if s.id == supplier_id }}>{{ s.name }}</option>{% endfor %}</select></label>
-<div class="row" style="margin-top:12px"><label>Номер<input name="number" value="{{ inv.number or '' }}" required></label>
+<div class="row" style="margin-top:12px"><label>Номер<input name="number" value="{{ inv.number or '' }}" placeholder="Авто, если нет"></label>
 <label>Дата<input type="date" name="date" value="{{ inv.date or '' }}" required></label></div>
-<label style="margin-top:12px">Склад<select name="store" required>{% for sid, sname in stores %}<option value="{{ sid }}" {{ 'selected' if sid == store_id }}>{{ sname }}</option>{% endfor %}</select></label></div>
+<label style="margin-top:12px">Склад<select name="store" required>{% for sid, sname in stores %}<option value="{{ sid }}" {{ 'selected' if sid == store_id }}>{{ sname }}</option>{% endfor %}</select></label>
+<label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13px"><input type="checkbox" name="multi_store" value="1" id="multi" style="width:22px;height:22px;min-height:0;margin:0;-webkit-appearance:checkbox;appearance:auto">Разные склады для товаров</label></div>
 <h2 style="margin:18px 2px 10px">Позиции ({{ rows|length }})</h2>
 {% for r in rows %}<div class="card item" data-unit="{{ r.unit or '' }}" data-iiko="{{ r.iiko_unit }}" data-last="{{ r.last or '' }}"><div class="sh"><b style="font-size:16px">{{ r.name }}</b>
 <span class="pill chip-s {{ {'ok':'ok','guess':'warn','none':'bad'}[r.status] }}">{{ {'ok':'найден','guess':'проверьте','none':'выберите'}[r.status] }}</span></div>
 <div class="delta" style="margin-top:6px" data-alert="{{ alert }}">{% if r.delta is not none and (r.delta >= alert or r.delta <= -alert) %}<span class="pill warn">Цена {{ '+' if r.delta > 0 }}{{ r.delta|round(1) }}% к прошлой закупке ({{ r.last|money }})</span>{% endif %}</div>
 <div style="display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;margin:12px 0">
 <label>Кол-во{% if r.unit %}, {{ r.unit }}{% endif %}<input inputmode="decimal" name="qty" value="{{ r.qty if r.qty is not none else '' }}"></label>
-<label>Цена<input inputmode="decimal" name="price" value="{{ r.price if r.price is not none else '' }}"></label>
+<label><span class="price-l">Цена{% if r.unit or r.iiko_unit %} за {{ r.unit or r.iiko_unit }}{% endif %}</span><input inputmode="decimal" name="price" value="{{ r.price if r.price is not none else '' }}"></label>
 <label>Сумма<input inputmode="decimal" name="sum" value="{{ r.sum if r.sum is not none else '' }}"></label></div>
 <input type="hidden" name="unit" value="{{ r.unit or '' }}">
 <div class="conv" style="margin-bottom:12px" hidden><label><span class="conv-q"></span><input inputmode="decimal" name="factor" value="{{ r.factor if r.factor is not none else '' }}"></label>
 <small class="muted conv-note">{{ r.note }}</small><div><b class="conv-out"></b></div></div>
-<label>Товар в iiko<input name="product" list="prod" value="{{ r.product }}" placeholder="начните вводить название" autocomplete="off"></label>
+<label>Товар в iiko<input name="product" list="prod" value="{{ r.product }}" placeholder="Выберите товар" autocomplete="off"></label>
 {% if r.why %}<small class="muted">{{ r.why }}</small>{% endif %}
 <label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:500"><input type="checkbox" name="skip" value="{{ loop.index0 }}" style="width:22px;height:22px;min-height:0;margin:0">Не загружать эту строку</label>
+<label class="item-store" style="margin-top:10px" hidden>Склад<select name="item_store">{% for sid, sname in stores %}<option value="{{ sid }}">{{ sname }}</option>{% endfor %}</select></label>
 <input type="hidden" name="orig" value="{{ r.name }}"></div>{% endfor %}
 <datalist id="prod">{% for p in products %}<option value="{{ p.name }}" data-unit="{{ p.unit }}">{% endfor %}</datalist>
 <div class="actionbar"><div class="tot"><b id="tot">—</b><span id="hint" data-total="{{ inv.total if inv.total is not none else '' }}">Итого по позициям</span></div>
@@ -77,8 +80,11 @@ else{h.textContent=isNaN(inv)?'Итого по позициям':'Итого с�
 function auto(c,n){var q=num(c.querySelector('[name=qty]').value),p=num(c.querySelector('[name=price]').value);
 if((n==='qty'||n==='price')&&q&&p)c.querySelector('[name=sum]').value=Math.round(q*p*100)/100;}
 document.querySelectorAll('.item').forEach(function(c){c.addEventListener('input',function(e){auto(c,e.target.name);if(e.target.name==='factor')c.querySelector('.conv-note').textContent='';
-if(e.target.name==='product'){var u=iikoUnit[e.target.value]||'';if(u!==c.dataset.iiko){c.dataset.iiko=u;c.dataset.last='';c.querySelector('[name=factor]').value='';c.querySelector('.conv-note').textContent='';}var ch=c.querySelector('.chip-s'),ok=names.has(e.target.value);
-ch.className='pill chip-s '+(ok?'ok':'bad');ch.textContent=ok?'найден':'выберите';}recalc();});});recalc();})();</script>"""
+if(e.target.name==='product'){var u=iikoUnit[e.target.value]||'';if(!c.dataset.unit)c.querySelector('.price-l').textContent=u?'Цена за '+u:'Цена';if(u!==c.dataset.iiko){c.dataset.iiko=u;c.dataset.last='';c.querySelector('[name=factor]').value='';c.querySelector('.conv-note').textContent='';}var ch=c.querySelector('.chip-s'),ok=names.has(e.target.value);
+ch.className='pill chip-s '+(ok?'ok':'bad');ch.textContent=ok?'найден':'выберите';}recalc();});});recalc();})();</script>
+<script>(function(){var m=document.getElementById('multi');window.syncStores=function(){var main=document.querySelector('select[name=store]');main.closest('label').hidden=m.checked;main.required=!m.checked;
+document.querySelectorAll('.item-store').forEach(function(l){var s=l.querySelector('select');if(l.hidden&&m.checked){s.value=main.value;s.dispatchEvent(new Event('change'));}l.hidden=!m.checked;});};
+m.addEventListener('change',window.syncStores);})();</script>"""
 
 CONFIRM = """<div class="ph"><h1>Похоже на дубль</h1><p>Накладная ещё не загружена в iiko.</p></div>
 {% for w in found %}<div class="note warn">⚠️ {{ w }}</div>{% endfor %}
@@ -148,6 +154,14 @@ def parse_pasted(text):
             "number": str(data.get("number") or "").strip(), "date": d, "total": num(data.get("total")), "items": items}
 
 
+def auto_number(supplier_id, date_, matched):
+    """Номер, если в документе его нет: БН-дата-код. Код считается из содержимого, поэтому
+    повторная загрузка той же накладной получит тот же номер и поймается как дубль."""
+    text = supplier_id + date_ + "".join(sorted(f"{pid}:{it['qty']}:{it['sum']};" for it, pid in matched))
+    day = "".join(reversed(date_.split("-")[1:]))
+    return f"БН-{day}-{hashlib.sha1(text.encode()).hexdigest()[:4].upper()}"
+
+
 def to_num(s):
     return float(str(s).replace(" ", "").replace("\u00a0", "").replace(",", "."))
 
@@ -214,29 +228,34 @@ def register(app, core_mod):
 <form method="post" action="/send" data-busy="Отправляю накладную в iiko…">{{ csrf() }}
 <div class="card">
 <label>Поставщик<select name="supplier" required><option value="">Выберите поставщика</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>
-<div class="row" style="margin-top:12px"><label>Номер накладной<input name="number" required maxlength="100" placeholder="Например, 125"></label>
+<div class="row" style="margin-top:12px"><label>Номер накладной<input name="number" maxlength="100" placeholder="Авто, если нет"></label>
 <label>Дата документа<input type="date" name="date" value="{{ today }}" required></label></div>
 <label style="margin-top:12px">Склад<select name="store" required><option value="">Выберите склад</option>{% for sid, sname in stores %}<option value="{{ sid }}" {{ 'selected' if sid == default_store }}>{{ sname }}</option>{% endfor %}</select></label>
+<label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13px"><input type="checkbox" name="multi_store" value="1" id="multi" style="width:22px;height:22px;min-height:0;margin:0;-webkit-appearance:checkbox;appearance:auto">Разные склады для товаров</label>
 </div>
 <div class="sh" style="margin:18px 2px 10px"><h2 style="margin:0">Товары</h2><span class="muted" id="row-count">0 позиций</span></div>
 <div id="manual-rows"></div>
 <datalist id="manual-products">{% for p in products %}<option value="{{ p.name }}"></option>{% endfor %}</datalist>
 <template id="manual-row-template"><div class="card item manual-item">
-<label>Номенклатура iiko<input name="product" list="manual-products" required autocomplete="off" placeholder="Начните вводить название товара"></label>
+<label>Номенклатура iiko<input name="product" list="manual-products" required autocomplete="off" placeholder="Выберите товар"></label>
 <input type="hidden" name="orig" value="">
-<div class="row" style="margin-top:10px"><label>Количество<input name="qty" type="number" inputmode="decimal" min="0.0001" step="any" required placeholder="0"></label>
-<label>Цена за единицу<input name="price" type="number" inputmode="decimal" min="0" step="any" required placeholder="0"></label>
+<div class="row" style="margin-top:10px"><label><span class="qty-l">Количество</span><input name="qty" type="number" inputmode="decimal" min="0.0001" step="any" required placeholder="0"></label>
+<label><span class="price-l">Цена за единицу</span><input name="price" type="number" inputmode="decimal" min="0" step="any" required placeholder="0"></label>
 <label>Сумма<input name="sum" type="number" inputmode="decimal" min="0" step="any" required placeholder="0"></label></div>
+<label class="item-store" style="margin-top:10px" hidden>Склад<select name="item_store">{% for sid, sname in stores %}<option value="{{ sid }}">{{ sname }}</option>{% endfor %}</select></label>
 <div class="sh" style="margin-top:10px"><small class="muted line-total">Сумма: 0.00 ₸</small><button type="button" class="btn sec sm remove-row">Удалить</button></div>
 </div></template>
 <button type="button" class="btn sec full" id="add-row">＋ Добавить товар</button>
 <div class="actionbar"><div class="tot"><b id="manual-total">0.00 ₸</b><span>Итого по накладной</span></div><button class="btn" type="submit">Загрузить в iiko</button></div>
 </form>
-<script>(function(){
+<script>(function(){var m=document.getElementById('multi');window.syncStores=function(){var main=document.querySelector('select[name=store]');main.closest('label').hidden=m.checked;main.required=!m.checked;
+document.querySelectorAll('.item-store').forEach(function(l){var s=l.querySelector('select');if(l.hidden&&m.checked){s.value=main.value;s.dispatchEvent(new Event('change'));}l.hidden=!m.checked;});};
+m.addEventListener('change',window.syncStores);})();</script>
+<script>(function(){var units={{ units|tojson }};
 var host=document.getElementById('manual-rows'),tpl=document.getElementById('manual-row-template'),count=document.getElementById('row-count'),total=document.getElementById('manual-total');
 function num(v){var n=parseFloat(String(v||'').replace(',','.'));return Number.isFinite(n)?n:0}
 function recalc(){var sum=0,items=host.querySelectorAll('.manual-item');items.forEach(function(row){var q=num(row.querySelector('[name=qty]').value),p=num(row.querySelector('[name=price]').value),v=row.querySelector('[name=sum]');if(document.activeElement!==v&&q&&p)v.value=(q*p).toFixed(2);var n=num(v.value);sum+=n;row.querySelector('.line-total').textContent='Сумма: '+n.toFixed(2)+' ₸';});count.textContent=items.length+' поз.';total.textContent=sum.toFixed(2)+' ₸';}
-function add(){var row=tpl.content.firstElementChild.cloneNode(true);row.querySelector('.remove-row').addEventListener('click',function(){row.remove();recalc();});row.addEventListener('input',recalc);row.querySelector('[name=product]').addEventListener('change',function(){row.querySelector('[name=orig]').value=this.value;});host.appendChild(row);recalc();}
+function add(){var row=tpl.content.firstElementChild.cloneNode(true);row.querySelector('.remove-row').addEventListener('click',function(){row.remove();recalc();});row.addEventListener('input',recalc);row.querySelector('[name=product]').addEventListener('change',function(){row.querySelector('[name=orig]').value=this.value;var u=units[this.value];row.querySelector('.qty-l').textContent=u?'Количество, '+u:'Количество';row.querySelector('.price-l').textContent='Цена за '+(u||'единицу');});host.appendChild(row);if(window.enhanceSelects){window.enhanceSelects(row);window.syncStores();}else document.addEventListener('DOMContentLoaded',function(){window.syncStores();});recalc();}
 document.getElementById('add-row').addEventListener('click',add);add();
 })();</script>"""
     
@@ -245,6 +264,7 @@ document.getElementById('add-row').addEventListener('click',add);add();
         c = lookups()
         return ui.render(MANUAL, "invoices", "Новая накладная", suppliers=c["suppliers"],
                          products=c["products"], stores=c["stores"],
+                         units={p["name"]: p.get("unit", "") for p in c["products"]},
                          default_store=tenant.cfg("IIKO_STORE_ID"),
                          today=datetime.now().strftime("%Y-%m-%d"))
 
@@ -353,14 +373,15 @@ document.getElementById('add-row').addEventListener('click',add);add();
         number = f.get("number", "").strip()
         date_ = f.get("date", "").strip()
         store_id = f.get("store", "").strip()
-        if not number:
-            errors.append("Укажите номер накладной.")
+        if re.fullmatch(r"(?i)\s*б\s*[/\\.]?\s*н\.?\s*", number):  # «б/н» в документе: это не номер
+            number = ""
         if not date_:
             errors.append("Укажите дату накладной.")
-        if not any(sid == store_id for sid, _ in c["stores"]):
+        if f.get("multi_store") != "1" and not any(sid == store_id for sid, _ in c["stores"]):
             errors.append("Выберите склад из списка iiko.")
         cols = zip(f.getlist("orig"), f.getlist("qty"), f.getlist("price"), f.getlist("sum"), f.getlist("product"))
         inv_units, factors, to_learn = f.getlist("unit"), f.getlist("factor"), []
+        multi, item_stores = f.get("multi_store") == "1", f.getlist("item_store")
         for i, (orig, qty, price, sm, pname) in enumerate(cols):
             if str(i) in skip:
                 continue
@@ -388,6 +409,11 @@ document.getElementById('add-row').addEventListener('click',add);add();
                 to_learn.append((core.norm(orig), p["unit"], inv_unit, factor))
                 it["qty"] = round(it["qty"] * factor, 4)
                 it["price"] = round(it["sum"] / it["qty"], 4)
+            if multi:
+                it["store"] = item_stores[i] if i < len(item_stores) else ""
+                if not any(sid == it["store"] for sid, _ in c["stores"]):
+                    errors.append(f"«{orig}»: выберите склад.")
+                    continue
             matched.append((it, p["id"]))
             learned[core.norm(orig)] = p["id"]
             prices.append((p["id"], it["price"]))
@@ -396,6 +422,8 @@ document.getElementById('add-row').addEventListener('click',add);add();
             errors.append("Нет ни одной позиции для загрузки.")
         if errors:
             return ui.render(RESULT, "invoices", "Накладная", ok=False, message=" ".join(errors))
+        if not number:
+            number = auto_number(supplier["id"], date_, matched)
         if f.get("dup_ok") != "1":
             found = dups.find(core, supplier["id"], number, date_, round(total, 2))
             if found:
