@@ -1,8 +1,9 @@
 """Добавление и изменение товаров и блюд в номенклатуре iiko. Запись только после предпросмотра."""
+import json
 import time
 import uuid
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 
 import requests
 from flask import redirect, request
@@ -203,6 +204,33 @@ def update(iiko_cls, product, new):
              overrideFastCode="false", overrideNomenclatureCode="false")
 
 
+def on_sale(iiko_cls, product_id):
+    """Что сейчас в прейскуранте по этой позиции: (в продаже, цены). None - прочитать не удалось.
+    Только чтение. Ответы пишутся в лог: по ним будет сделано снятие с продажи."""
+    today = date.today()
+    try:
+        with iiko_cls() as iiko:
+            answer = iiko.get("/api/v2/price", dateFrom=today.isoformat(), type="BASE", includeOutOfSale="true").json()
+            try:
+                orders = iiko.get("/api/v2/documents/menuChange", dateFrom=(today - timedelta(days=90)).isoformat(),
+                                  dateTo=today.isoformat()).json()
+                print("MENU приказ:", json.dumps((orders.get("response") or [])[-1:], ensure_ascii=False)[:3000], flush=True)
+            except Exception as exc:
+                print("MENU приказы не прочитаны:", ui.scrub(exc)[:700], flush=True)
+        mine = [x for x in answer["response"] if x.get("productId") == product_id]
+        print("MENU цена:", json.dumps(mine, ensure_ascii=False)[:3000], flush=True)
+        now = []
+        for entry in mine:
+            current = [p for p in entry.get("prices", [])
+                       if p.get("dateFrom", "")[:10] <= today.isoformat() < p.get("dateTo", "9999")[:10]]
+            now += current
+        selling = [p for p in now if p.get("included")]
+        return bool(selling), sorted({float(p.get("price") or 0) for p in selling})
+    except Exception as exc:
+        print("MENU прейскурант не прочитан:", ui.scrub(exc)[:700], flush=True)
+        return None
+
+
 FIND = """<input id="q" type="search" placeholder="Название позиции" autocomplete="off">
 <div id="found"></div><p class="muted" id="none" style="text-align:center" hidden>Ничего не нашлось.</p>
 <script>(function(){var all={{ items|tojson }},q=document.getElementById('q'),box=document.getElementById('found'),none=document.getElementById('none');
@@ -216,6 +244,7 @@ q.addEventListener('input',show);show();})();</script>"""
 EDIT = """<p class="bk"><a href="/edit">← Назад</a></p>
 {% for e in errors %}<div class="note err">{{ e }}</div>{% endfor %}
 {% if not allow %}<div class="note warn">Запись в iiko для этого заведения выключена.</div>{% endif %}
+{% if sale %}<div class="note {{ 'ok' if sale[0] else 'warn' }}">{% if sale[0] %}Сейчас в продаже: {% for x in sale[1] %}{{ x|money }} ₸{{ ', ' if not loop.last }}{% endfor %}{% else %}Сейчас не в продаже{% endif %}</div>{% endif %}
 <form method="post" action="/edit/preview" data-busy="Проверяю…">{{ csrf() }}<input type="hidden" name="id" value="{{ p.id }}">
 <div class="card"><p class="muted">{{ kind }}</p>
 <label>Название<input name="name" required maxlength="120" value="{{ f.name }}" autocomplete="off"></label>
@@ -291,11 +320,11 @@ def register(app, iiko_mod):
     def find(data, pid):
         return next((p for p in data["products"] if p["id"] == pid), None)
 
-    def card(data, product, form=None, errors=()):
+    def card(data, product, form=None, errors=(), sale=None):
         f = ({"name": form.get("name", ""), "parent": form.get("parent", ""), "price": form.get("price", ""), "in_menu": form.get("in_menu") == "1"}
              if form else {"name": product.get("name") or "", "parent": product.get("parent") or "",
                            "price": f"{float(product.get('defaultSalePrice') or 0):g}", "in_menu": bool(product.get("defaultIncludedInMenu"))})
-        return ui.render(EDIT, "add", "Изменить", p=product, f=f, errors=list(errors), groups=group_names(data["groups"]),
+        return ui.render(EDIT, "add", "Изменить", sale=sale, p=product, f=f, errors=list(errors), groups=group_names(data["groups"]),
                          kind=TYPES.get(product.get("type"), ""), allow=tenant.can_write())
 
     @app.get("/edit")
@@ -314,7 +343,7 @@ def register(app, iiko_mod):
         except Exception as exc:
             return fail(exc)
         product = find(data, request.args.get("id"))
-        return card(data, product) if product else redirect("/edit")
+        return card(data, product, sale=on_sale(iiko_mod.Iiko, product["id"])) if product else redirect("/edit")
 
     @app.post("/edit/preview")
     def edit_preview():
