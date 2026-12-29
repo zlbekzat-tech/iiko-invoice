@@ -1,7 +1,9 @@
 """Рабочий стол: показатели, открытые и закрытые счета, отчёт о продажах (только чтение, отчёт по продажам iiko)."""
+import os
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 import requests
 from flask import redirect, request
@@ -23,15 +25,13 @@ CSS = """<style>
 .cell small{display:block;font-size:12px;color:#888;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cell b{display:block;font-size:18px;margin-top:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cell em{display:block;font-style:normal;font-size:12px;color:#888;margin-top:2px}
-a.cell{height:100px;box-sizing:border-box;overflow:hidden;padding:12px}
-a.cell small{display:flex;align-items:center;justify-content:space-between;gap:4px;color:#141414;font-size:12px;font-weight:700;line-height:18px}
-a.cell small span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-a.cell small:after{content:"›";flex:none;width:16px;height:16px;border-radius:50%;background:#f1f1f1;font-size:13px;line-height:14px;text-align:center}
-a.cell b{margin-top:10px;line-height:24px;font-size:19px}
-a.cell em{line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+a.cell{padding:0;overflow:hidden;text-align:center}
+a.cell small{display:block;background:#f4f4f4;color:#141414;font-size:12px;font-weight:700;padding:5px 6px;line-height:18px}
+a.cell b{font-size:20px;line-height:26px;margin-top:6px}
+a.cell em{color:#999;font-size:13px;line-height:18px;margin:0 0 7px}
+a.cell.wait b{font-size:0;height:26px}
+a.cell.wait b:before{content:"";display:block;box-sizing:border-box;width:20px;height:20px;margin:3px auto 0;border-radius:50%;border:2px solid #e4e4e4;border-top-color:#141414;animation:wait .8s linear infinite}
 a.cell.wait em{visibility:hidden}
-a.cell.wait b{font-size:0;height:24px}
-a.cell.wait b:before{content:"";display:block;box-sizing:border-box;width:20px;height:20px;margin-top:2px;border-radius:50%;border:2px solid #e4e4e4;border-top-color:#141414;animation:wait .8s linear infinite}
 @keyframes wait{to{transform:rotate(360deg)}}
 a.cell:active,a.ln:active{background:#f4f4f4}
 .ln{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
@@ -113,7 +113,7 @@ def orders(rows):
         o["waiter"] = o["waiter"] or str(x.get("OrderWaiter.Name") or "")
         o["table"] = o["table"] or str(x.get("TableNum") or "")
         if x.get("CloseTime"):
-            o["open"], o["closed"] = False, when(x.get("CloseTime"))
+            o["open"], o["closed"], o["ct"] = False, when(x.get("CloseTime")), str(x.get("CloseTime"))[:19]
             pay = str(x.get("PayTypes") or "Без оплаты")
             o["pays"][pay] = o["pays"].get(pay, 0.0) + num(x.get(MONEY))
     for o in found.values():
@@ -131,6 +131,41 @@ def previous(a, b):
         return last.replace(day=1), last.replace(day=min(b.day, last.day))
     days = (b - a).days + 1
     return a - timedelta(days=days), a - timedelta(days=1)
+
+
+def compared(a, b, cmp=None, today=None):
+    """Период сравнения той же длины. По умолчанию один день сравниваем с тем же днём неделю назад."""
+    today = today or date.today()
+    try:
+        pa = date.fromisoformat(cmp or "")
+    except ValueError:
+        pa = None
+    if pa is None:
+        if a != b:
+            return previous(a, b)
+        pa = a - timedelta(days=7)
+    return pa, min(pa + (b - a), today)
+
+
+def short(a, b, today=None):
+    today = today or date.today()
+    if a == b:
+        if a == today:
+            return "Сегодня"
+        if a == today - timedelta(days=1):
+            return "Вчера"
+        return f"{a.day} {ui.MONTHS[a.month - 1]}" + ("" if a.year == today.year else f" {a.year}")
+    if b == today and (b - a).days == 6:
+        return "7 дней"
+    return f"{a.day:02d}.{a.month:02d}–{b.day:02d}.{b.month:02d}"
+
+
+def figures(closed):
+    total, cost, discount = (sum(o[k] for o in closed) for k in ("sum", "cost", "discount"))
+    return {"Выручка": money(total), "Валовая прибыль": money(total - cost), "Открытые счета": "—", "Закрытые счета": money(total),
+            "Себестоимость, ₸": money(cost), "Себестоимость, %": percent(cost, total),
+            "Средний чек": money(total / len(closed) if closed else 0), "Заказов": str(len(closed)),
+            "Сумма скидки": money(discount), "Процент скидки": percent(discount, total + discount)}
 
 
 def money(v):
@@ -184,46 +219,39 @@ def bill_rows(found, ctx, amount=None):
     return rows
 
 
-def cells(core, a, b, ctx):
-    """Ячейки рабочего стола; каждая открывается глубже."""
-    all_orders = orders(olap(core, a, b, ORDER, SUMS))
-    closed = [o for o in all_orders if not o["open"]]
-    total, cost, discount = (sum(o[k] for o in closed) for k in ("sum", "cost", "discount"))
-    q = ctx["q"]
-    pays = {}
-    for o in closed:
-        for name, v in o["pays"]:
-            pays[name] = pays.get(name, 0.0) + v
+def cells(core, a, b, ctx, cmp=None, now=None):
+    """Ячейки рабочего стола: сверху выбранный период, серым период сравнения; каждая открывается глубже."""
+    now = now or datetime.now(ZoneInfo(os.getenv("APP_TZ", "Asia/Almaty"))).replace(tzinfo=None)
+    closed = closed_of(core, a, b)
+    pa, pb = compared(a, b, cmp, now.date())
+    before = closed_of(core, pa, pb)
+    if a <= now.date() <= b:  # сегодняшний день ещё идёт: прошлый берём до того же часа
+        limit = f"{pb.isoformat()}T{now:%H:%M:%S}"
+        before = [o for o in before if o["ct"] <= limit]
+    this, old, q = figures(closed), figures(before), ctx["q"]
 
-    def cell(name, value, note, path, **extra):
-        return {"name": name, "value": value, "note": note, "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
+    def cell(name, path, extra):
+        return {"name": name, "value": this[name], "note": old[name], "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
 
-    found = [cell("Выручка", money(total), ctx["label"], "/desk/revenue"),
-             cell("Валовая прибыль", money(total - cost), "за вычетом продуктов", "/desk/food", by="profit"),
-             dict(cell("Открытые счета", "…", "", "/desk/open"), lazy="/desk/open/cell"),
-             cell("Закрытые счета", money(total), f"{len(closed)} шт", "/desk/orders", state="closed"),
-             cell("Себестоимость, ₸", money(cost), ctx["label"], "/desk/food"),
-             cell("Себестоимость, %", percent(cost, total), ctx["label"], "/desk/food"),
-             cell("Средний чек", money(total / len(closed) if closed else 0), "по официантам", "/desk/waiters"),
-             cell("Заказов", str(len(closed)), "только закрытые", "/desk/orders", state="closed"),
-             cell("Сумма скидки", money(discount), f"счетов: {sum(1 for o in closed if o['discount'])}", "/desk/orders", state="closed", only="discount"),
-             cell("Процент скидки", percent(discount, total + discount), "от суммы без скидки", "/desk/orders", state="closed", only="discount")]
-    # Халык, Каспи, наличные и «Без оплаты» на стол не выносим: типы оплаты есть внутри «Выручки»
-    return found + [cell(name, money(v), "", "/desk/orders", state="closed", pay=name) for name, v in sorted(pays.items(), key=lambda p: -p[1])
-                    if not any(x in name.lower() for x in ("без оплаты", "халык", "halyk", "каспи", "kaspi", "налич"))]
+    found = [cell(*x) for x in NAMES]
+    for c in found:
+        if c["name"] == "Открытые счета":
+            c.update(value="…", lazy="/desk/open/cell")
+    return found
 
 
 NAMES = (("Выручка", "/desk/revenue", {}), ("Валовая прибыль", "/desk/food", {"by": "profit"}),
          ("Открытые счета", "/desk/open", {}), ("Закрытые счета", "/desk/orders", {"state": "closed"}),
          ("Себестоимость, ₸", "/desk/food", {}), ("Себестоимость, %", "/desk/food", {}),
          ("Средний чек", "/desk/waiters", {}), ("Заказов", "/desk/orders", {"state": "closed"}),
-         ("Сумма скидки", "/desk/orders", {"state": "closed", "only": "discount"}), ("Процент скидки", "/desk/orders", {"state": "closed", "only": "discount"}))
+         ("Сумма скидки", "/desk/orders", {"state": "closed", "only": "discount"}),
+         ("Процент скидки", "/desk/orders", {"state": "closed", "only": "discount"}))
 
 
 def blank(a, b):
     """Стол до ответа iiko: все ячейки на местах, вместо цифр многоточие."""
     q = urlencode({"from": a, "to": b})
-    found = [{"name": name, "value": "…", "note": "загружаю", "wait": True, "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
+    found = [{"name": name, "value": "…", "note": "…", "wait": True, "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
              for name, path, extra in NAMES]
     return ui.env.from_string(PART).render(cells=found)
 
@@ -266,17 +294,17 @@ def register(app, core):
     def open_cell():
         try:
             opened = openbills.fetch()
-            return {"value": money(sum(o["sum"] for o in opened)), "note": f"сейчас: {len(opened)} шт"}
+            return {"value": money(sum(o["sum"] for o in opened)), "note": "—"}
         except Exception as exc:  # показываем прочерк, а не ноль
             print("OPEN error", ui.scrub(exc)[:300], flush=True)
-            return {"value": "—", "note": "нажмите, чтобы узнать почему"}
+            return {"value": "—", "note": "ошибка"}
 
     @app.get("/desk/widgets")
     def desk_widgets():
         try:
             a, b, ctx = common()
             _cache.clear()  # на столе только фактические цифры; переходы «глубже» берут то, что он только что прочитал
-            return ui.env.from_string(PART).render(cells=cells(core, a, b, ctx))
+            return ui.env.from_string(PART).render(cells=cells(core, a, b, ctx, request.args.get("cmp")))
         except Exception as exc:
             return ui.env.from_string('<div class="note err">{{ e }}</div>').render(e=failed(exc))
 
