@@ -130,6 +130,22 @@ def fingerprint(d):
     return day_of(day) if day else None, round(sum(num(i.findtext("sum")) for i in d.iter("item")), 2)
 
 
+def fit_prices(doc):
+    """При проведении iiko требует «количество × цена = сумма» до копейки, а в бумажной накладной сумму
+    часто округляют. Сумму оставляем как есть и уточняем цену. Расхождение больше 1 ₸ - не округление:
+    возвращаем такую строку, чтобы её проверил человек."""
+    for i in doc.iter("item"):
+        amount, price, total = (num(i.findtext(k)) for k in ("amount", "price", "sum"))
+        discount = num(i.findtext("discountSum"))
+        gap = abs(amount * price - discount - total)
+        if not amount or not price or gap < 0.005:
+            continue
+        if gap > 1:
+            return f"{qty(amount)} × {ui.money(price)} не сходится с суммой {ui.money(total)}"
+        i.find("price").text = f"{(total + discount) / amount:.9f}"
+    return ""
+
+
 def snapshot(d):
     """Всё в накладной целиком: чтобы заметить любое изменение соседней с тем же номером."""
     return ET.tostring(d, encoding="unicode").strip()
@@ -161,6 +177,9 @@ def conduct(a, b, doc_id):
     print("CONDUCT выгрузка:", {e.tag: e.text for e in doc if len(e) == 0}, flush=True)
     was = fingerprint(doc)
     fill_dates(doc)
+    wrong = fit_prices(doc)
+    if wrong:
+        return False, f"В строке накладной {wrong}. Исправьте её в iikoOffice."
     doc.find("status").text = "PROCESSED"
     with core.Iiko() as iiko:
         r = iiko.import_invoice(ET.tostring(doc, encoding="utf-8", xml_declaration=True))
