@@ -1,4 +1,4 @@
-"""Просмотр приходных накладных и остатки на складах: всё читается из iiko, ничего не меняется."""
+"""Приходные накладные и остатки на складах из iiko. Единственная запись: проведение накладной по кнопке."""
 import os
 import time
 import xml.etree.ElementTree as ET
@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from flask import redirect, request
 
+import db
 import invoices
 import pnl
 import tenant
@@ -90,6 +91,49 @@ def documents(a, b):
     return cached(("docs", a, b), 60, load)
 
 
+def raw_documents(a, b):
+    """Накладные периода как есть, без кэша: для проведения и проверки после него."""
+    with core.Iiko() as iiko:
+        content = iiko.get("/api/documents/export/incomingInvoice", **{"from": a.isoformat(), "to": b.isoformat()}).content
+    return list(ET.fromstring(content).iter("document"))
+
+
+def status_of(d):
+    return (d.findtext("status") or "").upper()
+
+
+def conduct(a, b, doc_id):
+    """Проводит накладную: отправляет её же обратно, изменив только статус. Возвращает (успех, текст)."""
+    before = raw_documents(a, b)
+    doc = next((d for d in before if d.findtext("id") == doc_id), None)
+    if doc is None:
+        return False, "Накладная не найдена в iiko."
+    if status_of(doc) != "NEW":
+        return False, "Накладная уже проведена или удалена."
+    number = doc.findtext("documentNumber")
+    if not number:
+        return False, "У накладной нет учётного номера. Проведите её в iikoOffice."
+    same = sum(d.findtext("documentNumber") == number and status_of(d) != "DELETED" for d in before)
+    if same != 1:
+        return False, f"В iiko несколько накладных с номером {number}. Проведите нужную в iikoOffice."
+    doc.find("status").text = "PROCESSED"
+    with core.Iiko() as iiko:
+        r = iiko.import_invoice(ET.tostring(doc, encoding="utf-8", xml_declaration=True))
+    try:
+        res = ET.fromstring(r.content)
+        valid = (res.findtext("valid") or "").lower() == "true"
+        detail = " ".join(filter(None, [res.findtext("errorMessage"), res.findtext("additionalInfo")]))
+    except ET.ParseError:
+        valid, detail = False, r.text[:300]
+    # ответу iiko на слово не верим: перечитываем накладные
+    after = [d for d in raw_documents(a, b) if d.findtext("documentNumber") == number and status_of(d) != "DELETED"]
+    if len(after) > 1:
+        return False, f"В iiko появилась вторая накладная с номером {number}. Откройте iikoOffice и удалите лишнюю."
+    if after and after[0].findtext("id") == doc_id and status_of(after[0]) == "PROCESSED":
+        return True, "Накладная проведена."
+    return False, f"iiko не провела накладную. {detail}".strip()
+
+
 def balances():
     def load():
         moment = datetime.now(ZoneInfo(os.getenv("APP_TZ", "Asia/Almaty"))).strftime("%Y-%m-%dT%H:%M:%S")
@@ -131,7 +175,15 @@ ONE_HEAD = widgets.CSS + widgets.BACK
 ONE = """<div class="ph"><h1>Накладная № {{ d.number if d else '' }}</h1></div>""" + ERR + """
 <p style="text-align:center;margin:0 0 4px"><b>{{ who }}</b></p><p class="muted" style="text-align:center;margin-top:0">{{ date }} · {{ store }}</p>
 <div class="cells"><div class="cell"><small>Сумма</small><b>{{ d.sum|money0 }} ₸</b></div><div class="cell"><small>Статус</small><b style="font-size:15px">{{ 'Не проведена' if d.status == 'NEW' else 'Проведена' }}</b></div></div>
-<div class="card">{% for name, sub, value in lines %}<div class="ln"><div>{{ name }}<br><small class="muted">{{ sub }}</small></div><b>{{ value|money0 }} ₸</b></div>{% endfor %}</div>{% endif %}"""
+<div class="card">{% for name, sub, value in lines %}<div class="ln"><div>{{ name }}<br><small class="muted">{{ sub }}</small></div><b>{{ value|money0 }} ₸</b></div>{% endfor %}</div>
+{% if post_url %}<a class="btn full" href="{{ post_url }}">Провести</a>{% endif %}{% endif %}"""
+
+CONFIRM = widgets.CSS + """<p class="bk"><a href="{{ back }}">← Назад</a></p>
+<div class="hero"><b>{{ d.sum|money0 }} ₸</b><span>{{ who }} · № {{ d.number }} · {{ date }}</span></div>
+<div class="note warn">После проведения изменятся остатки и себестоимость. Отменить можно только в iikoOffice.</div>
+<div class="card">{% for name, sub, value in lines %}<div class="ln"><div>{{ name }}<br><small class="muted">{{ sub }}</small></div><b>{{ value|money0 }} ₸</b></div>{% endfor %}</div>
+<p class="muted" style="text-align:center">Склад: {{ store }}</p>
+<form method="post" action="{{ action }}" data-busy="Провожу…">{{ csrf() }}<button class="btn full" type="submit">Провести накладную</button></form>"""
 
 STORES_HEAD = widgets.CSS + """{{ seg|safe }}"""
 
@@ -213,9 +265,56 @@ def register(app, core_mod):
                     lines.append((name, f"{qty(x['amount'])} {unit} × {ui.money(price)}{other}", x["sum"]))
             except Exception as e:
                 err = failed(e)
-            return {"err": err, "d": d, "who": who, "store": store, "lines": lines, "date": day_label(d["day"]) if d else ""}
+            post_url = ""
+            if d and d["status"] == "NEW" and tenant.can_write():
+                post_url = "/invoices/post?" + pnl.urlencode([("from", a.isoformat()), ("to", last.isoformat()), ("id", d["id"])])
+            found = {"err": err, "d": d, "who": who, "store": store, "lines": lines, "date": day_label(d["day"]) if d else "", "post_url": post_url}
+            return found
 
         return page(ONE_HEAD, ONE, "invoices", "Накладная", load, back="/invoices?" + pnl.urlencode([("from", a), ("to", last)]))
+
+    @app.route("/invoices/post", methods=["GET", "POST"])
+    def invoices_post():
+        try:
+            a, last = (datetime.strptime(request.args.get(k, ""), "%Y-%m-%d").date() for k in ("from", "to"))
+        except ValueError:
+            return redirect("/invoices")
+        doc_id = request.args.get("id", "")
+        query = pnl.urlencode([("from", a.isoformat()), ("to", last.isoformat()), ("id", doc_id)])
+        view = "/invoices/view?" + query
+        if not tenant.can_write():
+            ui.flash("err", "Запись в iiko для этого заведения выключена.")
+            return redirect(view)
+        if request.method == "POST":
+            ui.check_csrf()
+            try:
+                ok, text = conduct(a, last, doc_id)
+            except Exception as e:
+                print(f"CONDUCT error: {ui.scrub(e)[:300]}", flush=True)
+                ok, text = False, "Нет ясного ответа от iiko. Проверьте накладную в iikoOffice, прежде чем повторять."
+            _cache.clear()
+            print("CONDUCT", doc_id, ok, ui.scrub(text)[:200], flush=True)
+            if ok:
+                db.audit(tenant.user(), "Проведена приходная накладная", "invoice", doc_id, {})
+            ui.flash("ok" if ok else "err", ui.scrub(text)[:300])
+            return redirect(view)
+        try:
+            d = next((x for x in documents(a, last) if x["id"] == doc_id), None)
+            if not d or d["status"] != "NEW":
+                return redirect(view)
+            look = invoices.lookups()
+            stores, product = dict(look["stores"]), names()
+            lines = []
+            for x in d["lines"]:
+                name, unit = product.get(x["product"], ("товар без названия", ""))
+                price = x["price"] or (x["sum"] / x["amount"] if x["amount"] else 0)
+                lines.append((name, f"{qty(x['amount'])} {unit} × {ui.money(price)}", x["sum"]))
+            return ui.render(CONFIRM, "invoices", "Проведение", d=d, lines=lines, date=day_label(d["day"]), back=view, action="/invoices/post?" + query,
+                             who={s["id"]: s["name"] for s in look["suppliers"]}.get(d["supplier"], "Поставщик не указан"),
+                             store=stores.get(d["store"], "не указан"))
+        except Exception as e:
+            ui.flash("err", failed(e))
+            return redirect(view)
 
     @app.get("/inventory")
     def stock_page():
