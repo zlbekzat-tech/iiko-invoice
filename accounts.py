@@ -145,13 +145,13 @@ PLACE_FORM = """<div class="ph"><h1>{{ 'Подключение iiko' if not p el
 <label style="margin-top:12px">Пароль iiko<input type="password" name="password" autocomplete="new-password" {{ '' if p else 'required' }} placeholder="{{ 'оставьте пустым, чтобы не менять' if p else '' }}"></label>
 {% if stores %}<label style="margin-top:12px">Склад для накладных<select name="store">{% for sid, n in stores %}<option value="{{ sid }}" {{ 'selected' if sid == v.store_id }}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
 <button class="btn full" style="margin-top:16px">Проверить и сохранить</button></form>
-<p><a href="/places">‹ К заведениям</a></p>
+<p class="bk"><a href="/places">‹ К заведениям</a></p>
 {% if p %}<form method="post" action="/places/{{ p.id }}/remove" onsubmit="return confirm('Отключить это заведение?')">{{ csrf() }}<button class="btn sec full">Отключить заведение</button></form>{% endif %}"""
 
 PASSWORD = """<div class="ph"><h1>Новый пароль</h1><p>{{ 'Временный пароль нужно заменить на свой.' if forced else '' }}</p></div>
 <form method="post" class="card">{{ csrf() }}<label>Новый пароль (не короче 8 знаков)<input type="password" name="p1" autocomplete="new-password" minlength="8" required></label>
 <label style="margin-top:12px">Ещё раз<input type="password" name="p2" autocomplete="new-password" minlength="8" required></label>
-<button class="btn full" style="margin-top:16px">Сохранить</button></form>{% if not forced %}<p><a href="/places">‹ К заведениям</a></p>{% endif %}"""
+<button class="btn full" style="margin-top:16px">Сохранить</button></form>{% if not forced %}<p class="bk"><a href="/places">‹ К заведениям</a></p>{% endif %}"""
 
 USERS = """<div class="ph"><h1>Пользователи</h1><p>Учётные записи создаёте только вы.</p></div>
 <form method="post" action="/users/add" class="card">{{ csrf() }}<label>Логин<input name="login" autocapitalize="none" autocomplete="off" required></label>
@@ -162,7 +162,7 @@ USERS = """<div class="ph"><h1>Пользователи</h1><p>Учётные з
 <form method="post" action="/users/{{ u.id }}" class="row">{{ csrf() }}<label>Лимит<input type="number" name="max_places" value="{{ u.max_places }}" min="1" max="20"></label>
 <label>Новый временный пароль<input name="password" autocomplete="off" minlength="8" placeholder="не менять"></label>
 <button class="btn sm" name="do" value="save">Сохранить</button><button class="btn sec sm" name="do" value="toggle">{{ 'Включить' if u.disabled else 'Отключить' }}</button></form></div>{% endfor %}
-<p><a href="/places">‹ К заведениям</a></p>"""
+<p class="bk"><a href="/places">‹ К заведениям</a></p>"""
 
 
 def page(tpl, title, **ctx):

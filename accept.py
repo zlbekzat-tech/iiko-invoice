@@ -28,7 +28,7 @@ MACROS = """{% macro acc(name, sel, accounts) %}<select name="{{ name }}"><optio
 {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if p.id == sel }}>{{ p.name }}</option>{% endfor %}</select>{% endmacro %}
 {% macro st(name, sel) %}<select name="{{ name }}">{% for k,l in statuses.items() %}<option value="{{ k }}" {{ 'selected' if k == sel }}>{{ l }}</option>{% endfor %}</select>{% endmacro %}"""
 
-FORM = MACROS + """<p><a href="/shifts/{{ sid }}">← К смене</a></p>
+FORM = MACROS + """<p class="bk"><a href="/shifts/{{ sid }}">← К смене</a></p>
 <div class="ph"><h1>Приём смены №{{ shift.sessionNumber or '—' }}</h1><p>Три шага, как в iiko Office: безналичные платежи, изъятия и внесения, недостача и излишек.</p></div>
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
 {% if not allow %}<div class="note warn">Запись в iiko выключена: можно проверить всё и посмотреть предпросмотр, но отправить приём нельзя.</div>{% endif %}
@@ -49,7 +49,7 @@ FORM = MACROS + """<p><a href="/shifts/{{ sid }}">← К смене</a></p>
 <div><label>Счёт излишка{{ acc('acc_surplus', d.acc_surplus, accounts) }}</label><label style="margin-top:10px">Контрагент излишка{{ ppl('ca_surplus', d.ca_surplus, people) }}</label></div></div></div>
 <button class="btn full" type="submit">Проверить и показать предпросмотр</button></form>{% endif %}"""
 
-PREVIEW = """<p><a href="/shifts/{{ sid }}/accept">← Изменить</a></p><div class="ph"><h1>Предпросмотр приёма</h1><p>Смена №{{ number }}. Проверьте, что уйдёт в iiko.</p></div>
+PREVIEW = """<p class="bk"><a href="/shifts/{{ sid }}/accept">← Изменить</a></p><div class="ph"><h1>Предпросмотр приёма</h1><p>Смена №{{ number }}. Проверьте, что уйдёт в iiko.</p></div>
 {% if not allow %}<div class="note warn">Запись в iiko выключена, поэтому кнопки отправки здесь нет.</div>{% endif %}
 <div class="card"><h2>Итог по счетам</h2>{% for name, n, total in by_acc %}<div class="check"><div style="flex:1"><b>{{ name }}</b><br><small class="muted">строк: {{ n }}</small></div><b>{{ total|money }}</b></div>{% endfor %}
 <p class="muted" style="margin:10px 0 0">Строк в документе: {{ count }} · {% for k, v in statuses.items() %}{{ v }}: {{ stat.get(k, 0) }}{{ ' · ' if not loop.last }}{% endfor %}</p></div>

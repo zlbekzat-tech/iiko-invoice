@@ -36,19 +36,22 @@ a.cell.wait em{visibility:hidden}
 a.cell:active,a.ln:active{background:#f4f4f4}
 .ln{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
 .card>.ln:last-child{border-bottom:0}.card:has(>.ln:last-child){padding-bottom:0}
+.hero{text-align:center;margin:0 0 18px;padding:0 46px}.bk+.hero,.bk+script+.hero{margin-top:-54px}
+.hero b{display:block;font-size:32px;line-height:1.25;font-variant-numeric:tabular-nums}.hero span{display:block;font-size:13px;color:#888}
 .ln>div{min-width:0}.ln>b{white-space:nowrap;font-variant-numeric:tabular-nums}
 </style>"""
 
 PART = CSS + """<div class="cells">
 {% for c in cells %}<a class="cell{% if c.wait or c.lazy %} wait{% endif %}" href="{{ c.href }}"{% if c.lazy %} data-lazy="{{ c.lazy }}"{% endif %}><small><span>{{ c.name }}</span></small><b>{% if c.wait or c.lazy %}…{% else %}{{ c.value }}{% endif %}</b><em>{{ c.note }}</em></a>{% endfor %}</div>"""
 
-BACK = """<p><a href="{{ back }}" onclick="if(history.length>1){history.back();return false}">← Назад</a></p>"""
+BACK = """<p class="bk"><a href="{{ back }}" onclick="if(history.length>1){history.back();return false}">← Назад</a></p>"""
 
 ONE_ERROR = CSS + BACK + """<div class="ph"><h1>Открытые счета</h1></div><div class="note err">Не удалось получить открытые счета: {{ e }}</div>"""
 
-LIST = CSS + BACK + """<div class="ph"><h1>{{ title }}</h1></div>
-{% if err %}<div class="note err">{{ err }}</div>{% else %}<p class="muted" style="text-align:center">{{ label }}</p>
-{% if top %}<div class="cells">{% for name, value in top %}<div class="cell"><small>{{ name }}</small><b>{{ value }}</b></div>{% endfor %}</div>{% endif %}
+LIST = CSS + BACK + """{% if err %}<div class="note err">{{ err }}</div>{% else %}{% if top|length == 2 %}<div class="hero"><b>{{ top[0][1] }}</b><span>{% if title != 'Закрытые счета' %}{{ title }} · {% endif %}{{ top[1][0]|lower }}: {{ top[1][1] }} · {{ label }}</span></div>
+{% else %}<div class="hero"><b style="font-size:22px">{{ title }}</b><span>{{ label }}</span></div>
+{% if top %}<div class="cells">{% for name, value in top %}<div class="cell"><small>{{ name }}</small><b>{{ value }}</b></div>{% endfor %}</div>{% endif %}{% endif %}
+{% if button %}<a class="btn sec full" style="margin-bottom:12px" href="{{ button[1] }}">{{ button[0] }}</a>{% endif %}
 {% for cap, rows in sections %}<div class="card">{% if cap %}<h2>{{ cap }}</h2>{% endif %}{% for r in rows %}{% if r.href %}<a class="ln" href="{{ r.href }}">{% else %}<div class="ln">{% endif %}<div><b style="font-weight:600">{{ r.name }}</b>{% if r.sub %}<br><small class="muted">{{ r.sub }}</small>{% endif %}</div><b>{{ r.value }}</b>{% if r.href %}</a>{% else %}</div>{% endif %}{% else %}<p class="muted">{{ empty }}</p>{% endfor %}</div>{% endfor %}{% endif %}"""
 
 ONE = CSS + BACK + """<div class="ph"><h1>Счёт № {{ num }}</h1></div>
@@ -282,8 +285,8 @@ def register(app, core):
                     return redirect("/desk")
                 back = "/desk?" + ctx["q"]
                 try:
-                    title, top, sections, empty = build(a, b, ctx)
-                    return ui.render(LIST, "desk", title, top=top, sections=sections, empty=empty, err=None, back=back, label=ctx["label"])
+                    title, top, sections, empty, *button = build(a, b, ctx)
+                    return ui.render(LIST, "desk", title, top=top, sections=sections, empty=empty, err=None, back=back, label=ctx["label"], button=button[0] if button else None)
                 except Exception as exc:
                     return ui.render(LIST, "desk", "Показатели", err=failed(exc), back=back)
             app.add_url_rule(path, "desk_" + build.__name__, view)
@@ -394,10 +397,27 @@ def register(app, core):
     @detail("/desk/waiters")
     def waiters(a, b, ctx):
         found = closed_of(core, a, b)
-        rows = [row(w["name"], money(w["sum"]), f"чеков: {w['n']} · средний {money(w['sum'] / w['n'])}",
+        rows = [row(w["name"], money(w["sum"] / w["n"]), f"чеков: {w['n']} · сумма {money(w['sum'])}",
                     "/desk/orders?" + urlencode({"state": "closed", "waiter": w["name"]}) + "&" + ctx["q"]) for w in waiters_of(found)]
         total = sum(o["sum"] for o in found)
-        return "Официанты", [("Средний чек", money(total / len(found) if found else 0)), ("Чеков", len(found))], [("", rows)], "Продаж нет."
+        top = [("Средний чек", money(total / len(found) if found else 0)), ("Чеков", len(found))]
+        if request.args.get("by") == "waiter":
+            return "По официантам", top, [("", rows)], "Продаж нет."
+        by = {}
+        for o in found:
+            x = by.setdefault(o["day"] if a != b else o["stamp"][11:13], [0.0, 0])
+            x[0] += o["sum"]
+            x[1] += 1
+        times = []
+        for key, (v, n) in sorted(by.items(), reverse=a != b):
+            if a != b:
+                d = date.fromisoformat(key)
+                name, href = day_name(d), "/desk/waiters?" + urlencode({"from": d, "to": d})
+            else:
+                name, href = f"{key}:00", "/desk/orders?" + urlencode({"state": "closed", "hour": key}) + "&" + ctx["q"]
+            times.append(row(name, money(v / n), f"чеков: {n} · сумма {money(v)}", href))
+        return ("Средний чек", top, [("По дням" if a != b else "По часам", times)], "Продаж нет.",
+                ("По официантам", "/desk/waiters?by=waiter&" + ctx["q"]))
 
     def dish_link(name, ctx):
         return "/desk/dish?" + urlencode({"name": name}) + "&" + ctx["q"]

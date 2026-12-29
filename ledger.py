@@ -97,7 +97,7 @@ PAGE = """<style>.undo{display:inline-flex;align-items:center;justify-content:ce
 .movebar{position:fixed;left:12px;right:12px;bottom:92px;z-index:30;max-width:520px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 10px 10px 16px;background:#fff;border:1px solid #e6e6e6;border-radius:18px;box-shadow:0 8px 28px #0000001f}
 .movebar[hidden]{display:none}.movebar small{display:block;color:#888}.movebar b{font-size:17px;white-space:nowrap}
 @media(min-width:821px){.movebar{bottom:20px}}.undo svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}</style>
-<p><a href="{{ back }}">← Назад</a></p><div class="ph"><h1>{{ account }}</h1></div>
+<p class="bk"><a href="{{ back }}">← Назад</a></p><div class="ph"><h1>{{ account }}</h1></div>
 {{ button }}
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
 <div class="card">{% if bal is not none %}<div class="check"><div style="flex:1;font-weight:700;font-size:17px">Баланс</div><b style="white-space:nowrap;font-size:19px">{{ bal|money }} ₸</b></div>{% endif %}<div class="check"><div style="flex:1">Итого, проводок: {{ count }}</div><b style="white-space:nowrap">{{ total|money }} ₸</b></div></div>

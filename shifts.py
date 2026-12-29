@@ -147,7 +147,7 @@ LIST = """{{ button }}
 <span class="pill {{ {'approved':'ok','rejected':'bad','review':'warn'}.get(s._review,'') }}">{{ review[s._review] }}</span></div></a>{% if s._acceptable %}<form method="post" action="/shifts/{{ s._id }}/accept/auto" data-busy="Принимаю смену…<br><small>несколько секунд</small>" style="margin-top:12px">{{ csrf() }}<button class="btn full" type="submit">Принять смену</button></form>{% endif %}</div>
 {% else %}<div class="card empty"><b>Смен нет</b>За выбранный период ничего не найдено.</div>{% endfor %}</div>{% endif %}"""
 
-DETAIL = """<p><a href="/shifts">← К списку смен</a></p>
+DETAIL = """<p class="bk"><a href="/shifts">← К списку смен</a></p>
 <div class="ph"><h1>Смена №{{ s.sessionNumber or '—' }}</h1></div>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 <div class="grid">{% for l,v in fields %}<div class="card metric"><small>{{ l }}</small><b>{{ v if v is string else (v|money) }}</b></div>{% endfor %}</div>
