@@ -20,7 +20,8 @@ DESK = """<style>
 .dsw.cmp:before{transform:translateX(100%)}
 .dsw.cmp .period>summary{color:#777}.dsw.cmp>button{color:#151515}
 #widgets:not(.cmp) a.cell em{display:none}
-#widgets:not(.cmp) a.cell b{margin-bottom:9px}
+#widgets a.cell b{transition:margin .25s ease}
+#widgets:not(.cmp) a.cell b{margin-top:15px;margin-bottom:16px}
 #widgets.cmp a.cell em{animation:note .3s ease}
 @keyframes note{from{opacity:0;transform:translateY(-4px)}}
 .dsw>button:hover{background:none}
