@@ -96,7 +96,7 @@ details.card summary{cursor:pointer;font-weight:700}
 border-radius:18px;padding:12px 14px;box-shadow:0 6px 24px #10253630;margin-top:10px}
 .actionbar .tot{flex:1;min-width:0}.actionbar .tot b{font-size:20px;display:block;line-height:1.1}.actionbar .tot span{font-size:12.5px;color:var(--muted)}.actionbar .tot span.bad{color:var(--bad);font-weight:700}
 .busy{position:fixed;inset:0;z-index:2000;background:#ffffffb3;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;flex-direction:column;color:#151515;text-align:center;padding:24px;font-size:15px;font-weight:600}
-.busy.on{display:flex}.spin{width:34px;height:34px;background:#151515;animation:sp 1.6s ease-in-out infinite}@keyframes sp{0%{border-radius:8px;transform:rotate(0)}50%{border-radius:50%;transform:rotate(180deg) scale(.8)}100%{border-radius:8px;transform:rotate(360deg)}}
+.busy.on{display:flex}.spin{width:34px;height:34px;box-sizing:border-box;border-radius:50%;border:3px solid #15151522;border-top-color:#151515;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 #busyText:not(:empty){margin-top:18px}
 .tabs{display:none}
 @media(max-width:820px){

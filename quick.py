@@ -10,7 +10,7 @@ import widgets
 
 PAGES = (  # адрес, раздел меню, заголовок
     (r"/desk/revenue", "desk", "Выручка"), (r"/desk/compare", "desk", "Сравнение"), (r"/desk/orders", "desk", "Счета"),
-    (r"/desk/waiters", "desk", "Официанты"), (r"/desk/food", "desk", "Фудкост"), (r"/desk/sales", "desk", "Блюда"),
+    (r"/desk/waiters", "desk", "Официанты"), (r"/desk/food", "desk", "Себестоимость"), (r"/desk/sales", "desk", "Блюда"),
     (r"/desk/dish", "desk", "Блюдо"), (r"/desk/open", "desk", "Открытые счета"), (r"/desk/order", "desk", "Счёт"),
     (r"/finance", "finance", "Финансы"), (r"/pnl", "pnl", "Прибыли и убытки"), (r"/ledger", "pnl", "Проводки"),
     (r"/shifts", "shifts", "Смены"), (r"/shifts/[^/]+", "shifts", "Смена"),

@@ -37,7 +37,7 @@ PROMPT = """Это фото бланка инвентаризации склад
 START = """<div class="ph"><h1>Склад</h1></div>
 <nav class="tabseg"><a href="/inventory">Остатки на складах</a><a class="on" href="/inventory/new">Инвентаризация</a></nav>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
-""" + ui.uploader("/inventory/recognize", "Читаю бланк…<br><small>может занять минуту</small>", "/inventory/manual", "Ввести инвентаризацию вручную")
+""" + ui.uploader("/inventory/recognize", "Считываю…<br><small>Не закрывайте страницу</small>", "/inventory/manual", "Ввести инвентаризацию вручную")
 
 PLACE = """<div class="card"><label>Склад<select name="store" required>{% for sid, sname in stores %}<option value="{{ sid }}" {{ 'selected' if sid == store_id }}>{{ sname }}</option>{% endfor %}</select></label>
 <label style="margin-top:12px">Время подсчёта<input type="datetime-local" name="when" value="{{ now }}" required></label></div>"""
@@ -46,7 +46,7 @@ MANUAL = """<div class="ph"><h1>Ввод вручную</h1></div>
 <form method="post" action="/inventory/send" data-busy="Создаю инвентаризацию в iiko…">{{ csrf() }}
 <input type="hidden" name="doc" value="{{ doc }}"><input type="hidden" name="manual" value="1">""" + PLACE + """
 <div id="rows"></div>
-<template id="row"><div class="mrow" style="display:flex;gap:8px;margin-bottom:8px;align-items:center"><input name="product" list="prod" placeholder="Товар" autocomplete="off" style="flex:1;min-width:0;margin:0"><input name="qty" inputmode="decimal" placeholder="Кол-во" style="width:88px;margin:0"><span class="muted unit" style="width:28px"></span></div></template>
+<template id="row"><div class="mrow" style="display:flex;gap:8px;margin-bottom:8px;align-items:center"><input name="product" list="prod" placeholder="Товар или п/ф" autocomplete="off" style="flex:1;min-width:0;margin:0"><input name="qty" inputmode="decimal" placeholder="Кол-во" style="width:88px;margin:0"><span class="muted unit" style="width:28px"></span></div></template>
 <datalist id="prod">{% for p in products %}<option value="{{ p.name }}">{% endfor %}</datalist>
 <button type="button" class="btn sec full" id="add" style="margin:4px 0 12px">+ Добавить товар</button>
 <button class="btn full" type="submit">Сохранить</button></form>
@@ -63,7 +63,7 @@ REVIEW = """<div class="ph"><h1>Проверьте остатки</h1><p>Пус�
 <input type="hidden" name="orig" value="{{ r.name }}"><input type="hidden" name="unit" value="{{ r.unit }}">
 <label style="margin-top:8px"><span class="ql">Количество, {{ r.iiko_unit or 'единица появится после выбора товара' }}</span><input inputmode="decimal" name="qty" value="{{ r.qty }}"></label>
 {% if r.note %}<small class="muted">{{ r.note }}</small>{% endif %}
-<label style="margin-top:8px">Товар в iiko<input name="product" list="prod" value="{{ r.product }}" autocomplete="off" data-packed='{{ r.packed|tojson }}'></label>
+<label style="margin-top:8px">Товар или п/ф в iiko<input name="product" list="prod" value="{{ r.product }}" autocomplete="off" data-packed='{{ r.packed|tojson }}'></label>
 <label style="display:flex;align-items:center;gap:10px;margin-top:10px"><input type="checkbox" name="skip" value="{{ loop.index0 }}" style="width:22px;height:22px;min-height:0;margin:0">Не загружать эту строку</label></div>{% endfor %}
 <datalist id="prod">{% for p in products %}<option value="{{ p.name }}">{% endfor %}</datalist>
 <button class="btn full" type="submit">Создать инвентаризацию в iiko</button></form>
@@ -198,7 +198,7 @@ def register(app, core_mod):
 
     @app.get("/inventory/manual")
     def inventory_manual():
-        products = invoices.lookups()["products"]
+        products = invoices.lookups()["stock"]
         return ui.render(MANUAL, "inventory", "Ввод вручную", doc=db.uid(), products=products,
                          units={p["name"]: p.get("unit", "") for p in products}, **place_fields())
 
@@ -224,7 +224,7 @@ def register(app, core_mod):
                 items = read_blank(paths)
             if not items:
                 return start("На фото не нашлось позиций. Переснимите при хорошем свете.")
-            products = invoices.lookups()["products"]
+            products = invoices.lookups()["stock"]
             rows = build_rows(items, products)
         except Exception as e:
             print(f"INVENTORY recognize error: {type(e).__name__}: {ui.scrub(e)[:300]}", flush=True)
@@ -237,7 +237,7 @@ def register(app, core_mod):
     def inventory_send():
         ui.check_csrf()
         f, c = request.form, invoices.lookups()
-        by_norm = {core.norm(p["name"]): p for p in c["products"]}
+        by_norm = {core.norm(p["name"]): p for p in c["stock"]}
         store = f.get("store", "")
         errors, amounts, learned, skip = [], {}, {}, set(f.getlist("skip"))
         try:

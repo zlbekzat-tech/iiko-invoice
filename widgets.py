@@ -188,10 +188,8 @@ def cells(core, a, b, ctx):
     """Ячейки рабочего стола; каждая открывается глубже."""
     all_orders = orders(olap(core, a, b, ORDER, SUMS))
     closed = [o for o in all_orders if not o["open"]]
-    pa, pb = previous(a, b)
-    prev = sum(o["sum"] for o in closed_of(core, pa, pb))
     total, cost, discount = (sum(o[k] for o in closed) for k in ("sum", "cost", "discount"))
-    dishes, waiters, q = dishes_of(core, a, b), waiters_of(closed), ctx["q"]
+    q = ctx["q"]
     pays = {}
     for o in closed:
         for name, v in o["pays"]:
@@ -201,22 +199,25 @@ def cells(core, a, b, ctx):
         return {"name": name, "value": value, "note": note, "href": path + "?" + (urlencode(extra) + "&" if extra else "") + q}
 
     found = [cell("Выручка", money(total), ctx["label"], "/desk/revenue"),
-             cell("Динамика", "—" if not prev else f"{(total - prev) / prev * 100:+.1f}%", "было " + money(prev), "/desk/compare"),
+             cell("Валовая прибыль", money(total - cost), "за вычетом продуктов", "/desk/food", by="profit"),
              dict(cell("Открытые счета", "…", "", "/desk/open"), lazy="/desk/open/cell"),
-             cell("Закрытые счета", f"{len(closed)} шт", money(total), "/desk/orders", state="closed"),
+             cell("Закрытые счета", money(total), f"{len(closed)} шт", "/desk/orders", state="closed"),
+             cell("Себестоимость, ₸", money(cost), ctx["label"], "/desk/food"),
+             cell("Себестоимость, %", percent(cost, total), ctx["label"], "/desk/food"),
              cell("Средний чек", money(total / len(closed) if closed else 0), "по официантам", "/desk/waiters"),
-             cell("Официанты", str(len(waiters)), "лучший: " + waiters[0]["name"].split()[0] if waiters else "", "/desk/waiters"),
-             cell("Фудкост", percent(cost, total), ctx["label"], "/desk/food"),
-             cell("Валовая прибыль", money(total - cost) if cost else "—", "за вычетом продуктов", "/desk/food", by="profit"),
-             cell("Блюда", f"{whole(sum(d['qty'] for d in dishes))} шт", dishes[0]["name"] if dishes else "", "/desk/sales"),
-             cell("Скидки", money(discount), f"счетов: {sum(1 for o in closed if o['discount'])}", "/desk/orders", state="closed", only="discount")]
-    return found + [cell(name, money(v), percent(v, total), "/desk/orders", state="closed", pay=name) for name, v in sorted(pays.items(), key=lambda p: -p[1])]
+             cell("Заказов", str(len(closed)), "только закрытые", "/desk/orders", state="closed"),
+             cell("Сумма скидки", money(discount), f"счетов: {sum(1 for o in closed if o['discount'])}", "/desk/orders", state="closed", only="discount"),
+             cell("Процент скидки", percent(discount, total + discount), "от суммы без скидки", "/desk/orders", state="closed", only="discount")]
+    # Халык, Каспи, наличные и «Без оплаты» на стол не выносим: типы оплаты есть внутри «Выручки»
+    return found + [cell(name, money(v), "", "/desk/orders", state="closed", pay=name) for name, v in sorted(pays.items(), key=lambda p: -p[1])
+                    if not any(x in name.lower() for x in ("без оплаты", "халык", "halyk", "каспи", "kaspi", "налич"))]
 
 
-NAMES = (("Выручка", "/desk/revenue", {}), ("Динамика", "/desk/compare", {}), ("Открытые счета", "/desk/open", {}),
-         ("Закрытые счета", "/desk/orders", {"state": "closed"}), ("Средний чек", "/desk/waiters", {}), ("Официанты", "/desk/waiters", {}),
-         ("Фудкост", "/desk/food", {}), ("Валовая прибыль", "/desk/food", {"by": "profit"}), ("Блюда", "/desk/sales", {}),
-         ("Скидки", "/desk/orders", {"state": "closed", "only": "discount"}))
+NAMES = (("Выручка", "/desk/revenue", {}), ("Валовая прибыль", "/desk/food", {"by": "profit"}),
+         ("Открытые счета", "/desk/open", {}), ("Закрытые счета", "/desk/orders", {"state": "closed"}),
+         ("Себестоимость, ₸", "/desk/food", {}), ("Себестоимость, %", "/desk/food", {}),
+         ("Средний чек", "/desk/waiters", {}), ("Заказов", "/desk/orders", {"state": "closed"}),
+         ("Сумма скидки", "/desk/orders", {"state": "closed", "only": "discount"}), ("Процент скидки", "/desk/orders", {"state": "closed", "only": "discount"}))
 
 
 def blank(a, b):
@@ -381,8 +382,8 @@ def register(app, core):
         found.sort(key=lambda d: -(d["sum"] - d["cost"]) if profit else -d["cost"])
         rows = [row(d["name"], money(d["sum"] - d["cost"]) if profit else percent(d["cost"], d["sum"]),
                     f"продажи {money(d['sum'])} · себестоимость {money(d['cost'])}", dish_link(d["name"], ctx)) for d in found]
-        return ("Валовая прибыль" if profit else "Фудкост",
-                [("Фудкост", percent(cost, total)), ("Прибыль", money(total - cost) if cost else "—"), ("Выручка", money(total)), ("Себестоимость", money(cost))],
+        return ("Валовая прибыль" if profit else "Себестоимость",
+                [("Себестоимость, %", percent(cost, total)), ("Прибыль", money(total - cost) if cost else "—"), ("Выручка", money(total)), ("Себестоимость", money(cost))],
                 [("По блюдам", rows)], "Продаж нет.")
 
     @detail("/desk/sales")
@@ -399,7 +400,7 @@ def register(app, core):
         lines = [x for x in olap(core, a, b, ORDER + ["DishName"], [MONEY, COST, QTY]) if str(x.get("DishName") or "—") == name]
         found = [o for o in orders(lines) if not o["open"]]
         return (name[:80] or "Блюдо",
-                [("Продано", f"{whole(d['qty'])} шт"), ("Сумма", money(d["sum"])), ("Себестоимость", money(d["cost"])), ("Фудкост", percent(d["cost"], d["sum"]))],
+                [("Продано", f"{whole(d['qty'])} шт"), ("Сумма", money(d["sum"])), ("Себестоимость", money(d["cost"])), ("Себестоимость, %", percent(d["cost"], d["sum"]))],
                 [("В каких счетах", bill_rows(found, ctx))], "Продаж нет.")
 
     @app.get("/desk/order")

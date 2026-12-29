@@ -118,10 +118,10 @@ class Iiko:
         return [{"id": e.findtext("id"), "name": e.findtext("name") or "",
                  "inn": e.findtext("taxpayerIdNumber") or ""} for e in root.iter("employee")]
 
-    def products(self):
+    def products(self, types=("GOODS",)):
         items = self.get("/api/v2/entities/products/list", includeDeleted="false").json()
-        return [{"id": p["id"], "name": p["name"], "code": p.get("code") or p.get("num"), "unit_id": p.get("mainUnit")}
-                for p in items if p.get("type") == "GOODS"]
+        return [{"id": p["id"], "name": p["name"], "code": p.get("code") or p.get("num"), "unit_id": p.get("mainUnit"), "type": p.get("type")}
+                for p in items if p.get("type") in types]
 
     def units(self):
         """{id единицы измерения: название}."""

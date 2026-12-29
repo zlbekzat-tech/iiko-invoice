@@ -24,7 +24,7 @@ PAGE = """<style>
 <div class="kpi"><div class="main"><span>Выручка</span><b>{{ t.income|money0 }} ₸</b></div>
 <div><span>Валовая прибыль<small>{{ t.gross_pct }}% выручки</small></span><b>{{ t.gross|money0 }} ₸</b></div>
 <div><span>Чистая прибыль<small>{{ t.net_pct }}% выручки</small></span><b>{{ t.net|money0 }} ₸</b></div>
-<div><span>Food cost<small>себестоимость к выручке</small></span><b>{{ t.food_pct }}%</b></div></div>
+<div><span>Себестоимость, %<small>к выручке</small></span><b>{{ t.food_pct }}%</b></div></div>
 <div class="card">{% for r in rows %}{% set tag = 'a' if r.account else 'div' %}<{{ tag }}{% if r.account %} href="/ledger?{{ {'acc': r.account, 'src': 'pnl', 'p': p, 'from': a.isoformat(), 'to': last.isoformat()}|urlencode }}"{% endif %} style="display:flex;justify-content:space-between;gap:12px;color:inherit;text-decoration:none;padding:{{ '12px 0' if r.kind != 'line' else '8px 0' }};border-bottom:1px solid var(--line)">
 <div style="min-width:0;padding-left:{{ '14px' if r.kind == 'line' else '0' }}"><span style="{{ 'font-weight:700' if r.kind != 'line' }}">{{ r.label }}</span><br><small class="muted">{{ r.sub }}</small></div>
 <div class="num" style="white-space:nowrap;{{ 'font-weight:700' if r.kind != 'line' }}">{{ r.cur|money0 }}{% if r.account %} <span style="color:#bbb">›</span>{% endif %}</div></{{ tag }}>{% endfor %}</div>

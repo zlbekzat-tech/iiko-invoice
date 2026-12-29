@@ -21,7 +21,7 @@ DESK = """<style>
 function get(u){return fetch(u,{credentials:'same-origin'}).then(function(r){if(!r.ok||r.redirected)throw 0;return r;});}
 function fail(c){c.classList.remove('wait');c.querySelector('b').textContent='—';c.querySelector('em').textContent='';}
 /* типы оплат заранее неизвестны: помним только их названия, чтобы ячейки сразу стояли на местах */
-var memo='pays:'+w.dataset.place;
+var memo='pays2:'+w.dataset.place;
 try{var grid=w.querySelector('.cells'),proto=grid.firstElementChild;JSON.parse(localStorage.getItem(memo)||'[]').forEach(function(n){var c=proto.cloneNode(true);c.href=c.getAttribute('href').replace('/desk/revenue?','/desk/orders?state=closed&pay='+encodeURIComponent(n)+'&');c.querySelector('small span').textContent=n;grid.appendChild(c);});}catch(e){}
 get(w.dataset.url).then(function(r){return r.text();}).then(function(h){w.innerHTML=h;try{localStorage.setItem(memo,JSON.stringify([].map.call(w.querySelectorAll('a.cell[href*="pay="] small span'),function(s){return s.textContent;})));}catch(e){}w.querySelectorAll('[data-lazy]').forEach(function(c){
 get(c.dataset.lazy).then(function(r){return r.json();}).then(function(x){c.classList.remove('wait');var b=c.querySelector('b');b.textContent=x.value;c.querySelector('em').textContent=x.note;}).catch(function(){fail(c);});});

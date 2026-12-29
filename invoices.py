@@ -106,16 +106,17 @@ def lookups(force=False):
         with core.Iiko() as iiko:
             suppliers = sorted((s for s in iiko.suppliers() if s["name"].strip()),  # безымянные дают пустые строки в списке
                                key=lambda s: s["name"].strip().lower())
-            products = sorted(iiko.products(), key=lambda p: p["name"].lower())
+            stock = sorted(iiko.products(("GOODS", "PREPARED")), key=lambda p: p["name"].lower())
+            products = [p for p in stock if p["type"] == "GOODS"]  # в накладных только товары
             stores = sorted(iiko.stores(), key=lambda s: (s[1] or "").lower())
             try:
                 names = iiko.units()
             except Exception as e:
                 print(f"UNITS error: {type(e).__name__}", flush=True)
                 names = {}
-        for p in products:
+        for p in stock:
             p["unit"] = names.get(p.get("unit_id"), "")
-        _cache.update(suppliers=suppliers, products=products, stores=stores, t=time.time())
+        _cache.update(suppliers=suppliers, products=products, stock=stock, stores=stores, t=time.time())
     return _cache
 
 
