@@ -142,7 +142,11 @@ def fit_prices(doc):
             continue
         if gap > 1:
             return f"{qty(amount)} × {ui.money(price)} не сходится с суммой {ui.money(total)}"
-        i.find("price").text = f"{(total + discount) / amount:.9f}"
+        exact = (total + discount) / amount
+        i.find("price").text = f"{exact:.9f}"
+        net = i.find("priceWithoutVat")  # iiko сверяет и её; долю НДС сохраняем
+        if net is not None:
+            net.text = f"{num(net.text) * exact / price:.9f}"
     return ""
 
 
