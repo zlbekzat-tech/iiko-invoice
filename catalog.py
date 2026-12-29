@@ -1,9 +1,11 @@
 """Добавление и изменение товаров и блюд в номенклатуре iiko. Запись только после предпросмотра."""
 import json
+import os
 import time
 import uuid
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import requests
 from flask import redirect, request
@@ -204,31 +206,103 @@ def update(iiko_cls, product, new):
              overrideFastCode="false", overrideNomenclatureCode="false")
 
 
-def on_sale(iiko_cls, product_id):
-    """Что сейчас в прейскуранте по этой позиции: (в продаже, цены). None - прочитать не удалось.
-    Только чтение. Ответы пишутся в лог: по ним будет сделано снятие с продажи."""
-    today = date.today()
+def today():
+    return datetime.now(ZoneInfo(os.getenv("APP_TZ", "Asia/Almaty"))).date().isoformat()
+
+
+def price_list(iiko):
+    """Прейскурант с сегодняшнего дня: по строке на (подразделение, позиция, размер)."""
+    return iiko.get("/api/v2/price", dateFrom=today(), type="BASE", includeOutOfSale="true").json()["response"]
+
+
+def interval(entry, day):
+    return next((p for p in entry.get("prices", [])
+                 if (p.get("dateFrom") or "")[:10] <= day < (p.get("dateTo") or "9999")[:10]), {})
+
+
+def states(rows):
+    """Что действует сегодня: {(подразделение, позиция, размер): (в продаже, цена)}."""
+    day, out = today(), {}
+    for e in rows:
+        now = interval(e, day)
+        out[(e.get("departmentId"), e.get("productId"), e.get("productSizeId"))] = (bool(now.get("included")), now.get("price"))
+    return out
+
+
+def status(rows, product_id):
+    """В продаже ли позиция сегодня, по какой цене и что уже запланировано на будущее."""
+    day = today()
+    mine = [e for e in rows if e.get("productId") == product_id]
+    selling = [interval(e, day) for e in mine if interval(e, day).get("included")]
+    later = []
+    for e in mine:
+        on = bool(interval(e, day).get("included"))
+        for p in sorted(e.get("prices", []), key=lambda p: p.get("dateFrom") or ""):
+            if (p.get("dateFrom") or "")[:10] > day and bool(p.get("included")) != on:
+                later.append((p["dateFrom"][:10], bool(p.get("included"))))
+                break
+    first = min(later) if later else None
+    return {"on": bool(selling), "prices": sorted({float(p.get("price") or 0) for p in selling}),
+            "later": (f"{first[0][8:10]}.{first[0][5:7]}.{first[0][:4]}", first[1]) if first else None}
+
+
+def sale_items(rows, product_id, on):
+    """Строки приказа для тех подразделений и размеров, где состояние надо поменять."""
+    day, items = today(), []
+    for e in rows:
+        if e.get("productId") != product_id:
+            continue
+        now = interval(e, day)
+        if bool(now.get("included")) == on:
+            continue
+        past = sorted((p for p in e.get("prices", []) if p.get("price") is not None and (p.get("dateFrom") or "")[:10] <= day),
+                      key=lambda p: p.get("dateFrom") or "")
+        source = past[-1] if on and past else now
+        price = source.get("price")
+        if price is None and past:
+            price = past[-1]["price"]
+        if price is None:
+            if on:
+                continue  # без цены в продажу не вернуть
+            price = 0
+        items.append({"num": len(items) + 1, "departmentId": e.get("departmentId"), "productId": product_id,
+                      "productSizeId": e.get("productSizeId"), "including": on, "price": price,
+                      "taxCategoryId": source.get("taxCategoryId"), "taxCategoryEnabled": bool(source.get("taxCategoryEnabled")),
+                      "dishOfDay": bool(source.get("dishOfDay")), "flyerProgram": bool(source.get("flyerProgram")),
+                      "pricesForCategories": source.get("pricesForCategories") or [],
+                      "includeForCategories": source.get("includeForCategories") or []})
+    return items
+
+
+def read_status(iiko_cls, product_id):
     try:
         with iiko_cls() as iiko:
-            answer = iiko.get("/api/v2/price", dateFrom=today.isoformat(), type="BASE", includeOutOfSale="true").json()
-            try:
-                orders = iiko.get("/api/v2/documents/menuChange", dateFrom=(today - timedelta(days=90)).isoformat(),
-                                  dateTo=today.isoformat()).json()
-                print("MENU приказ:", json.dumps((orders.get("response") or [])[-1:], ensure_ascii=False)[:3000], flush=True)
-            except Exception as exc:
-                print("MENU приказы не прочитаны:", ui.scrub(exc)[:700], flush=True)
-        mine = [x for x in answer["response"] if x.get("productId") == product_id]
-        print("MENU цена:", json.dumps(mine, ensure_ascii=False)[:3000], flush=True)
-        now = []
-        for entry in mine:
-            current = [p for p in entry.get("prices", [])
-                       if p.get("dateFrom", "")[:10] <= today.isoformat() < p.get("dateTo", "9999")[:10]]
-            now += current
-        selling = [p for p in now if p.get("included")]
-        return bool(selling), sorted({float(p.get("price") or 0) for p in selling})
+            return status(price_list(iiko), product_id)
     except Exception as exc:
         print("MENU прейскурант не прочитан:", ui.scrub(exc)[:700], flush=True)
         return None
+
+
+def set_sale(iiko_cls, product_id, on):
+    """Приказ об изменении прейскуранта на сегодня по одной позиции. Возвращает (успех, текст)."""
+    with iiko_cls() as iiko:
+        before = price_list(iiko)
+        items = sale_items(before, product_id, on)
+        if not items:
+            return False, "Менять нечего: позиция уже в нужном состоянии или у неё нет цены."
+        order = {"dateIncoming": today(), "status": "PROCESSED", "comment": "Costera", "shortName": "",
+                 "deletePreviousMenu": False,  # True стёрло бы весь остальной прейскурант
+                 "dateTo": "2500-01-01", "items": items}
+        print("MENU отправка:", json.dumps(order, ensure_ascii=False)[:3000], flush=True)
+        post(iiko, "/api/v2/documents/menuChange", order)
+        after = states(price_list(iiko))  # ответу на слово не верим
+    was = states(before)
+    changed = {(i["departmentId"], product_id, i["productSizeId"]) for i in items}
+    if any(k not in changed and after.get(k) != v for k, v in was.items()):
+        return False, "Приказ прошёл, но изменились и другие позиции прейскуранта. Проверьте его в iikoOffice."
+    if any(after.get(k, (False, None))[0] != on for k in changed):
+        return False, "iiko приняла приказ, но статус позиции не изменился. Проверьте приказы в iikoOffice."
+    return True, "Возвращено в продажу." if on else "Снято с продажи."
 
 
 FIND = """<input id="q" type="search" placeholder="Название позиции" autocomplete="off">
@@ -244,19 +318,28 @@ q.addEventListener('input',show);show();})();</script>"""
 EDIT = """<p class="bk"><a href="/edit">← Назад</a></p>
 {% for e in errors %}<div class="note err">{{ e }}</div>{% endfor %}
 {% if not allow %}<div class="note warn">Запись в iiko для этого заведения выключена.</div>{% endif %}
-{% if sale %}<div class="note {{ 'ok' if sale[0] else 'warn' }}">{% if sale[0] %}Сейчас в продаже: {% for x in sale[1] %}{{ x|money }} ₸{{ ', ' if not loop.last }}{% endfor %}{% else %}Сейчас не в продаже{% endif %}</div>{% endif %}
+{% if sale %}<div class="note {{ 'ok' if sale.on else 'warn' }}">{% if sale.on %}Сейчас в продаже: {% for x in sale.prices %}{{ x|money }} ₸{{ ', ' if not loop.last }}{% endfor %}{% else %}Сейчас не в продаже{% endif %}
+{% if sale.later %}<br><b>С {{ sale.later[0] }} в iiko запланировано: {{ 'в продажу' if sale.later[1] else 'снятие с продажи' }}.</b>{% endif %}</div>
+{% if allow %}<a class="btn sec full" style="margin-bottom:14px" href="/edit/sale?id={{ p.id|urlencode }}&to={{ 'off' if sale.on else 'on' }}">{{ 'Снять с продажи' if sale.on else 'Вернуть в продажу' }}</a>{% endif %}{% endif %}
 <form method="post" action="/edit/preview" data-busy="Проверяю…">{{ csrf() }}<input type="hidden" name="id" value="{{ p.id }}">
 <div class="card"><p class="muted">{{ kind }}</p>
 <label>Название<input name="name" required maxlength="120" value="{{ f.name }}" autocomplete="off"></label>
 <label style="margin-top:14px">Группа<select name="parent"><option value="">Без группы</option>{% for id, n in groups %}<option value="{{ id }}" {{ 'selected' if f.parent == id }}>{{ n }}</option>{% endfor %}</select></label>
-<label style="margin-top:14px">Цена продажи, ₸<input name="price" inputmode="decimal" value="{{ f.price }}"></label>
-<label style="display:flex;align-items:center;gap:10px;margin-top:16px;font-size:15px;font-weight:500;text-transform:none;letter-spacing:0;color:#151515"><input type="checkbox" name="in_menu" value="1" {{ 'checked' if f.in_menu }} style="width:22px;height:22px;min-height:0;margin:0">В меню</label></div>
+<label style="margin-top:14px">Цена в карточке, ₸<input name="price" inputmode="decimal" value="{{ f.price }}"></label>
+<label style="display:flex;align-items:center;gap:10px;margin-top:16px;font-size:15px;font-weight:500;text-transform:none;letter-spacing:0;color:#151515"><input type="checkbox" name="in_menu" value="1" {{ 'checked' if f.in_menu }} style="width:22px;height:22px;min-height:0;margin:0">В меню (по карточке)</label></div>
 <button class="btn full" type="submit" {{ 'disabled' if not allow }}>Предпросмотр</button></form>"""
 
 CHECK = """<p class="bk"><a href="/edit/item?id={{ p.id }}">← Назад</a></p>
 <div class="card"><h2>{{ p.name }}</h2>{% for field, old, new in rows %}<div style="padding:10px 0;border-bottom:1px solid var(--line)"><small class="muted">{{ field }}</small><br><s class="muted">{{ old }}</s> → <b>{{ new }}</b></div>{% endfor %}</div>
 <form method="post" action="/edit/save" data-busy="Сохраняю…">{{ csrf() }}{% for k, v in f %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <button class="btn full" type="submit">Сохранить в iiko</button></form>"""
+
+SALE = """<p class="bk"><a href="/edit/item?id={{ p.id|urlencode }}">← Назад</a></p>
+<div class="card"><h2>{{ p.name }}</h2><p>{{ 'Вернуть в продажу' if on else 'Снять с продажи' }} с сегодняшнего дня.</p>
+<p class="muted">В iiko будет проведён приказ об изменении прейскуранта только по этой позиции.</p></div>
+{% if sale.later and sale.later[1] != on %}<div class="note warn">С {{ sale.later[0] }} в iiko уже запланировано {{ 'возвращение в продажу' if sale.later[1] else 'снятие с продажи' }}. Ваше изменение подействует только до этой даты.</div>{% endif %}
+<form method="post" action="/edit/sale?id={{ p.id|urlencode }}&to={{ 'on' if on else 'off' }}" data-busy="Отправляю…">{{ csrf() }}
+<button class="btn full" type="submit">{{ 'Вернуть в продажу' if on else 'Снять с продажи' }}</button></form>"""
 
 FORM = """{% for e in errors %}<div class="note err">{{ e }}</div>{% endfor %}
 {% if not allow %}<div class="note warn">Запись в iiko для этого заведения выключена.</div>{% endif %}
@@ -343,7 +426,40 @@ def register(app, iiko_mod):
         except Exception as exc:
             return fail(exc)
         product = find(data, request.args.get("id"))
-        return card(data, product, sale=on_sale(iiko_mod.Iiko, product["id"])) if product else redirect("/edit")
+        return card(data, product, sale=read_status(iiko_mod.Iiko, product["id"])) if product else redirect("/edit")
+
+    @app.route("/edit/sale", methods=["GET", "POST"])
+    def edit_sale():
+        try:
+            data = load(iiko_mod.Iiko)
+        except Exception as exc:
+            return fail(exc)
+        product = find(data, request.args.get("id"))
+        if not product or request.args.get("to") not in ("on", "off"):
+            return redirect("/edit")
+        on = request.args["to"] == "on"
+        back = "/edit/item?id=" + product["id"]
+        if not tenant.can_write():
+            ui.flash("err", "Запись в iiko выключена.")
+            return redirect(back)
+        if request.method == "POST":
+            ui.check_csrf()
+            try:
+                ok, text = set_sale(iiko_mod.Iiko, product["id"], on)
+                db.audit(tenant.user(), "Прейскурант: " + ("в продажу" if on else "снято с продажи"), "product", product["id"],
+                         {"позиция": product.get("name"), "результат": text})
+                ui.flash("ok" if ok else "err", f"{product.get('name')}: {text}")
+            except Refused as exc:
+                ui.flash("err", ui.scrub(exc)[:300])
+            except Exception as exc:
+                print("MENU unknown", ui.scrub(exc)[:300], flush=True)
+                ui.flash("err", "Нет ясного ответа от iiko. Проверьте приказы в iikoOffice, прежде чем повторять.")
+            return redirect(back)
+        sale = read_status(iiko_mod.Iiko, product["id"])
+        if not sale:
+            ui.flash("err", "Не удалось прочитать прейскурант.")
+            return redirect(back)
+        return ui.render(SALE, "add", "Продажа", p=product, on=on, sale=sale)
 
     @app.post("/edit/preview")
     def edit_preview():
