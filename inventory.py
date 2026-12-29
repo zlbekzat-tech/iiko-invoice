@@ -1,21 +1,17 @@
 """Инвентаризация: фото бланка с остатками -> проверка -> непроведённая инвентаризация в iiko.
 
 Пустая графа значит «не посчитано»: такая позиция в документ не попадает. Ноль попадает как ноль."""
-import base64
 import json
 import os
 import re
-import tempfile
 import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import anthropic
 import requests
 from flask import request
-from PIL import Image, ImageOps
 
 import db
 import invoices
@@ -23,6 +19,7 @@ import match
 import tenant
 import ui
 import units
+import uploads
 
 core = None
 MEMORY = "inventory"  # память «название в бланке -> товар iiko», отдельно от поставщиков
@@ -34,16 +31,16 @@ PROMPT = """Это фото бланка инвентаризации склад
 если графа остатка пустая или там прочерк, ставь пустую строку; "0" ставь, только если написан ноль;
 если цифру или название читаешь неуверенно, unsure = true; следи, чтобы остаток не съехал на соседнюю строку; ничего не выдумывай."""
 
-START = """<div class="ph"><h1>Склад</h1></div>
+START = """
 <nav class="tabseg big"><a href="/inventory">Остатки на складах</a><a class="on" href="/inventory/new">Инвентаризация</a></nav>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
-""" + ui.uploader("/inventory/recognize", "Считываю…<br><small>Не закрывайте страницу</small>", "/inventory/manual", "Ввести инвентаризацию вручную")
+""" + ui.uploader("/inventory/recognize", "Считываю…<br><small>Не закрывайте страницу</small>", "/inventory/manual")
 
 PLACE = """<div class="card"><label>Склад<select name="store" required>{% for sid, sname in stores %}<option value="{{ sid }}" {{ 'selected' if sid == store_id }}>{{ sname }}</option>{% endfor %}</select></label>
 <label style="margin-top:12px">Время подсчёта<input type="datetime-local" name="when" value="{{ now }}" required></label></div>"""
 
 MANUAL = """<div class="ph"><h1>Ввод вручную</h1></div>
-<form method="post" action="/inventory/send" data-busy="Создаю инвентаризацию в iiko…">{{ csrf() }}
+<form method="post" action="/inventory/send" data-busy="Создаю инвентаризацию…">{{ csrf() }}
 <input type="hidden" name="doc" value="{{ doc }}"><input type="hidden" name="manual" value="1">""" + PLACE + """
 <div id="rows"></div>
 <template id="row"><div class="mrow" style="display:flex;gap:8px;margin-bottom:8px;align-items:center"><input name="product" list="prod" placeholder="Товар или п/ф" autocomplete="off" style="flex:1;min-width:0;margin:0"><input name="qty" inputmode="decimal" placeholder="Кол-во" style="width:88px;margin:0"><span class="muted unit" style="width:28px"></span></div></template>
@@ -56,17 +53,17 @@ h.addEventListener('input',function(e){if(e.target.name==='product')e.target.par
 document.getElementById('add').addEventListener('click',add);add();add();add();})();</script>"""
 
 REVIEW = """<div class="ph"><h1>Проверьте остатки</h1><p>Пустое количество не загружается. Ноль загружается как ноль.</p></div>
-<form method="post" action="/inventory/send" data-busy="Создаю инвентаризацию в iiko…">{{ csrf() }}
+<form method="post" action="/inventory/send" data-busy="Создаю инвентаризацию…">{{ csrf() }}
 <input type="hidden" name="doc" value="{{ doc }}">""" + PLACE + """
 {% for r in rows %}<div class="card"><div class="sh"><b>{{ r.name }}</b><span class="pill {{ 'ok' if r.sure else 'warn' }}">{{ 'найден' if r.sure else 'проверьте' }}</span></div>
 <small class="muted">В бланке: {{ r.written or 'пусто' }} {{ r.unit }}</small>
 <input type="hidden" name="orig" value="{{ r.name }}"><input type="hidden" name="unit" value="{{ r.unit }}">
 <label style="margin-top:8px"><span class="ql">Количество, {{ r.iiko_unit or 'единица появится после выбора товара' }}</span><input inputmode="decimal" name="qty" value="{{ r.qty }}"></label>
 {% if r.note %}<small class="muted">{{ r.note }}</small>{% endif %}
-<label style="margin-top:8px">Товар или п/ф в iiko<input name="product" list="prod" value="{{ r.product }}" autocomplete="off" data-packed='{{ r.packed|tojson }}'></label>
+<label style="margin-top:8px">Товар или п/ф<input name="product" list="prod" value="{{ r.product }}" autocomplete="off" data-packed='{{ r.packed|tojson }}'></label>
 <label style="display:flex;align-items:center;gap:10px;margin-top:10px"><input type="checkbox" name="skip" value="{{ loop.index0 }}" style="width:22px;height:22px;min-height:0;margin:0">Не загружать эту строку</label></div>{% endfor %}
 <datalist id="prod">{% for p in products %}<option value="{{ p.name }}">{% endfor %}</datalist>
-<button class="btn full" type="submit">Создать инвентаризацию в iiko</button></form>
+<button class="btn full" type="submit">Создать инвентаризацию</button></form>
 <script>(function(){var units={{ units|tojson }};
 document.addEventListener('input',function(e){var i=e.target;if(i.name!=='product'||!i.dataset.packed)return;
 var card=i.closest('.card'),u=units[i.value]||'',v=JSON.parse(i.dataset.packed)[u];
@@ -76,7 +73,7 @@ if(v!==undefined)card.querySelector('[name=qty]').value=v;});})();</script>"""
 RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:54px">{{ mark(ok, 64) }}</div>
 <h2>{{ 'Готово' if ok else 'Не получилось' }}</h2><p>{{ message }}</p>
 <div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="/inventory/new">К инвентаризации</a>
-{% if not ok %}<a class="btn sec" href="javascript:history.back()">Назад и исправить</a>{% endif %}</div></div>"""
+{% if not ok %}<a class="btn sec" href="javascript:history.back()">Назад</a>{% endif %}</div></div>"""
 
 
 def amount(written):
@@ -98,9 +95,8 @@ def packed(text):
     return out
 
 
-def read_blank(paths):
-    content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                            "data": base64.standard_b64encode(Path(p).read_bytes()).decode()}} for p in paths]
+def read_blank(blocks):
+    content = list(blocks)
     content.append({"type": "text", "text": PROMPT})
     resp = anthropic.Anthropic().messages.create(model=os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5"), max_tokens=16000,
                                                   messages=[{"role": "user", "content": content}])
@@ -211,24 +207,16 @@ def register(app, core_mod):
         ui.check_csrf()
         files = [f for f in request.files.getlist("photos") if f.filename]
         if not files:
-            return start("Выберите хотя бы одно фото.")
+            return start("Выберите хотя бы один файл.")
         try:
-            with tempfile.TemporaryDirectory() as td:
-                paths = []
-                for n, f in enumerate(files):
-                    path = Path(td) / f"{n}.jpg"
-                    img = ImageOps.exif_transpose(Image.open(f.stream)).convert("RGB")
-                    img.thumbnail((2200, 2200))
-                    img.save(path, "JPEG", quality=85)
-                    paths.append(path)
-                items = read_blank(paths)
+            items = read_blank([uploads.block(f) for f in files])
             if not items:
-                return start("На фото не нашлось позиций. Переснимите при хорошем свете.")
+                return start("Позиций не нашлось. Если это фото, переснимите при хорошем свете.")
             products = invoices.lookups()["stock"]
             rows = build_rows(items, products)
         except Exception as e:
             print(f"INVENTORY recognize error: {type(e).__name__}: {ui.scrub(e)[:300]}", flush=True)
-            return start("Не удалось обработать фото: " + ui.scrub(e)[:200])
+            return start("Не удалось обработать файл: " + ui.scrub(e)[:200])
         return ui.render(REVIEW, "inventory", "Проверка остатков", rows=rows, products=products, doc=db.uid(),
                          units={p["name"]: units.unit(p.get("unit", "")) for p in products},
                          **place_fields())

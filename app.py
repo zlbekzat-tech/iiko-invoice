@@ -17,6 +17,7 @@ import finance
 import ledger
 import inventory
 import stock
+import theme
 import invoices
 import pnl
 import pwa
@@ -34,8 +35,23 @@ app.config["MAX_CONTENT_LENGTH"] = 60 * 1024 * 1024
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=os.getenv("INSECURE_COOKIES") != "1", PERMANENT_SESSION_LIFETIME=timedelta(days=90))
 
-MENU = """<div style="text-align:center;margin:12px 0 24px"><h1 style="margin:0;font-size:30px;letter-spacing:.06em;overflow-wrap:anywhere">{{ place_name() }}</h1><a href="/places" style="display:inline-block;margin-top:10px;padding:8px 16px;border-radius:999px;background:#f2f2f2;color:#555;font-size:12.5px;font-weight:600;text-decoration:none">Сменить заведение</a></div>
-<div class="card list" style="padding-bottom:0"><a href="/add">Добавить в номенклатуру<span class="arr">›</span></a><a href="/finance">Финансы<span class="arr">›</span></a><a href="/pnl">Прибыли и убытки<span class="arr">›</span></a><a href="/logout">Выйти<span class="arr">›</span></a></div>"""
+MENU = """<style>
+.mn-top{text-align:center;margin:12px 0 22px}.mn-top h1{margin:0;font-size:30px;letter-spacing:.1em;overflow-wrap:anywhere}
+.mn-top a{display:inline-block;margin-top:10px;padding:11px 22px;border:1px solid #e4e4e4;border-radius:999px;color:#151515;font-size:14px;font-weight:700;text-decoration:none}
+.mn-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mn-grid a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:118px;padding:10px;border:1px solid #ececec;border-radius:20px;text-align:center;color:#151515;font-size:14px;font-weight:700;text-decoration:none}
+.mn-grid svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mn-exit{display:flex;align-items:center;justify-content:center;height:52px;margin-top:16px;border:1px solid #e4e4e4;border-radius:999px;color:#151515;font-size:15px;font-weight:700;text-decoration:none}
+</style>
+<div class="mn-top"><h1>{{ place_name() }}</h1><a href="/places">Сменить заведение</a></div>
+<nav class="tabseg big"><a class="{{ 'on' if not dark }}" href="/theme/light">Светлая</a><a class="{{ 'on' if dark }}" href="/theme/dark">Тёмная</a></nav>
+<div class="mn-grid">
+<a href="/add"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg>Добавить в номенклатуру</a>
+<a href="/finance"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></svg>Финансы</a>
+<a href="/pnl"><svg viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/></svg>Прибыли и убытки</a>
+<a href="/refs"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 9h6M9 13h6"/></svg>Справочники</a>
+</div>
+<a class="mn-exit" href="/logout">Выйти</a>"""
 
 
 @app.get("/")
@@ -45,13 +61,14 @@ def index():
 
 @app.get("/menu")
 def menu():
-    return ui.render(MENU, "menu", "Меню")
+    return ui.render(MENU, "menu", "Меню", dark=request.cookies.get("theme") == "dark")
 
 
 db.init()
 app.secret_key = os.getenv("SECRET_KEY") or db.session_key()  # случайный: по чужому входу ваш пароль не подобрать
 accounts.register(app, core)  # первым: проверка входа идёт раньше всего
 pwa.register(app)
+theme.register(app)
 shifts.register(app, core)
 accept.register(app, core)
 desk.register(app, core)

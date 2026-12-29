@@ -116,8 +116,8 @@ def balances():
 
 
 def PAGE():
-    return """<div class="ph"><h1>Финансы</h1></div>
-<nav class="tabseg">{% for k, n in (('new','Операция'),('list','План счетов')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
+    return """
+<nav class="tabseg big">{% for k, n in (('new','Операция'),('list','План счетов')) %}<a class="{{ 'on' if view == k }}" href="/finance?tab={{ k }}">{{ n }}</a>{% endfor %}</nav>
 {% if err %}<div class="note err">{{ err }}</div>{% endif %}
 {% if view == 'new' %}<div class="card">
 <form method="post" action="/finance/expense/save" id="expense" data-busy="">{{ csrf() }}{{ once() }}
@@ -132,7 +132,7 @@ def PAGE():
 <label>Тип счёта<select name="kind"><option value="EXPENSES">Статья расхода</option><option value="CASH">Денежный счёт</option></select></label>
 <label style="margin-top:12px">Название<input name="name" required maxlength="120" placeholder="Например, Реклама"></label>
 <label id="parent" style="margin-top:12px">Родительская статья <span class="muted">(необязательно)</span><select name="parent_id"><option value="">Без родительской статьи</option>{% for a in chart_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.code %} · {{ a.code }}{% endif %}</option>{% endfor %}</select></label>
-<button class="btn full" style="margin-top:16px">Создать в iiko</button>
+<button class="btn full" style="margin-top:16px">Создать</button>
 <button type="button" class="btn sec full" style="margin-top:8px" onclick="this.closest('dialog').close()">Отмена</button></form></dialog>
 <script>(function(){var f=document.getElementById('expense'),d=document.getElementById('article'),names=['occurred_at','financial_account_id','amount','comment'],K='costera-expense';
 /* пока создаётся статья, уже набранное в проводке не теряется */

@@ -104,7 +104,7 @@ def day_label(iso):
     return f"{iso[8:10]}.{iso[5:7]}.{iso[:4]}" if len(iso) == 10 else iso
 
 
-SEARCH = """<input type="search" id="find" placeholder="{{ hint }}" aria-label="{{ hint }}" style="width:100%;margin-bottom:4px">
+SEARCH = """<input type="search" id="find" placeholder="Поиск" aria-label="{{ hint }}" style="width:100%;margin-bottom:4px">
 <script>document.getElementById('find').addEventListener('input',function(){var q=this.value.trim().toLowerCase();
 document.querySelectorAll('#rows .ln').forEach(function(r){r.style.display=r.textContent.toLowerCase().indexOf(q)<0?'none':''})})</script>"""
 
@@ -119,7 +119,7 @@ fetch(d.dataset.url,{credentials:'same-origin'}).then(function(r){if(r.redirecte
 d.querySelectorAll('script').forEach(function(o){var n=document.createElement('script');n.textContent=o.textContent;o.replaceWith(n);});
 }).catch(function(){d.innerHTML='<p class="muted" style="text-align:center">Не загрузилось. Обновите страницу.</p>';});})();</script>"""
 
-LIST_HEAD = widgets.CSS + """<div class="ph"><h1>Накладные</h1></div>{{ seg|safe }}{{ button }}"""
+LIST_HEAD = widgets.CSS + """{{ seg|safe }}{{ button }}"""
 
 LIST = ERR + """
 <div class="cells"><div class="cell"><small>Сумма</small><b>{{ total|money0 }} ₸</b></div><div class="cell"><small>Накладных</small><b>{{ docs|length }}</b></div></div>
@@ -133,11 +133,11 @@ ONE = """<div class="ph"><h1>Накладная № {{ d.number if d else '' }}<
 <div class="cells"><div class="cell"><small>Сумма</small><b>{{ d.sum|money0 }} ₸</b></div><div class="cell"><small>Статус</small><b style="font-size:15px">{{ 'Не проведена' if d.status == 'NEW' else 'Проведена' }}</b></div></div>
 <div class="card">{% for name, sub, value in lines %}<div class="ln"><div>{{ name }}<br><small class="muted">{{ sub }}</small></div><b>{{ value|money0 }} ₸</b></div>{% endfor %}</div>{% endif %}"""
 
-STORES_HEAD = widgets.CSS + """<div class="ph"><h1>Склад</h1></div>{{ seg|safe }}"""
+STORES_HEAD = widgets.CSS + """{{ seg|safe }}"""
 
 STORES = ERR + """
 <div class="cells"><div class="cell"><small>Остатки на сумму</small><b>{{ total|money0 }} ₸</b></div><div class="cell"><small>Складов</small><b>{{ stores|length }}</b></div></div>
-<div class="card">{% for s in stores %}<a class="ln" href="/inventory?store={{ s.id|urlencode }}"><div><b style="font-weight:600">{{ s.name }}</b><br><small class="muted">{{ s.count }} поз.{% if s.minus %} · в минусе {{ s.minus }}{% endif %}</small></div><b>{{ s.sum|money0 }} ₸</b></a>
+<div class="card">{% for s in stores %}<a class="ln" href="/inventory?store={{ s.id|urlencode }}"><div><b style="font-weight:600">{{ s.name }}</b><br><small class="muted">Наименований: {{ s.count }}</small></div><b>{{ s.sum|money0 }} ₸</b></a>
 {% else %}<p class="muted">Остатков нет.</p>{% endfor %}</div>{% endif %}"""
 
 STORE = """<div class="ph"><h1>{{ name }}</h1></div>""" + ERR + """

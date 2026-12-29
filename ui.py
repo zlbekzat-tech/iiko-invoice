@@ -1,5 +1,6 @@
 """Единое оформление COSTERA и общие помощники интерфейса (телефон — основной сценарий)."""
 import tenant
+import uploads
 import re
 import hmac
 import os
@@ -23,9 +24,15 @@ ICONS = {
     "finance": '<path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"/>',
     "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
 }
-TABS = [("desk", "/desk", "Стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
-        ("inventory", "/inventory", "Склад"),
-        ("menu", "/menu", "Меню")]
+TAB_ICONS = {
+    "desk": '<g class="o"><path d="M4 10.5 12 4l8 6.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M10 20v-5h4v5"/></g><g class="f"><path d="M4 10.5 12 4l8 6.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path class="cut" d="M10 20v-5h4v5"/></g>',
+    "shifts": '<g class="o"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></g><g class="f"><circle cx="12" cy="12" r="8.5"/><path class="cut" d="M12 7.5V12l3 2"/></g>',
+    "invoices": '<g class="o"><rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M9 8.5h6M9 12h6M9 15.5h3"/></g><g class="f"><rect x="5" y="3.5" width="14" height="17" rx="3"/><path class="cut" d="M9 8.5h6M9 12h6M9 15.5h3"/></g>',
+    "inventory": '<g class="o"><path d="M12 3.5 19.5 7.7v8.6L12 20.5l-7.5-4.2V7.7z"/><path d="M4.5 7.7 12 12l7.5-4.3M12 12v8.5"/></g><g class="f"><path d="M12 3.5 19.5 7.7v8.6L12 20.5l-7.5-4.2V7.7z"/><path class="cut" d="M4.5 7.7 12 12l7.5-4.3M12 12v8.5"/></g>',
+    "menu": '<g class="o"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></g><g class="f"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></g>',
+}
+TABS = [("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"), ("desk", "/desk", "Стол"),
+        ("inventory", "/inventory", "Склад"), ("menu", "/menu", "Меню")]
 DNAV = [("desk", "/desk", "Рабочий стол"), ("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"),
         ("inventory", "/inventory", "Склад"), ("add", "/add", "Добавить"), ("finance", "/finance", "Финансы"), ("pnl", "/pnl", "Прибыли и убытки"),
         ("phone", "/phone", "Как на телефоне")]
@@ -204,7 +211,6 @@ th{font-size:10px}.list a,.list div.li{min-height:56px;font-weight:500}
  .tabs svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
  .tabs a.on{background:#252525;color:#fff}
  .tabs a.on svg{stroke:#fff}
- .tabs a[href="/invoices"] svg{width:31px;height:31px;stroke-width:1.9}
  .actionbar{bottom:calc(84px + env(safe-area-inset-bottom))}
  .top{position:sticky;top:0;z-index:30;background:#fff!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;isolation:isolate}
  .top{padding-top:env(safe-area-inset-top)!important;background:#fff!important}
@@ -280,7 +286,7 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjus
 .logo .word{height:21px}.top .top-in{padding-top:22px!important;padding-bottom:12px!important}}
 input[type=number]{-moz-appearance:textfield}input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 [hidden]{display:none!important}
-.upl{display:grid;gap:12px;margin-bottom:22px}
+.upl{display:grid;gap:10px;margin-bottom:22px}
 .upl label.shot,.upl label.gal{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;margin:0;cursor:pointer;text-transform:none;letter-spacing:0;font-weight:600}
 .upl label.shot{min-height:168px;border-radius:24px;background:#151515;color:#fff;font-size:18px}
 .upl label.shot svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
@@ -339,12 +345,35 @@ dialog.sheet{width:min(440px,calc(100vw - 32px));border:0;border-radius:22px;pad
 input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:22px!important;height:22px!important;min-height:0!important;margin:0!important;padding:0!important;border:1.5px solid #bbb!important;border-radius:7px!important;background:#fff center/14px 14px no-repeat!important;cursor:pointer}
 input[type=checkbox]:checked{border-color:#151515!important;background:#151515 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E") center/14px 14px no-repeat!important}
 .agree{display:flex;align-items:center;gap:10px;margin-top:4px;font-size:15px!important;font-weight:500;text-transform:none!important;letter-spacing:0!important;color:#151515!important}
+/* строка поиска везде одна: полупрозрачная капсула с лупой */
+input[type=search],.pick-box .pick-search input{-webkit-appearance:none;appearance:none;height:48px;border:1px solid rgba(128,128,128,.14)!important;border-radius:999px!important;background:rgba(128,128,128,.06) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b0b0' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.8-3.8'/%3E%3C/svg%3E") no-repeat 17px 50%/18px!important;padding-left:45px!important}
+input[type=search]::placeholder,.pick-box .pick-search input::placeholder{color:#b0b0b0;opacity:1}
+/* плавность: меню периода, окна выбора и фильтры */
+.period-panel a{position:relative}.period-panel a.on{background:transparent}
+.period-pill{position:absolute;left:8px;right:8px;top:0;border-radius:12px;background:#ececec;pointer-events:none;transition:transform .32s cubic-bezier(.34,1.25,.5,1),opacity .2s}
+.period[open] .period-panel{animation:drop .22s ease-out;transform-origin:top center}
+@keyframes drop{from{opacity:0;transform:translateY(-8px) scale(.96)}}
+.pick-back{animation:fade .2s ease-out}.pick-box{animation:rise .3s cubic-bezier(.3,1.15,.5,1)}
+@keyframes fade{from{opacity:0}}@keyframes rise{from{transform:translateY(60px);opacity:0}}
+a.chip{transition:background .25s,color .25s,border-color .25s}
+@media(prefers-reduced-motion:reduce){.period-pill{transition:none}.period[open] .period-panel,.pick-back,.pick-box{animation:none}}
+/* кнопки: круглые, крупные и не слипаются */
+.btn{border-radius:999px!important}
+.btn.full,.btn.full.sec{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;font-size:16px;font-weight:700}
+form+.btn,.btn+.btn{margin-top:10px!important}
+.upl .shot{border-radius:24px;min-height:190px}
+.upl-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.upl-row label,.upl-row a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:108px;margin:0;border:1px solid #ececec;border-radius:20px;color:#151515;font-size:15px!important;font-weight:700;text-transform:none!important;letter-spacing:0!important;text-align:center;text-decoration:none;cursor:pointer}
+.upl-row svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.upl-file{display:flex;align-items:center;max-width:100%;padding:10px 14px;border-radius:999px;background:#f2f2f2;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.tabs .f{display:none}.tabs a.on .o{display:none}.tabs a.on .f{display:inline;fill:currentColor}.tabs a.on .cut{stroke:#fff;fill:none}
+@media(max-width:820px){.tabs a svg{width:27px!important;height:27px!important}}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk">{{ wordmark|safe }}</a>
 <nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places">{{ place_name() }} ▾</a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
 <main class="wrap">{% for kind,text in flashes() %}<div class="note {{ kind }}">{{ text }}</div>{% endfor %}
 {% block content %}{% endblock %}</main>
-{% if not bare %}<nav class="tabs" style="--n:{{ tabs|length }}">{% for k,u,l in tabs %}<a href="{{ u }}" class="{{ 'on' if k==tab }}"><svg viewBox="0 0 24 24">{{ icons[k]|safe }}</svg><span>{{ l }}</span></a>{% endfor %}</nav>{% endif %}
+{% if not bare %}<nav class="tabs" style="--n:{{ tabs|length }}">{% for k,u,l in tabs %}<a href="{{ u }}" class="{{ 'on' if k==tab }}"><svg viewBox="0 0 24 24">{{ tab_icons[k]|safe }}</svg><span>{{ l }}</span></a>{% endfor %}</nav>{% endif %}
 <div class="busy" id="busy"><div class="spin"></div><div id="busyText"></div></div>
 <script>
 (function(){var b=document.getElementById('busy');
@@ -354,6 +383,9 @@ window.addEventListener('submit',function(e){var f=e.target;if(e.defaultPrevente
 if(f.dataset.sent){e.preventDefault();return;}f.dataset.sent='1';
 var d=f.closest('dialog');if(d){d.close();if(!f.hasAttribute('data-busy')){document.getElementById('busyText').textContent='';b.classList.add('on');}}});
 window.addEventListener('pageshow',function(){b.classList.remove('on');document.querySelectorAll('form[data-sent]').forEach(function(f){delete f.dataset.sent;});});})();
+/* фильтры-таблетки: сначала подсвечивается выбранная, потом открывается страница */
+document.addEventListener('click',function(e){var a=e.target.closest('.chips a.chip');if(!a||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||a.classList.contains('on'))return;
+e.preventDefault();a.parentNode.querySelectorAll('.chip').forEach(function(x){x.classList.remove('on');});a.classList.add('on');setTimeout(function(){location.href=a.href;},220);});
 /* ползунок разделов: сначала переезжает, потом открывается страница */
 document.addEventListener('click',function(e){var a=e.target.closest('.tabseg.big a');if(!a||e.metaKey||e.ctrlKey||e.shiftKey||a.classList.contains('on'))return;
 e.preventDefault();var was=a.parentNode.querySelector('a.on');if(was)was.classList.remove('on');a.classList.add('on');
@@ -505,7 +537,10 @@ _PERIOD = """<details class="period{{ ' wide' if wide }}" id="period"><summary><
 <form class="dates" method="get" action="{{ action }}">{% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<div><input type="date" name="from" value="{{ d1 }}" required aria-label="Начало периода"></div><span class="dash">–</span><div><input type="date" name="to" value="{{ d2 }}" required aria-label="Конец периода"></div><button type="submit">Показать</button></form></div></details>
 <script>(function(){var p=document.getElementById('period'),links=[].slice.call(p.querySelectorAll('.period-panel>a')),f=p.querySelector('form'),from=f.elements.from,to=f.elements.to,
 was={on:links.filter(function(a){return a.classList.contains('on');})[0],a:from.value,b:to.value},pick=null,quiet=false;
-function mark(x){links.forEach(function(a){a.classList.toggle('on',a===x);});}
+/* подсветка выбранного варианта переезжает, как на переключателях */
+var pill=document.createElement('span');pill.className='period-pill';p.querySelector('.period-panel').prepend(pill);
+function place(x){pill.style.opacity=x?1:0;if(x){pill.style.height=x.offsetHeight+'px';pill.style.transform='translateY('+x.offsetTop+'px)';}}
+function mark(x){links.forEach(function(a){a.classList.toggle('on',a===x);});place(x);}
 function iso(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
 function set(a,b){quiet=true;from.value=a;to.value=b;from.dispatchEvent(new Event('change'));to.dispatchEvent(new Event('change'));quiet=false;}
 /* даты в полях сразу показывают выбранный вариант */
@@ -516,7 +551,7 @@ return {today:[now,now],yesterday:[day(y,m,d-1),day(y,m,d-1)],week:[day(y,m,d-6)
 links.forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();pick=a;mark(a);var r=range(a.href);if(r)set(r[0],r[1]);});});
 [from,to].forEach(function(i){i.addEventListener('change',function(){if(!quiet){pick=null;mark(null);}});});
 f.addEventListener('submit',function(e){if(pick){e.preventDefault();location.href=pick.href;}});
-p.addEventListener('toggle',function(){if(!p.open){pick=null;mark(was.on);set(was.a,was.b);}});
+p.addEventListener('toggle',function(){if(p.open){pill.style.transition='none';place(links.filter(function(a){return a.classList.contains('on');})[0]);pill.offsetWidth;pill.style.transition='';}else{pick=null;mark(was.on);set(was.a,was.b);}});
 document.addEventListener('click',function(e){if(p.open&&!p.contains(e.target)&&!e.target.closest('.pick-back')&&e.target.isConnected)p.open=false;});})();</script>"""
 
 
@@ -539,22 +574,23 @@ def period_button(label, options, action, d1, d2, hidden=(), wide=True):
     return Markup(env.from_string(_PERIOD).render(label=label, options=options, action=action, d1=d1, d2=d2, hidden=hidden, wide=wide))
 
 
-env.globals.update(once=lambda: Markup('<input type="hidden" name="once" value="%s">' % uuid.uuid4().hex), mark=mark, place_name=lambda: os.getenv("MAIN_PLACE_NAME", "ARNA") if tenant.is_main() else tenant.place().get("name", ""), csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, wordmark=WORDMARK, icons=ICONS)
+env.globals.update(tab_icons=TAB_ICONS, once=lambda: Markup('<input type="hidden" name="once" value="%s">' % uuid.uuid4().hex), mark=mark, place_name=lambda: os.getenv("MAIN_PLACE_NAME", "ARNA") if tenant.is_main() else tenant.place().get("name", ""), csrf=csrf, flashes=flashes, tabs=TABS, dnav=DNAV, logo=LOGO, wordmark=WORDMARK, icons=ICONS)
 
 
 CAMERA = '<svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>'
 
 
-def uploader(action, busy, link, link_text):
-    """Две кнопки (камера и галерея) копят фото в одно поле photos, чтобы страниц могло быть несколько."""
+def uploader(action, busy, link):
+    """Камера, загрузка файла (фото, PDF, таблица, Word) и ручной ввод. Выбранное копится в одно поле photos."""
     return ("""<form class="upl" method="post" action="%s" enctype="multipart/form-data" data-busy="%s">{{ csrf() }}
-<label class="shot">""" + CAMERA + """Сфотографировать<input class="pick" type="file" accept="image/*" capture="environment" hidden></label>
-<label class="gal">Выбрать из галереи<input class="pick" type="file" accept="image/*" multiple hidden></label>
-<a class="lnk" href="%s">%s</a><input class="all" type="file" name="photos" multiple hidden><div class="thumbs"></div>
+<label class="shot">""" + CAMERA + """Камера<input class="pick" type="file" accept="image/*" capture="environment" hidden></label>
+<div class="upl-row"><label><svg viewBox="0 0 24 24"><path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M5 16v3h14v-3"/></svg>Загрузить<input class="pick" type="file" accept="""" + uploads.ACCEPT + """" multiple hidden></label>
+<a href="%s"><svg viewBox="0 0 24 24"><path d="M5 19l1-4L16 5l3 3L9 18zM14 7l3 3"/></svg>Вручную</a></div><input class="all" type="file" name="photos" multiple hidden><div class="thumbs"></div>
 <button class="btn full" type="submit" disabled>Распознать</button></form>
 <script>(function(){var f=document.querySelector('.upl'),all=f.querySelector('.all'),box=f.querySelector('.thumbs'),go=f.querySelector('button'),dt=new DataTransfer();
 f.querySelectorAll('.pick').forEach(function(p){p.addEventListener('change',function(){Array.prototype.forEach.call(p.files,function(file){dt.items.add(file);
-var i=new Image();i.src=URL.createObjectURL(file);box.appendChild(i);});all.files=dt.files;go.disabled=!dt.files.length;p.value='';});});})();</script>""") % (action, busy, link, link_text)
+var i;if(/^image/.test(file.type)){i=new Image();i.src=URL.createObjectURL(file);}else{i=document.createElement('span');i.className='upl-file';i.textContent=file.name;}
+box.appendChild(i);});all.files=dt.files;go.disabled=!dt.files.length;p.value='';});});})();</script>""") % (action, busy, link)
 
 
 def render(body, active="", title="", bare=False, **ctx):

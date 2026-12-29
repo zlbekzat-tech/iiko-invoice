@@ -4,14 +4,11 @@ import tenant
 import json
 import re
 import os
-import tempfile
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime
-from pathlib import Path
 
 from flask import request
-from PIL import Image, ImageOps
 
 try:  # фото с iPhone (HEIC)
     from pillow_heif import register_heif_opener
@@ -24,20 +21,21 @@ import dups
 import match
 import ui
 import units
+import uploads
 
 core = None
 _caches = {}  # заведение -> справочники iiko
 PRICE_ALERT = 10.0  # % изменения цены, после которого показываем предупреждение
 
-UPLOAD = """<div class="ph"><h1>Накладные</h1></div>
+UPLOAD = """
 <nav class="tabseg big"><a href="/invoices">Все накладные</a><a class="on" href="/invoices/new">Новая накладная</a></nav>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
-""" + ui.uploader("/recognize", "Читаю накладную…<br><small>обычно 10–30 секунд</small>", "/manual", "Ввести накладную вручную") + """"""
+""" + ui.uploader("/recognize", "Читаю накладную…<br><small>обычно 10–30 секунд</small>", "/manual") + """"""
 
 REVIEW = """<div class="ph"><h1>Проверьте накладную</h1><p>Исправьте, если что-то прочиталось неверно, и выберите товар iiko для каждой позиции.</p></div>
 {% if dup %}<div class="note err">Накладная №{{ inv.number }} от этого поставщика уже загружалась. Если она есть в iiko, повторная загрузка будет заблокирована.</div>{% endif %}
 {% for w in warnings %}<div class="note warn">{{ w }}</div>{% endfor %}
-<form method="post" action="/send" data-busy="Загружаю накладную в iiko…">{{ csrf() }}<input type="hidden" name="inv_supplier" value="{{ inv.supplier_name or '' }}">
+<form method="post" action="/send" data-busy="Загружаю накладную…">{{ csrf() }}<input type="hidden" name="inv_supplier" value="{{ inv.supplier_name or '' }}">
 <div class="card"><label>Поставщик<select name="supplier" required>{% if not supplier_id %}<option value="">Выберите (в накладной: {{ inv.supplier_name }})</option>{% endif %}
 {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if s.id == supplier_id }}>{{ s.name }}</option>{% endfor %}</select></label>
 <div class="row" style="margin-top:12px"><label>Номер<input name="number" value="{{ inv.number or '' }}" placeholder="Авто"></label>
@@ -55,14 +53,14 @@ REVIEW = """<div class="ph"><h1>Проверьте накладную</h1><p>И�
 <input type="hidden" name="unit" value="{{ r.unit or '' }}">
 <div class="conv" style="margin-bottom:12px" hidden><label><span class="conv-q"></span><input inputmode="decimal" name="factor" value="{{ r.factor if r.factor is not none else '' }}"></label>
 <small class="muted conv-note">{{ r.note }}</small><div><b class="conv-out"></b></div></div>
-<label>Товар в iiko<input name="product" list="prod" value="{{ r.product }}" placeholder="Выберите товар" autocomplete="off"></label>
+<label>Товар<input name="product" list="prod" value="{{ r.product }}" placeholder="Выберите товар" autocomplete="off"></label>
 {% if r.why %}<small class="muted">{{ r.why }}</small>{% endif %}
 <label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:500"><input type="checkbox" name="skip" value="{{ loop.index0 }}" style="width:22px;height:22px;min-height:0;margin:0">Не загружать эту строку</label>
 <label class="item-store" style="margin-top:10px" hidden>Склад<select name="item_store">{% for sid, sname in stores %}<option value="{{ sid }}">{{ sname }}</option>{% endfor %}</select></label>
 <input type="hidden" name="orig" value="{{ r.name }}"></div>{% endfor %}
 <datalist id="prod">{% for p in products %}<option value="{{ p.name }}" data-unit="{{ p.unit }}">{% endfor %}</datalist>
 <div class="actionbar"><div class="tot"><b id="tot">—</b><span id="hint" data-total="{{ inv.total if inv.total is not none else '' }}">Итого по позициям</span></div>
-<button class="btn" type="submit">Загрузить в iiko</button></div></form>
+<button class="btn" type="submit">Загрузить</button></div></form>
 <script>(function(){var names=new Set(Array.prototype.map.call(document.querySelectorAll('#prod option'),function(o){return o.value}));
 var iikoUnit={};document.querySelectorAll('#prod option').forEach(function(o){iikoUnit[o.value]=o.dataset.unit||''});
 var alias={'штука':'шт','штук':'шт','штуки':'шт','pcs':'шт','дана':'шт','бут':'шт','бутылка':'шт','бутылок':'шт','бутылки':'шт','бан':'шт','банка':'шт','банок':'шт','банки':'шт','kg':'кг','килограмм':'кг','гр':'г','грамм':'г','литр':'л','литров':'л','l':'л','дм3':'л','ml':'мл','кега':'кег','кегов':'кег','кеги':'кег','упак':'уп','упаковка':'уп','упаковок':'уп'};
@@ -89,15 +87,15 @@ m.addEventListener('change',window.syncStores);})();</script>"""
 
 CONFIRM = """<div class="ph"><h1>Похоже на дубль</h1><p>Накладная ещё не загружена в iiko.</p></div>
 {% for w in found %}<div class="note warn">{{ w }}</div>{% endfor %}
-<form method="post" action="/send" data-busy="Загружаю накладную в iiko…">{% for k, v in fields %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<form method="post" action="/send" data-busy="Загружаю накладную…">{% for k, v in fields %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <input type="hidden" name="dup_ok" value="1">
-<div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="javascript:history.back()">Назад, не загружать</a>
+<div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="javascript:history.back()">Назад</a>
 <button class="btn sec" type="submit">Это не дубль, загрузить</button></div></form>"""
 
 RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:54px;line-height:1">{{ mark(ok, 64) }}</div>
 <h2 style="margin-top:12px;font-size:21px">{{ 'Готово' if ok else 'Не получилось' }}</h2><p>{{ message }}</p>
 <div style="display:grid;gap:10px;margin-top:18px"><a class="btn" href="/invoices/new">{{ 'Следующая накладная' if ok else 'К накладным' }}</a>
-{% if not ok %}<a class="btn sec" href="javascript:history.back()">Назад и исправить</a>{% endif %}</div></div>"""
+{% if not ok %}<a class="btn sec" href="javascript:history.back()">Назад</a>{% endif %}</div></div>"""
 
 
 def lookups(force=False):
@@ -227,7 +225,7 @@ def register(app, core_mod):
 
     MANUAL = """<div class="ph"><h1>Новая накладная</h1></div>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
-<form method="post" action="/send" data-busy="Отправляю накладную в iiko…">{{ csrf() }}
+<form method="post" action="/send" data-busy="Отправляю накладную…">{{ csrf() }}
 <div class="card">
 <label>Поставщик<select name="supplier" required><option value="">Выберите поставщика</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>
 <div class="row" style="margin-top:12px"><label>Номер накладной<input name="number" maxlength="100" placeholder="Авто"></label>
@@ -248,7 +246,7 @@ def register(app, core_mod):
 <div class="sh" style="margin-top:10px"><small class="muted line-total">Сумма: 0.00 ₸</small><button type="button" class="btn sec sm remove-row">Удалить</button></div>
 </div></template>
 <button type="button" class="btn sec full" id="add-row">＋ Добавить товар</button>
-<div class="actionbar"><div class="tot"><b id="manual-total">0.00 ₸</b><span>Итого по накладной</span></div><button class="btn" type="submit">Загрузить в iiko</button></div>
+<div class="actionbar"><div class="tot"><b id="manual-total">0.00 ₸</b><span>Итого по накладной</span></div><button class="btn" type="submit">Загрузить</button></div>
 </form>
 <script>(function(){var m=document.getElementById('multi');window.syncStores=function(){var main=document.querySelector('select[name=store]');main.closest('label').hidden=m.checked;main.required=!m.checked;
 document.querySelectorAll('.item-store').forEach(function(l){var s=l.querySelector('select');if(l.hidden&&m.checked){s.value=main.value;s.dispatchEvent(new Event('change'));}l.hidden=!m.checked;});};
@@ -330,26 +328,19 @@ document.getElementById('add-row').addEventListener('click',add);add();
     def recognize():
         files = [f for f in request.files.getlist("photos") if f.filename]
         if not files:
-            return upload_page("Выберите хотя бы одно фото.")
+            return upload_page("Выберите хотя бы один файл.")
         try:
-            with tempfile.TemporaryDirectory() as td:
-                paths = []
-                for i, f in enumerate(files):
-                    p = Path(td) / f"{i}.jpg"
-                    img = ImageOps.exif_transpose(Image.open(f.stream)).convert("RGB")
-                    img.thumbnail((2200, 2200))
-                    img.save(p, "JPEG", quality=85)
-                    paths.append(str(p))
-                print(f"RECOGNIZE start: photos={len(paths)}", flush=True)
-                inv = core.recognize(paths)
-                print(f"RECOGNIZE ok: items={len(inv.get('items') or [])}", flush=True)
+            blocks = [uploads.block(f) for f in files]
+            print(f"RECOGNIZE start: files={len(blocks)}", flush=True)
+            inv = core.recognize(blocks)
+            print(f"RECOGNIZE ok: items={len(inv.get('items') or [])}", flush=True)
             c = lookups()
         except Exception as e:
             text = ui.scrub(e)
             print(f"RECOGNIZE error: {type(e).__name__}: {text[:500]}", flush=True)
             if any(w in text.lower() for w in ("api_key", "api key", "authentication", "credit", "balance")):
                 text = "Распознавание по фото сейчас недоступно: не задан ключ Claude или нет баланса. Используйте бесплатный способ ниже (через ИИ-чат) или ручной ввод."
-            return upload_page("Не удалось обработать фото: " + text[:300])
+            return upload_page("Не удалось обработать файл: " + text[:300])
         return review(inv, c)
 
     @app.post("/recognize-text")

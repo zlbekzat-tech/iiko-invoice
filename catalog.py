@@ -195,10 +195,10 @@ PREVIEW = """<div class="ph"><h1>Проверьте</h1><p>После отпра
 <div class="check"><div style="flex:1">Единица</div><b>{{ d.unit_name }}</b></div>
 <div class="check"><div style="flex:1">Цена</div><b>{% if d.price %}{{ d.price|money }} ₸{% else %}нет{% endif %}</b></div><div class="check"><div style="flex:1">В меню</div><b>{{ 'да' if d.in_menu else 'нет' }}</b></div></div>
 {% if d.type in ('DISH', 'PREPARED', 'MODIFIER') %}<div class="card"><h2>Техкарта</h2>{% for i in d['items'] %}<div class="check"><div style="flex:1;min-width:0">{{ i.name }}</div><b>{{ i.amount }} {{ i.unit }}{% if i.out != i.amount %} → {{ i.out }}{% endif %}</b></div>{% else %}<p class="muted">Без техкарты: продукты со склада списываться не будут.</p>{% endfor %}</div>{% endif %}
-<form method="post" action="/add/save" data-busy="Создаю в iiko…">{{ csrf() }}<input type="hidden" name="token" value="{{ token }}">
+<form method="post" action="/add/save" data-busy="Создаю…">{{ csrf() }}<input type="hidden" name="token" value="{{ token }}">
 {% for k, v in f %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-<button class="btn full" type="submit">Создать в iiko</button></form>
-<button type="button" class="btn sec full" onclick="history.back()">Назад, исправить</button>"""
+<button class="btn full" type="submit">Создать</button></form>
+<button type="button" class="btn sec full" onclick="history.back()">Назад</button>"""
 
 
 def register(app, iiko_mod):

@@ -56,6 +56,9 @@ PROMPT = """Это фото приходной накладной (товарн�
 def recognize(photos):
     content = []
     for p in photos:
+        if isinstance(p, dict):  # уже готовый блок (сайт: фото, PDF, таблица, Word)
+            content.append(p)
+            continue
         mime = mimetypes.guess_type(p)[0] or "image/jpeg"
         if mime not in ("image/jpeg", "image/png", "image/webp", "image/gif"):
             sys.exit(f"Формат {p} не поддерживается, сохраните как JPG/PNG")
