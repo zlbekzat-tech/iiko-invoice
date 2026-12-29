@@ -205,12 +205,18 @@ LIST = ERR + """
 {% if docs %}""" + SEARCH + """<div class="card" id="rows">{% for d in docs %}<a class="ln" href="{{ d.href }}"><div><b style="font-weight:600">{{ d.who }}</b><br><small class="muted">№ {{ d.number }} · {{ d.date }}{% if d.status == 'NEW' %} · не проведена{% endif %}</small></div><b>{{ d.sum|money0 }} ₸</b></a>{% endfor %}</div>
 {% else %}<p class="muted" style="text-align:center">За этот период накладных нет.</p>{% endif %}{% endif %}"""
 
-ONE_HEAD = widgets.CSS + widgets.BACK
+# «Назад» всегда ведёт к списку накладных: история браузера после проведения возвращала бы на экран проверки
+ONE_HEAD = widgets.CSS + """<p class="bk"><a href="{{ back }}">← Все накладные</a></p>
+<style>.inv-top{margin:-54px 0 18px;text-align:center;padding:0 46px}.inv-top b{display:block;font-size:32px;line-height:40px;font-variant-numeric:tabular-nums}
+.inv-top span{display:block;font-size:15px;font-weight:600}.inv-meta{text-align:center;color:#888;font-size:13px;margin:0 0 16px}
+.inv-st{display:inline-block;margin-top:10px;padding:5px 14px;border-radius:999px;font-size:12.5px;font-weight:700;background:var(--okbg);color:var(--ok)}
+.inv-st.new{background:var(--warnbg);color:var(--warn)}
+.inv-list{padding:2px 16px}.inv-list .ln:last-child{border-bottom:0}.inv-list .ln>b{white-space:nowrap}</style>"""
 
-ONE = """<div class="ph"><h1>Накладная № {{ d.number if d else '' }}</h1></div>""" + ERR + """
-<p style="text-align:center;margin:0 0 4px"><b>{{ who }}</b></p><p class="muted" style="text-align:center;margin-top:0">{{ date }} · {{ store }}</p>
-<div class="cells"><div class="cell"><small>Сумма</small><b>{{ d.sum|money0 }} ₸</b></div><div class="cell"><small>Статус</small><b style="font-size:15px">{{ 'Не проведена' if d.status == 'NEW' else 'Проведена' }}</b></div></div>
-<div class="card">{% for name, sub, value in lines %}<div class="ln"><div>{{ name }}<br><small class="muted">{{ sub }}</small></div><b>{{ value|money0 }} ₸</b></div>{% endfor %}</div>
+ONE = ERR + """<div class="inv-top"><b>{{ d.sum|money0 }} ₸</b><span>{{ who }}</span>
+<i class="inv-st{{ ' new' if d.status == 'NEW' }}" style="font-style:normal">{{ 'Не проведена' if d.status == 'NEW' else 'Проведена' }}</i></div>
+<p class="inv-meta">№ {{ d.number }} · {{ date }} · {{ store }} · позиций: {{ lines|length }}</p>
+<div class="card inv-list">{% for name, sub, value in lines %}<div class="ln"><div>{{ name }}<br><small class="muted">{{ sub }}</small></div><b>{{ value|money0 }} ₸</b></div>{% endfor %}</div>
 {% if post_url %}<a class="btn full" href="{{ post_url }}">Провести</a>{% endif %}{% endif %}"""
 
 CONFIRM = widgets.CSS + """<p class="bk"><a href="{{ back }}">← Назад</a></p>
