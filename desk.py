@@ -19,16 +19,16 @@ DESK = """<style>
 .dsw .period>summary{color:#151515}
 .dsw.cmp:before{transform:translateX(100%)}
 .dsw.cmp .period>summary{color:#777}.dsw.cmp>button{color:#151515}
-#widgets:not(.cmp) a.cell em{display:none}
-#widgets a.cell b{transition:margin .25s ease}
-#widgets:not(.cmp) a.cell b{margin-top:15px;margin-bottom:16px}
+#widgets:not(.cmp) a.cell em{font-size:0;height:18px}
+#widgets:not(.cmp) a.cell em:before{content:"—";font-size:13px;line-height:18px;vertical-align:top}
 #widgets.cmp a.cell em{animation:note .3s ease}
 @keyframes note{from{opacity:0;transform:translateY(-4px)}}
 .dsw>button:hover{background:none}
+.dsw>button svg{flex:none;width:18px;height:18px;margin-right:7px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .dsw .period-panel{left:0;right:auto;text-align:left}
 @media(prefers-reduced-motion:reduce){.dsw:before{transition:none}}
 </style>
-<div class="dsw{{ ' cmp' if comparing }}" id="dsw">{{ button }}<button type="button" id="other">{{ other }}</button></div>
+<div class="dsw{{ ' cmp' if comparing }}" id="dsw">{{ button }}<button type="button" id="other" aria-label="Сравнить с: {{ other }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg>{{ other }}</button></div>
 <form id="cmp-form" method="get" action="/desk" hidden><input type="hidden" name="from" value="{{ d1 }}"><input type="hidden" name="to" value="{{ d2 }}"><input type="date" name="cmp" value="{{ c1 }}" aria-label="Дата сравнения"></form>
 <div id="widgets"{% if comparing %} class="cmp"{% endif %} data-place="{{ place }}" data-url="/desk/widgets?from={{ d1 }}&to={{ d2 }}&cmp={{ c1 }}">{{ blank|safe }}</div>
 <script>(function(){var w=document.getElementById('widgets'),f=document.getElementById('cmp-form'),n=0;
