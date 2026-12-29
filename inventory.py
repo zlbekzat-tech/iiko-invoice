@@ -61,12 +61,17 @@ REVIEW = """<div class="ph"><h1>Проверьте остатки</h1><p>Пус�
 {% for r in rows %}<div class="card"><div class="sh"><b>{{ r.name }}</b><span class="pill {{ 'ok' if r.sure else 'warn' }}">{{ 'найден' if r.sure else 'проверьте' }}</span></div>
 <small class="muted">В бланке: {{ r.written or 'пусто' }} {{ r.unit }}</small>
 <input type="hidden" name="orig" value="{{ r.name }}"><input type="hidden" name="unit" value="{{ r.unit }}">
-<label style="margin-top:8px">Количество{% if r.iiko_unit %}, {{ r.iiko_unit }}{% endif %}<input inputmode="decimal" name="qty" value="{{ r.qty }}"></label>
+<label style="margin-top:8px"><span class="ql">Количество, {{ r.iiko_unit or 'единица появится после выбора товара' }}</span><input inputmode="decimal" name="qty" value="{{ r.qty }}"></label>
 {% if r.note %}<small class="muted">{{ r.note }}</small>{% endif %}
-<label style="margin-top:8px">Товар в iiko<input name="product" list="prod" value="{{ r.product }}" autocomplete="off"></label>
+<label style="margin-top:8px">Товар в iiko<input name="product" list="prod" value="{{ r.product }}" autocomplete="off" data-packed='{{ r.packed|tojson }}'></label>
 <label style="display:flex;align-items:center;gap:10px;margin-top:10px"><input type="checkbox" name="skip" value="{{ loop.index0 }}" style="width:22px;height:22px;min-height:0;margin:0">Не загружать эту строку</label></div>{% endfor %}
 <datalist id="prod">{% for p in products %}<option value="{{ p.name }}">{% endfor %}</datalist>
-<button class="btn full" type="submit">Создать инвентаризацию в iiko</button></form>"""
+<button class="btn full" type="submit">Создать инвентаризацию в iiko</button></form>
+<script>(function(){var units={{ units|tojson }};
+document.addEventListener('input',function(e){var i=e.target;if(i.name!=='product'||!i.dataset.packed)return;
+var card=i.closest('.card'),u=units[i.value]||'',v=JSON.parse(i.dataset.packed)[u];
+card.querySelector('.ql').textContent='Количество, '+(u||'единица появится после выбора товара');
+if(v!==undefined)card.querySelector('[name=qty]').value=v;});})();</script>"""
 
 RESULT = """<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:54px">{{ mark(ok, 64) }}</div>
 <h2>{{ 'Готово' if ok else 'Не получилось' }}</h2><p>{{ message }}</p>
@@ -80,6 +85,17 @@ def amount(written):
     if not re.fullmatch(r"\d+(\.\d+)?(\+\d+(\.\d+)?)*", s):
         return None
     return round(sum(float(x) for x in s.split("+")), 4)
+
+
+def packed(text):
+    """Вес или объём в скобках: «20 порций (4 кг)» -> {"кг": 4, "г": 4000}. Это итог по строке, а не на штуку."""
+    m = re.search(r"\((\d+(?:\.\d+)?)(кг|гр|г|мл|л)\)", str(text).lower().replace(" ", "").replace(",", "."))
+    if not m:
+        return {}
+    value, u = float(m[1]), units.unit(m[2])
+    out = {u: value}
+    out.update({b: round(value * k, 4) for (a, b), k in units.SIZES.items() if a == u})
+    return out
 
 
 def read_blank(paths):
@@ -111,7 +127,11 @@ def build_rows(items, products):
         qty, note = amount(written), why
         if written and qty is None:
             note = "Не смог посчитать, впишите количество."
-        if qty is not None and p:
+        inside = packed(f"{written} {unit}")
+        iu = units.unit(p.get("unit")) if p else ""
+        if iu in inside:
+            qty, note = inside[iu], "Взял из скобок в бланке."
+        elif qty is not None and p:
             factor, src = units.suggest(MEMORY, core.norm(it["name"]), it["name"], unit, p.get("unit"))
             if factor is None:
                 qty, note = None, f"В бланке «{unit}», а в iiko «{p.get('unit')}». Впишите количество в единицах iiko."
@@ -119,7 +139,7 @@ def build_rows(items, products):
                 qty, note = round(qty * factor, 4), f"Пересчитано из «{unit}» ({src})."
         rows.append({"name": str(it["name"]).strip(), "unit": unit, "written": written,
                      "qty": "" if qty is None else f"{qty:g}", "note": note, "product": p["name"] if p else "",
-                     "iiko_unit": p.get("unit", "") if p else "",
+                     "iiko_unit": p.get("unit", "") if p else "", "packed": inside,
                      "sure": status == "ok" and not it.get("unsure") and not (written and qty is None)})
     return rows
 
@@ -210,6 +230,7 @@ def register(app, core_mod):
             print(f"INVENTORY recognize error: {type(e).__name__}: {ui.scrub(e)[:300]}", flush=True)
             return start("Не удалось обработать фото: " + ui.scrub(e)[:200])
         return ui.render(REVIEW, "inventory", "Проверка остатков", rows=rows, products=products, doc=db.uid(),
+                         units={p["name"]: units.unit(p.get("unit", "")) for p in products},
                          **place_fields())
 
     @app.post("/inventory/send")
