@@ -317,13 +317,6 @@ dialog.sheet{width:min(440px,calc(100vw - 32px));border:0;border-radius:22px;pad
 .bk{height:40px;margin:0 0 14px}
 .bk a{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:#f2f2f2;border:1px solid #e8e8e8;font-size:0;text-decoration:none}
 .bk a:before{content:"";width:10px;height:10px;margin-left:4px;border-left:2px solid #141414;border-bottom:2px solid #141414;transform:rotate(45deg)}
-/* Телефон: шапки COSTERA нет */
-@media(max-width:820px){
- .top{display:none}
- .wrap{padding-top:calc(env(safe-area-inset-top) + 16px)}
- .bk a{position:fixed;left:14px;top:calc(env(safe-area-inset-top) + 14px);z-index:40}
- .wrap:has(.bk)>.note:first-child{margin-top:54px}
-}
 .tabseg{display:flex;gap:2px;padding:4px;margin:0 0 16px;background:#f2f2f2;border-radius:14px}
 .tabseg a{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;min-height:40px;padding:4px;border-radius:11px;color:#666;text-decoration:none;font-size:12.5px;font-weight:600;line-height:1.2}
 .tabseg a.on{background:#fff;color:#151515;box-shadow:0 1px 4px #0000001a}
