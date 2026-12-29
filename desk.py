@@ -4,8 +4,6 @@ import os
 from collections import defaultdict
 from datetime import date, timedelta
 
-from urllib.parse import urlencode
-
 from flask import redirect, request
 
 import db
@@ -14,27 +12,34 @@ import ui
 import widgets
 
 DESK = """<style>
-.dsw-box{border:1px solid #e8e8e8;border-radius:20px;padding:5px;margin:0 0 12px;text-align:center}
-.dsw{display:grid;grid-template-columns:1fr 1fr;background:#f2f2f2;border-radius:15px;padding:3px}
-.dsw .period>summary{justify-content:center;border-radius:12px;font-size:14px;font-weight:700}
-.dsw .period>summary>svg:first-child{display:none}
+.dsw{position:relative;display:grid;grid-template-columns:1fr 1fr;background:#f0f0f0;border-radius:999px;padding:4px;margin:0 0 14px}
+.dsw:before{content:"";position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:#151515;transition:transform .32s cubic-bezier(.34,1.25,.5,1)}
+.dsw.right:before{transform:translateX(100%)}
+.dsw .period>summary,.dsw>button{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:48px;min-height:0;padding:0 6px;border:0;border-radius:999px;background:none;color:#777;font:inherit;font-size:17px;font-weight:700;cursor:pointer;transition:color .25s;-webkit-tap-highlight-color:transparent}
+.dsw .period>summary>svg{display:none}
+.dsw:not(.right) .period>summary,.dsw.right>button{color:#fff}
+.dsw>button:hover{background:none}
 .dsw .period-panel{left:0;right:auto;text-align:left}
-.dsw>a{display:flex;align-items:center;justify-content:center;border-radius:12px;color:#888;font-size:14px;font-weight:700;text-decoration:none}
-.dsw-cmp{display:inline-block;border:0;background:none;padding:10px 6px 6px;min-height:0;color:#151515;font:inherit;font-size:13px;font-weight:700;text-decoration:underline;cursor:pointer}
+#widgets{transition:opacity .18s,transform .18s}
+#widgets.out{opacity:.15;transform:translateY(5px)}
+@media(prefers-reduced-motion:reduce){.dsw:before,#widgets{transition:none}}
 </style>
-<div class="dsw-box"><div class="dsw">{{ button }}<a href="{{ swap }}">{{ other }}</a></div>
-<button type="button" class="dsw-cmp" id="cmp-open">Сравнение с выбранной датой</button></div>
-<form id="cmp-form" method="get" action="/desk" hidden><input type="hidden" name="from" value="{{ d1 }}"><input type="hidden" name="to" value="{{ d2 }}"><input type="date" name="cmp" value="{{ c1 }}" aria-label="Дата сравнения"></form>
-{% if not persistent %}<div class="note warn">База данных не подключена: комментарии, разнесение расходов и журнал пропадут при перезапуске сервиса.</div>{% endif %}
-<div id="widgets" data-place="{{ place }}" data-url="/desk/widgets?from={{ d1 }}&to={{ d2 }}&cmp={{ c1 }}">{{ blank|safe }}</div>
-<script>(function(){var w=document.getElementById('widgets'),f=document.getElementById('cmp-form');
-f.elements.cmp.addEventListener('change',function(){f.submit();});
-document.getElementById('cmp-open').addEventListener('click',function(){var b=f.querySelector('.date-btn');if(b)b.click();});
+<div class="dsw{{ ' right' if right }}" id="dsw">{{ button }}<button type="button" id="other">{{ other }}</button></div>
+<form id="cmp-form" method="get" action="/desk" hidden><input type="hidden" name="from" value="{{ d1 }}"><input type="hidden" name="to" value="{{ d2 }}"><input type="hidden" name="side" value="r"><input type="date" name="cmp" value="{{ c1 }}" aria-label="Дата сравнения"></form>
+<div id="widgets" data-place="{{ place }}" data-left="/desk/widgets?from={{ d1 }}&to={{ d2 }}&cmp={{ c1 }}" data-right="/desk/widgets?from={{ c1 }}&to={{ c2 }}&cmp={{ d1 }}">{{ blank|safe }}</div>
+<script>(function(){var w=document.getElementById('widgets'),f=document.getElementById('cmp-form'),sw=document.getElementById('dsw'),n=0;
 function get(u){return fetch(u,{credentials:'same-origin'}).then(function(r){if(!r.ok||r.redirected)throw 0;return r;});}
 function fail(c){c.classList.remove('wait');c.querySelector('b').textContent='—';c.querySelector('em').textContent='—';}
-get(w.dataset.url).then(function(r){return r.text();}).then(function(h){w.innerHTML=h;w.querySelectorAll('[data-lazy]').forEach(function(c){
-get(c.dataset.lazy).then(function(r){return r.json();}).then(function(x){c.classList.remove('wait');var b=c.querySelector('b');b.textContent=x.value;c.querySelector('em').textContent=x.note;}).catch(function(){fail(c);});});
-}).catch(function(){w.querySelectorAll('.cell').forEach(fail);w.insertAdjacentHTML('afterbegin','<p class="muted" style="text-align:center">Показатели не загрузились. Обновите страницу.</p>');});})();</script>"""
+function load(){var me=++n,right=sw.classList.contains('right');
+return get(right?w.dataset.right:w.dataset.left).then(function(r){return r.text();}).then(function(h){if(me!==n)return;w.innerHTML=h;w.classList.remove('out');
+w.querySelectorAll('[data-lazy]').forEach(function(c){get(c.dataset.lazy).then(function(r){return r.json();}).then(function(x){c.classList.remove('wait');c.querySelector('b').textContent=x.value;c.querySelector('em').textContent=x.note;}).catch(function(){fail(c);});});
+}).catch(function(){if(me!==n)return;w.classList.remove('out');w.querySelectorAll('.cell').forEach(fail);w.insertAdjacentHTML('afterbegin','<p class="muted" style="text-align:center">Показатели не загрузились. Обновите страницу.</p>');});}
+function move(right){sw.classList.toggle('right',right);w.classList.add('out');var u=new URL(location.href);if(right)u.searchParams.set('side','r');else u.searchParams.delete('side');history.replaceState(history.state,'',u);setTimeout(load,180);}
+/* первое нажатие переключает, нажатие по уже выбранной стороне открывает выбор даты */
+sw.querySelector('summary').addEventListener('click',function(e){if(sw.classList.contains('right')){e.preventDefault();move(false);}});
+document.getElementById('other').addEventListener('click',function(){if(!sw.classList.contains('right'))return move(true);var b=f.querySelector('.date-btn');if(b)b.click();});
+f.elements.cmp.addEventListener('change',function(){f.submit();});
+load();})();</script>"""
 
 DIAG = """<h1>Диагностика подключения</h1><p class="muted">Проверка идёт только на чтение. Если метод недоступен, функция, которая на него опирается, работать не будет, и мы увидим это сразу, а не по неверным данным.</p>
 <div class="card table"><table><tr><th>Проверка</th><th>Результат</th><th>Подробности</th></tr>
@@ -82,8 +87,8 @@ def register(app, core):
                                   [(name, f"/desk?p={key}", preset == key) for key, name in (("today","Сегодня"),("yesterday","Вчера"),("week","Последние 7 дней"),("month","С начала месяца"))],
                                   "/desk", d1, d2, wide=False)
         pa, pb = widgets.compared(start, end, request.args.get("cmp"), today)
-        swap = "/desk?" + urlencode({"from": pa, "to": pb, "cmp": d1})
-        return ui.render(DESK,"desk","Рабочий стол",button=button,d1=d1,d2=d2,c1=pa.isoformat(),swap=swap,other=widgets.short(pa,pb,today),persistent=db.PERSISTENT,blank=widgets.blank(start,end),place=tenant.key())
+        right = request.args.get("side") == "r"
+        return ui.render(DESK,"desk","Рабочий стол",button=button,d1=d1,d2=d2,c1=pa.isoformat(),c2=pb.isoformat(),right=right,other=widgets.short(pa,pb,today),persistent=db.PERSISTENT,blank=widgets.blank(start,end),place=tenant.key())
 
     def diagnostics():
         results, today = [], date.today().isoformat()
