@@ -24,12 +24,13 @@ ICONS = {
     "finance": '<path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"/>',
     "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
 }
+# значки нижней панели: набор Iconoir (MIT)
 TAB_ICONS = {
-    "desk": '<g class="o"><path d="M4 10.5 12 4l8 6.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M10 20v-5h4v5"/></g><g class="f"><path d="M4 10.5 12 4l8 6.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path class="cut" d="M10 20v-5h4v5"/></g>',
-    "shifts": '<g class="o"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></g><g class="f"><circle cx="12" cy="12" r="8.5"/><path class="cut" d="M12 7.5V12l3 2"/></g>',
-    "invoices": '<g class="o"><rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M9 8.5h6M9 12h6M9 15.5h3"/></g><g class="f"><rect x="5" y="3.5" width="14" height="17" rx="3"/><path class="cut" d="M9 8.5h6M9 12h6M9 15.5h3"/></g>',
-    "inventory": '<g class="o"><path d="M12 3.5 19.5 7.7v8.6L12 20.5l-7.5-4.2V7.7z"/><path d="M4.5 7.7 12 12l7.5-4.3M12 12v8.5"/></g><g class="f"><path d="M12 3.5 19.5 7.7v8.6L12 20.5l-7.5-4.2V7.7z"/><path class="cut" d="M4.5 7.7 12 12l7.5-4.3M12 12v8.5"/></g>',
-    "menu": '<g class="o"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></g><g class="f"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></g>',
+    "desk": '<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 21H7a4 4 0 0 1-4-4v-6.292a4 4 0 0 1 1.927-3.421l5-3.03a4 4 0 0 1 4.146 0l5 3.03A4 4 0 0 1 21 10.707V17a4 4 0 0 1-4 4m-8-4h6"/>',
+    "shifts": '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M12 6v6h6"/><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2S2 6.477 2 12s4.477 10 10 10"/></g>',
+    "invoices": '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M4 21.4V2.6a.6.6 0 0 1 .6-.6h11.652a.6.6 0 0 1 .424.176l3.148 3.148A.6.6 0 0 1 20 5.75V21.4a.6.6 0 0 1-.6.6H4.6a.6.6 0 0 1-.6-.6M8 10h8m-8 8h8m-8-4h4"/><path d="M16 2v3.4a.6.6 0 0 0 .6.6H20"/></g>',
+    "inventory": '<g fill="none" stroke-width="1.5"><path fill="currentColor" stroke="none" d="m2.695 7.185l9 4l.61-1.37l-9-4zM12.75 21.5v-11h-1.5v11zm-.445-10.315l9-4l-.61-1.37l-9 4z"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M3 17.11V6.89a.6.6 0 0 1 .356-.548l8.4-3.734a.6.6 0 0 1 .488 0l8.4 3.734A.6.6 0 0 1 21 6.89v10.22a.6.6 0 0 1-.356.548l-8.4 3.734a.6.6 0 0 1-.488 0l-8.4-3.734A.6.6 0 0 1 3 17.11"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m7.5 4.5l8.644 3.842a.6.6 0 0 1 .356.548v3.61"/></g>',
+    "menu": '<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 5h18M3 12h18M3 19h18"/>',
 }
 TABS = [("shifts", "/shifts", "Смены"), ("invoices", "/invoices", "Накладные"), ("desk", "/desk", "Стол"),
         ("inventory", "/inventory", "Склад"), ("menu", "/menu", "Меню")]
@@ -366,14 +367,43 @@ form+.btn,.btn+.btn{margin-top:10px!important}
 .upl-row label,.upl-row a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:108px;margin:0;border:1px solid #ececec;border-radius:20px;color:#151515;font-size:15px!important;font-weight:700;text-transform:none!important;letter-spacing:0!important;text-align:center;text-decoration:none;cursor:pointer}
 .upl-row svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .upl-file{display:flex;align-items:center;max-width:100%;padding:10px 14px;border-radius:999px;background:#f2f2f2;font-size:13px;font-weight:600;overflow-wrap:anywhere}
-.tabs .f{display:none}.tabs a.on .o{display:none}.tabs a.on .f{display:inline;fill:currentColor}.tabs a.on .cut{stroke:#fff;fill:none}
 @media(max-width:820px){.tabs a svg{width:27px!important;height:27px!important}}
+.tabs,.tabs a{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
+.tabs a{transition:transform .25s ease}.tabs.edit:before{opacity:0!important}
+.tabs a.drag{transition:none;z-index:2;background:#ffffff!important;box-shadow:0 6px 18px #00000038!important}
 </style></head><body class="{{ 'bare' if bare }}">
 {% if not bare %}<header class="top"><div class="top-in"><a class="logo" href="/desk">{{ wordmark|safe }}</a>
 <nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places">{{ place_name() }} ▾</a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
 <main class="wrap">{% for kind,text in flashes() %}<div class="note {{ kind }}">{{ text }}</div>{% endfor %}
 {% block content %}{% endblock %}</main>
 {% if not bare %}<nav class="tabs" style="--n:{{ tabs|length }}">{% for k,u,l in tabs %}<a href="{{ u }}" class="{{ 'on' if k==tab }}"><svg viewBox="0 0 24 24">{{ tab_icons[k]|safe }}</svg><span>{{ l }}</span></a>{% endfor %}</nav>{% endif %}
+<script>
+/* запуск приложения с экрана «Домой» всегда начинается со стола */
+(function(){try{var app=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+if(app&&!sessionStorage.getItem('opened')){sessionStorage.setItem('opened','1');
+if(!document.referrer&&['/shifts','/invoices','/inventory','/menu'].indexOf(location.pathname)>-1)location.replace('/desk');}}catch(e){}})();
+/* свой порядок значков: удержать и перетащить; запоминается на этом телефоне */
+(function(){var nav=document.querySelector('nav.tabs');if(!nav)return;
+function links(){return Array.prototype.slice.call(nav.querySelectorAll('a'));}
+function key(a){return a.getAttribute('href');}
+try{JSON.parse(localStorage.getItem('tabOrder')||'[]').forEach(function(h){links().forEach(function(a){if(key(a)===h)nav.appendChild(a);});});}catch(e){}
+var timer,item,x0,y0,dragging=false,skip=false;
+links().forEach(function(a){a.draggable=false;});
+function move(el,fn){var was=el.offsetLeft;fn();el.style.transition='none';el.style.transform='translateX('+(was-el.offsetLeft)+'px)';el.offsetWidth;el.style.transition='';el.style.transform='';}
+nav.addEventListener('pointerdown',function(e){var a=e.target.closest('a');if(!a||e.button)return;skip=false;item=a;x0=e.clientX;y0=e.clientY;
+timer=setTimeout(function(){dragging=true;nav.classList.add('edit');item.classList.add('drag');if(navigator.vibrate)navigator.vibrate(15);},450);});
+window.addEventListener('pointermove',function(e){if(!item)return;
+if(!dragging){if(Math.abs(e.clientX-x0)>10||Math.abs(e.clientY-y0)>10){clearTimeout(timer);item=null;}return;}
+e.preventDefault();var dx=e.clientX-x0,prev=item.previousElementSibling,next=item.nextElementSibling,step=item.offsetWidth+3;
+if(prev&&dx<-step/2){move(prev,function(){nav.insertBefore(prev,item.nextSibling);});x0-=step;dx+=step;}
+else if(next&&dx>step/2){move(next,function(){nav.insertBefore(next,item);});x0+=step;dx-=step;}
+item.style.transform='translateX('+dx+'px) scale(1.12)';},{passive:false});
+function drop(){clearTimeout(timer);if(dragging){skip=true;item.classList.remove('drag');item.style.transform='';nav.classList.remove('edit');
+try{localStorage.setItem('tabOrder',JSON.stringify(links().map(key)));}catch(e){}}dragging=false;item=null;}
+window.addEventListener('pointerup',drop);window.addEventListener('pointercancel',drop);
+nav.addEventListener('click',function(e){if(skip){skip=false;e.preventDefault();e.stopPropagation();}},true);
+nav.addEventListener('contextmenu',function(e){e.preventDefault();});})();
+</script>
 <div class="busy" id="busy"><div class="spin"></div><div id="busyText"></div></div>
 <script>
 (function(){var b=document.getElementById('busy');

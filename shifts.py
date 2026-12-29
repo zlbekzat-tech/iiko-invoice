@@ -136,8 +136,7 @@ def pay_view(pays, names):
     return view
 
 
-LIST = """<div class="ph"><h1>Кассовые смены</h1></div>
-{{ button }}
+LIST = """{{ button }}
 {% if err %}<div class="note err">{{ err }}</div>{% else %}
 {% if acceptable %}<form method="post" action="/shifts/accept-all" data-busy="Запускаю приём смен…"><input type="hidden" name="from" value="{{ d1 }}"><input type="hidden" name="to" value="{{ d2 }}">{{ csrf() }}<button class="btn full" style="margin-bottom:14px" type="submit">Принять все непринятые ({{ acceptable }})</button></form>{% endif %}
 <div class="cards">{% for s in rows %}{% set st = ('Открыта', '') if not s.closeDate else iiko_status.get(s.sessionStatus, (s.sessionStatus or '—', '')) %}

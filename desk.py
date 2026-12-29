@@ -17,13 +17,19 @@ DESK = """<style>
 .dsw .period>summary,.dsw>button{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:48px;min-height:0;padding:0 6px;border:0;border-radius:999px;background:none;color:#777;font:inherit;font-size:min(16px,4.2vw);font-weight:700;cursor:pointer;transition:color .25s;-webkit-tap-highlight-color:transparent}
 .dsw .period>summary>svg{display:none}
 .dsw .period>summary{color:#151515}
+.dsw.cmp:before{transform:translateX(100%)}
+.dsw.cmp .period>summary{color:#777}.dsw.cmp>button{color:#151515}
+#widgets:not(.cmp) a.cell em{display:none}
+#widgets:not(.cmp) a.cell b{margin-bottom:9px}
+#widgets.cmp a.cell em{animation:note .3s ease}
+@keyframes note{from{opacity:0;transform:translateY(-4px)}}
 .dsw>button:hover{background:none}
 .dsw .period-panel{left:0;right:auto;text-align:left}
 @media(prefers-reduced-motion:reduce){.dsw:before{transition:none}}
 </style>
-<div class="dsw" id="dsw">{{ button }}<button type="button" id="other">{{ other }}</button></div>
+<div class="dsw{{ ' cmp' if comparing }}" id="dsw">{{ button }}<button type="button" id="other">{{ other }}</button></div>
 <form id="cmp-form" method="get" action="/desk" hidden><input type="hidden" name="from" value="{{ d1 }}"><input type="hidden" name="to" value="{{ d2 }}"><input type="date" name="cmp" value="{{ c1 }}" aria-label="Дата сравнения"></form>
-<div id="widgets" data-place="{{ place }}" data-url="/desk/widgets?from={{ d1 }}&to={{ d2 }}&cmp={{ c1 }}">{{ blank|safe }}</div>
+<div id="widgets"{% if comparing %} class="cmp"{% endif %} data-place="{{ place }}" data-url="/desk/widgets?from={{ d1 }}&to={{ d2 }}&cmp={{ c1 }}">{{ blank|safe }}</div>
 <script>(function(){var w=document.getElementById('widgets'),f=document.getElementById('cmp-form'),n=0;
 function get(u){return fetch(u,{credentials:'same-origin'}).then(function(r){if(!r.ok||r.redirected)throw 0;return r;});}
 function fail(c){c.classList.remove('wait');c.querySelector('b').textContent='—';c.querySelector('em').textContent='—';}
@@ -31,8 +37,11 @@ function load(){var me=++n;
 return get(w.dataset.url).then(function(r){return r.text();}).then(function(h){if(me!==n)return;w.innerHTML=h;
 w.querySelectorAll('[data-lazy]').forEach(function(c){get(c.dataset.lazy).then(function(r){return r.json();}).then(function(x){c.classList.remove('wait');c.querySelector('b').textContent=x.value;c.querySelector('em').textContent=x.note;}).catch(function(){fail(c);});});
 }).catch(function(){if(me!==n)return;w.querySelectorAll('.cell').forEach(fail);w.insertAdjacentHTML('afterbegin','<p class="muted" style="text-align:center">Показатели не загрузились. Обновите страницу.</p>');});}
-/* крупная цифра всегда за период слева; справа выбирают только дату сравнения */
-document.getElementById('other').addEventListener('click',function(){var b=f.querySelector('.date-btn');if(b)b.click();});
+/* слева основная дата: только крупные цифры. Справа сравнение: первое нажатие показывает его, второе выбирает дату */
+var sw=document.getElementById('dsw');
+function side(on){sw.classList.toggle('cmp',on);w.classList.toggle('cmp',on);}
+document.getElementById('other').addEventListener('click',function(){if(!sw.classList.contains('cmp')){side(true);return;}var b=f.querySelector('.date-btn');if(b)b.click();});
+sw.querySelector('summary').addEventListener('click',function(e){if(sw.classList.contains('cmp')){e.preventDefault();side(false);}});
 f.elements.cmp.addEventListener('change',function(){f.submit();});
 load();})();</script>"""
 
@@ -82,7 +91,7 @@ def register(app, core):
                                   [(name, f"/desk?p={key}", preset == key) for key, name in (("today","Сегодня"),("yesterday","Вчера"),("week","Последние 7 дней"),("month","С начала месяца"))],
                                   "/desk", d1, d2, wide=False)
         pa, pb = widgets.compared(start, end, request.args.get("cmp"), today)
-        return ui.render(DESK,"desk","Рабочий стол",button=button,d1=d1,d2=d2,c1=pa.isoformat(),other=widgets.short(pa,pb,today),persistent=db.PERSISTENT,blank=widgets.blank(start,end),place=tenant.key())
+        return ui.render(DESK,"desk","Рабочий стол",comparing=bool(request.args.get("cmp")),button=button,d1=d1,d2=d2,c1=pa.isoformat(),other=widgets.short(pa,pb,today),persistent=db.PERSISTENT,blank=widgets.blank(start,end),place=tenant.key())
 
     def diagnostics():
         results, today = [], date.today().isoformat()

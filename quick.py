@@ -18,7 +18,7 @@ PAGES = (  # адрес, раздел меню, заголовок
 
 SHELL = widgets.CSS + """<style>.dwait{width:26px;height:26px;margin:48px auto;border-radius:50%;border:2.5px solid #e4e4e4;border-top-color:#141414;animation:dwait .8s linear infinite}
 @keyframes dwait{to{transform:rotate(360deg)}}</style>
-<div id="page">{% if name != "Финансы" %}<div class="ph"><h1>{{ name }}</h1></div>{% endif %}<div class="dwait" role="img" aria-label="Загрузка"></div></div>
+<div id="page">{% if name not in ("Финансы", "Смены") %}<div class="ph"><h1>{{ name }}</h1></div>{% endif %}<div class="dwait" role="img" aria-label="Загрузка"></div></div>
 <script>(function(){var d=document.getElementById('page');
 function fail(){d.querySelector('.dwait').outerHTML='<p class="muted" style="text-align:center">Не загрузилось. Обновите страницу.</p>';}
 fetch(location.href,{credentials:'same-origin',headers:{'X-Part':'1'}}).then(function(r){if(r.redirected){location.replace(r.url);return null;}if(r.status>=500)throw 0;return r.text();}).then(function(h){if(h===null)return;d.innerHTML=h;
