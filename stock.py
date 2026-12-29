@@ -130,6 +130,15 @@ def fingerprint(d):
     return day_of(day) if day else None, round(sum(num(i.findtext("sum")) for i in d.iter("item")), 2)
 
 
+def snapshot(d):
+    """Всё в накладной целиком: чтобы заметить любое изменение соседней с тем же номером."""
+    return ET.tostring(d, encoding="unicode").strip()
+
+
+def twin(one, other):
+    return one.findtext("supplier") == other.findtext("supplier") and fingerprint(one) == fingerprint(other)
+
+
 def conduct(a, b, doc_id):
     """Проводит накладную: отправляет её же обратно, изменив только статус. Возвращает (успех, текст)."""
     before = raw_documents(a, b)
@@ -141,9 +150,13 @@ def conduct(a, b, doc_id):
     number = doc.findtext("documentNumber")
     if not number:
         return False, "У накладной нет учётного номера. Проведите её в iikoOffice."
-    same = sum(d.findtext("documentNumber") == number and status_of(d) != "DELETED" for d in before)
-    if same != 1:
-        return False, f"В iiko несколько накладных с номером {number}. Проведите нужную в iikoOffice."
+    others = [d for d in before if d is not doc and d.findtext("documentNumber") == number and status_of(d) != "DELETED"]
+    if any(status_of(d) == "PROCESSED" and twin(d, doc) for d in others):
+        return False, ("Такая же накладная (тот же поставщик, день и сумма) уже проведена. "
+                       "Похоже на повторную загрузку, поэтому не провожу.")
+    for d in others:  # копия в лог: по ней накладную можно восстановить, если iiko заменит не ту
+        print("CONDUCT тот же номер:", ET.tostring(d, encoding="unicode"), flush=True)
+    kept = sorted(map(snapshot, others))
     # в лог - только шапка документа: по ней видно, чего не хватило, если iiko откажет
     print("CONDUCT выгрузка:", {e.tag: e.text for e in doc if len(e) == 0}, flush=True)
     was = fingerprint(doc)
@@ -158,10 +171,13 @@ def conduct(a, b, doc_id):
     except ET.ParseError:
         valid, detail = False, r.text[:300]
     # ответу iiko на слово не верим: перечитываем накладные
-    after = [d for d in raw_documents(a, b) if d.findtext("documentNumber") == number and status_of(d) != "DELETED"]
-    if len(after) > 1:
-        return False, f"В iiko появилась вторая накладная с номером {number}. Откройте iikoOffice и удалите лишнюю."
-    if after and after[0].findtext("id") == doc_id and status_of(after[0]) == "PROCESSED":
+    same = [d for d in raw_documents(a, b) if d.findtext("documentNumber") == number and status_of(d) != "DELETED"]
+    after = [d for d in same if d.findtext("id") == doc_id]
+    rest = sorted(snapshot(d) for d in same if d.findtext("id") != doc_id)
+    if rest != kept:
+        return False, (f"После отправки изменилась другая накладная с номером {number} или появилась лишняя. "
+                       "Не проводите следующие и проверьте этот номер в iikoOffice.")
+    if after and status_of(after[0]) == "PROCESSED":
         if was[0] and fingerprint(after[0]) != was:
             return False, "Накладная проведена, но дата или сумма изменились. Проверьте её в iikoOffice."
         return True, "Накладная проведена."
