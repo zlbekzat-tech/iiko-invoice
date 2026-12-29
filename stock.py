@@ -18,7 +18,7 @@ _cache = {}  # (заведение, что) -> (время, данные)
 
 
 def tabs(items, on):
-    return '<nav class="tabseg">' + "".join(
+    return '<nav class="tabseg big">' + "".join(
         f'<a class="{"on" if url == on else ""}" href="{url}">{name}</a>' for url, name in items) + "</nav>"
 
 

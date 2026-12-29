@@ -12,17 +12,15 @@ import ui
 import widgets
 
 DESK = """<style>
-.dsw{position:relative;display:grid;grid-template-columns:1fr 1fr;background:#f0f0f0;border-radius:999px;padding:4px;margin:0 0 14px}
-.dsw:before{content:"";position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:#151515;transition:transform .32s cubic-bezier(.34,1.25,.5,1)}
+.dsw{position:relative;display:grid;grid-template-columns:1fr 1fr;background:#f2f2f2;border-radius:999px;padding:4px;margin:0 0 16px}
+.dsw:before{content:"";position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:#fff;box-shadow:0 1px 6px #0000001f;transition:transform .32s cubic-bezier(.34,1.25,.5,1)}
 .dsw.right:before{transform:translateX(100%)}
-.dsw .period>summary,.dsw>button{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:48px;min-height:0;padding:0 6px;border:0;border-radius:999px;background:none;color:#777;font:inherit;font-size:17px;font-weight:700;cursor:pointer;transition:color .25s;-webkit-tap-highlight-color:transparent}
+.dsw .period>summary,.dsw>button{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:48px;min-height:0;padding:0 6px;border:0;border-radius:999px;background:none;color:#777;font:inherit;font-size:min(16px,4.2vw);font-weight:700;cursor:pointer;transition:color .25s;-webkit-tap-highlight-color:transparent}
 .dsw .period>summary>svg{display:none}
-.dsw:not(.right) .period>summary,.dsw.right>button{color:#fff}
+.dsw:not(.right) .period>summary,.dsw.right>button{color:#151515}
 .dsw>button:hover{background:none}
 .dsw .period-panel{left:0;right:auto;text-align:left}
-#widgets{transition:opacity .18s,transform .18s}
-#widgets.out{opacity:.15;transform:translateY(5px)}
-@media(prefers-reduced-motion:reduce){.dsw:before,#widgets{transition:none}}
+@media(prefers-reduced-motion:reduce){.dsw:before{transition:none}}
 </style>
 <div class="dsw{{ ' right' if right }}" id="dsw">{{ button }}<button type="button" id="other">{{ other }}</button></div>
 <form id="cmp-form" method="get" action="/desk" hidden><input type="hidden" name="from" value="{{ d1 }}"><input type="hidden" name="to" value="{{ d2 }}"><input type="hidden" name="side" value="r"><input type="date" name="cmp" value="{{ c1 }}" aria-label="Дата сравнения"></form>
@@ -31,10 +29,11 @@ DESK = """<style>
 function get(u){return fetch(u,{credentials:'same-origin'}).then(function(r){if(!r.ok||r.redirected)throw 0;return r;});}
 function fail(c){c.classList.remove('wait');c.querySelector('b').textContent='—';c.querySelector('em').textContent='—';}
 function load(){var me=++n,right=sw.classList.contains('right');
-return get(right?w.dataset.right:w.dataset.left).then(function(r){return r.text();}).then(function(h){if(me!==n)return;w.innerHTML=h;w.classList.remove('out');
+return get(right?w.dataset.right:w.dataset.left).then(function(r){return r.text();}).then(function(h){if(me!==n)return;w.innerHTML=h;
 w.querySelectorAll('[data-lazy]').forEach(function(c){get(c.dataset.lazy).then(function(r){return r.json();}).then(function(x){c.classList.remove('wait');c.querySelector('b').textContent=x.value;c.querySelector('em').textContent=x.note;}).catch(function(){fail(c);});});
-}).catch(function(){if(me!==n)return;w.classList.remove('out');w.querySelectorAll('.cell').forEach(fail);w.insertAdjacentHTML('afterbegin','<p class="muted" style="text-align:center">Показатели не загрузились. Обновите страницу.</p>');});}
-function move(right){sw.classList.toggle('right',right);w.classList.add('out');var u=new URL(location.href);if(right)u.searchParams.set('side','r');else u.searchParams.delete('side');history.replaceState(history.state,'',u);setTimeout(load,180);}
+}).catch(function(){if(me!==n)return;w.querySelectorAll('.cell').forEach(fail);w.insertAdjacentHTML('afterbegin','<p class="muted" style="text-align:center">Показатели не загрузились. Обновите страницу.</p>');});}
+function move(right){sw.classList.toggle('right',right);/* пока iiko отвечает, в карточках крутится загрузка */
+w.querySelectorAll('.cell').forEach(function(c){c.classList.add('wait');});var u=new URL(location.href);if(right)u.searchParams.set('side','r');else u.searchParams.delete('side');history.replaceState(history.state,'',u);load();}
 /* первое нажатие переключает, нажатие по уже выбранной стороне открывает выбор даты */
 sw.querySelector('summary').addEventListener('click',function(e){if(sw.classList.contains('right')){e.preventDefault();move(false);}});
 document.getElementById('other').addEventListener('click',function(){if(!sw.classList.contains('right'))return move(true);var b=f.querySelector('.date-btn');if(b)b.click();});

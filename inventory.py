@@ -35,7 +35,7 @@ PROMPT = """Это фото бланка инвентаризации склад
 если цифру или название читаешь неуверенно, unsure = true; следи, чтобы остаток не съехал на соседнюю строку; ничего не выдумывай."""
 
 START = """<div class="ph"><h1>Склад</h1></div>
-<nav class="tabseg"><a href="/inventory">Остатки на складах</a><a class="on" href="/inventory/new">Инвентаризация</a></nav>
+<nav class="tabseg big"><a href="/inventory">Остатки на складах</a><a class="on" href="/inventory/new">Инвентаризация</a></nav>
 {% if error %}<div class="note err">{{ error }}</div>{% endif %}
 """ + ui.uploader("/inventory/recognize", "Считываю…<br><small>Не закрывайте страницу</small>", "/inventory/manual", "Ввести инвентаризацию вручную")
 
