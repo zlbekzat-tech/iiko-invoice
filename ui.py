@@ -268,7 +268,7 @@ body.bare .wrap{max-width:420px;padding-top:12vh}
  .top{position:relative!important}
  .logo{transform:none!important}
 }
-@media(display-mode:standalone) and (max-width:820px){.top{padding-top:calc(env(safe-area-inset-top) + 16px)!important}}
+@media(display-mode:standalone) and (max-width:820px){.top{padding-top:calc(env(safe-area-inset-top) + 8px)!important}}
 .top .place{margin-left:auto;font-size:13px;font-weight:700;color:inherit;text-decoration:none;white-space:nowrap;max-width:45vw;overflow:hidden;text-overflow:ellipsis;padding:6px 10px;border:1px solid #8884;border-radius:999px}
 input,select,textarea{font-size:16px!important}
 html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -277,7 +277,7 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjus
 .logo .word{display:block;height:19px;width:auto;overflow:visible}
 .top .place{border:0;padding:0;font-size:14px;color:#555}
 @media(max-width:820px){.top .top-in{justify-content:center}.top .place{display:none}
-.logo .word{height:21px}.top .top-in{padding-top:22px!important;padding-bottom:22px!important}}
+.logo .word{height:21px}.top .top-in{padding-top:12px!important;padding-bottom:12px!important}}
 input[type=number]{-moz-appearance:textfield}input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 [hidden]{display:none!important}
 .upl{display:grid;gap:12px;margin-bottom:22px}
