@@ -102,6 +102,34 @@ def status_of(d):
     return (d.findtext("status") or "").upper()
 
 
+def fill_dates(doc):
+    """Выгрузка iiko может отдать не все даты, которые требует загрузка (ошибка «parsing date 'null'»).
+    Недостающую берём из соседней в том же формате, что и при создании; имеющиеся не трогаем."""
+    for el in list(doc):
+        if el.tag in ("dateIncoming", "incomingDate", "dueDate") and (el.text or "").strip() in ("", "null"):
+            doc.remove(el)
+    have = doc.findtext("dateIncoming") or doc.findtext("incomingDate")
+    if not have:
+        return
+    day = day_of(have)
+    for tag, text in (("dateIncoming", day.strftime("%d.%m.%Y")), ("incomingDate", day.isoformat())):
+        if doc.find(tag) is None:
+            ET.SubElement(doc, tag).text = text
+
+
+def day_of(text):
+    text = text.strip()
+    if "." in text[:10]:
+        return datetime.strptime(text[:10], "%d.%m.%Y").date()
+    return datetime.strptime(text[:10], "%Y-%m-%d").date()
+
+
+def fingerprint(d):
+    """Что после проведения должно остаться прежним: день прихода и сумма."""
+    day = d.findtext("dateIncoming") or d.findtext("incomingDate")
+    return day_of(day) if day else None, round(sum(num(i.findtext("sum")) for i in d.iter("item")), 2)
+
+
 def conduct(a, b, doc_id):
     """Проводит накладную: отправляет её же обратно, изменив только статус. Возвращает (успех, текст)."""
     before = raw_documents(a, b)
@@ -116,6 +144,10 @@ def conduct(a, b, doc_id):
     same = sum(d.findtext("documentNumber") == number and status_of(d) != "DELETED" for d in before)
     if same != 1:
         return False, f"В iiko несколько накладных с номером {number}. Проведите нужную в iikoOffice."
+    # в лог - только шапка документа: по ней видно, чего не хватило, если iiko откажет
+    print("CONDUCT выгрузка:", {e.tag: e.text for e in doc if len(e) == 0}, flush=True)
+    was = fingerprint(doc)
+    fill_dates(doc)
     doc.find("status").text = "PROCESSED"
     with core.Iiko() as iiko:
         r = iiko.import_invoice(ET.tostring(doc, encoding="utf-8", xml_declaration=True))
@@ -130,7 +162,10 @@ def conduct(a, b, doc_id):
     if len(after) > 1:
         return False, f"В iiko появилась вторая накладная с номером {number}. Откройте iikoOffice и удалите лишнюю."
     if after and after[0].findtext("id") == doc_id and status_of(after[0]) == "PROCESSED":
+        if was[0] and fingerprint(after[0]) != was:
+            return False, "Накладная проведена, но дата или сумма изменились. Проверьте её в iikoOffice."
         return True, "Накладная проведена."
+    print("CONDUCT отказ:", detail[:1500], flush=True)
     return False, f"iiko не провела накладную. {detail}".strip()
 
 
