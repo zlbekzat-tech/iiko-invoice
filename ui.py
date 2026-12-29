@@ -248,6 +248,21 @@ body.bare .wrap{max-width:420px;padding-top:12vh}
 /* Нижняя панель непрозрачная и без анимации перехода: иначе на iPhone она моргает */
 @media(max-width:820px){.tabs{background:#fff!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transform:none!important}}
 
+/* светлая нижняя панель: белый ползунок переезжает к выбранному разделу */
+@media(max-width:820px){
+ .tabs{background:#f2f2f2!important}
+ .tabs:before{content:"";position:absolute;top:4px;left:4px;height:52px;width:calc((100% - 8px - (var(--n) - 1) * 3px) / var(--n));border-radius:26px;background:#fff;box-shadow:0 1px 6px #0000001f;opacity:0;transition:transform .32s cubic-bezier(.34,1.25,.5,1)}
+ .tabs:has(a.on):before{opacity:1}
+ .tabs:has(a:nth-child(2).on):before{transform:translateX(calc(100% + 3px))}
+ .tabs:has(a:nth-child(3).on):before{transform:translateX(calc(200% + 6px))}
+ .tabs:has(a:nth-child(4).on):before{transform:translateX(calc(300% + 9px))}
+ .tabs:has(a:nth-child(5).on):before{transform:translateX(calc(400% + 12px))}
+ .tabs:has(a:nth-child(6).on):before{transform:translateX(calc(500% + 15px))}
+ .tabs a{position:relative;-webkit-tap-highlight-color:transparent}
+ .tabs a.on{background:transparent!important;color:#151515!important}
+ .tabs a.on svg{stroke:#151515!important}
+}
+
 /* iOS размывает самый верх экрана: шапку держим ниже этой зоны и не прилепляем при прокрутке */
 @media(max-width:820px){
  .top{position:relative!important}
@@ -329,7 +344,7 @@ input[type=checkbox]:checked{border-color:#151515!important;background:#151515 u
 <nav class="dnav">{% for k,u,l in dnav %}<a href="{{ u }}" class="{{ 'on' if k==active }}">{{ l }}</a>{% endfor %}</nav><a class="place" href="/places">{{ place_name() }} ▾</a><a class="out" href="/logout">Выйти</a></div></header>{% endif %}
 <main class="wrap">{% for kind,text in flashes() %}<div class="note {{ kind }}">{{ text }}</div>{% endfor %}
 {% block content %}{% endblock %}</main>
-{% if not bare %}<nav class="tabs">{% for k,u,l in tabs %}<a href="{{ u }}" class="{{ 'on' if k==tab }}"><svg viewBox="0 0 24 24">{{ icons[k]|safe }}</svg><span>{{ l }}</span></a>{% endfor %}</nav>{% endif %}
+{% if not bare %}<nav class="tabs" style="--n:{{ tabs|length }}">{% for k,u,l in tabs %}<a href="{{ u }}" class="{{ 'on' if k==tab }}"><svg viewBox="0 0 24 24">{{ icons[k]|safe }}</svg><span>{{ l }}</span></a>{% endfor %}</nav>{% endif %}
 <div class="busy" id="busy"><div class="spin"></div><div id="busyText"></div></div>
 <script>
 (function(){var b=document.getElementById('busy');
@@ -346,7 +361,10 @@ setTimeout(function(){location.href=a.href;},260);
 window.addEventListener('pageshow',function(ev){if(ev.persisted){a.classList.remove('on');if(was)was.classList.add('on');}},{once:true});},true);
 document.querySelectorAll('.tabs a,.dnav a').forEach(function(a){a.addEventListener('click',function(e){
 if(e.metaKey||e.ctrlKey||e.shiftKey)return;
-a.parentNode.querySelectorAll('a').forEach(function(x){x.classList.remove('on');});a.classList.add('on');});});
+var was=a.parentNode.querySelector('a.on'),slide=a!==was&&a.parentNode.classList.contains('tabs');
+a.parentNode.querySelectorAll('a').forEach(function(x){x.classList.remove('on');});a.classList.add('on');
+if(!slide)return;e.preventDefault();setTimeout(function(){location.href=a.href;},260);
+window.addEventListener('pageshow',function(ev){if(ev.persisted){a.classList.remove('on');if(was)was.classList.add('on');}},{once:true});});});
 (function(){
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 function open(title,items,current,search,done,extra){
