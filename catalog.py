@@ -1,4 +1,4 @@
-"""Добавление товаров и блюд (с техкартой) в номенклатуру iiko. Запись только после предпросмотра."""
+"""Добавление и изменение товаров и блюд в номенклатуре iiko. Запись только после предпросмотра."""
 import time
 import uuid
 from collections import Counter
@@ -157,8 +157,79 @@ def create(iiko_cls, draft, products):
         return pid, None
 
 
-FORM = """<div class="ph"><h1>Добавить</h1></div>
+TABS = """<div class="tabseg big"><a href="/add" class="{{ '' if edit else 'on' }}">Новая</a><a href="/edit" class="{{ 'on' if edit }}">Изменить</a></div>
+"""
+
+
+def changes(form, product, data):
+    """Что изменить в карточке. Возвращает (новые поля, строки «было → стало», ошибки)."""
+    errors, new, rows = [], {}, []
+    groups = dict(group_names(data["groups"]))
+    name = " ".join((form.get("name") or "").split())
+    if name != " ".join((product.get("name") or "").split()):
+        if not 2 <= len(name) <= 120:
+            errors.append("Напишите название (от 2 до 120 знаков).")
+        elif any(core.norm(p.get("name")) == core.norm(name) and p["id"] != product["id"] for p in data["products"]):
+            errors.append(f"«{name}» уже есть в номенклатуре.")
+        else:
+            new["name"] = name
+            rows.append(("Название", product.get("name"), name))
+    parent = form.get("parent") or None
+    if parent != (product.get("parent") or None):
+        if parent and parent not in groups:
+            errors.append("Выберите группу из списка.")
+        else:
+            new["parent"] = parent
+            rows.append(("Группа", groups.get(product.get("parent"), "без группы"), groups.get(parent, "без группы")))
+    price, old = number(form.get("price") or "0"), float(product.get("defaultSalePrice") or 0)
+    if price is None:
+        errors.append("Цена должна быть числом.")
+    elif price != old:
+        new["defaultSalePrice"] = price
+        rows.append(("Цена, ₸", f"{old:g}", f"{price:g}"))
+    menu = form.get("in_menu") == "1"
+    if menu != bool(product.get("defaultIncludedInMenu")):
+        new["defaultIncludedInMenu"] = menu
+        rows.append(("В меню", "нет" if menu else "да", "да" if menu else "нет"))
+    if not rows and not errors:
+        errors.append("Вы ничего не изменили.")
+    return new, rows, errors
+
+
+def update(iiko_cls, product, new):
+    """iiko заменяет карточку целиком, поэтому отправляем всю прежнюю с новыми полями."""
+    with iiko_cls() as iiko:
+        post(iiko, "/api/v2/entities/products/update", {**product, **new},
+             overrideFastCode="false", overrideNomenclatureCode="false")
+
+
+FIND = """<input id="q" type="search" placeholder="Название позиции" autocomplete="off">
+<div id="found"></div><p class="muted" id="none" style="text-align:center" hidden>Ничего не нашлось.</p>
+<script>(function(){var all={{ items|tojson }},q=document.getElementById('q'),box=document.getElementById('found'),none=document.getElementById('none');
+function show(){var t=q.value.trim().toLowerCase().replace(/ё/g,'е'),n=0;box.textContent='';
+all.forEach(function(p){if(n>=40||(t&&p[1].toLowerCase().replace(/ё/g,'е').indexOf(t)<0))return;n++;
+var a=document.createElement('a');a.href='/edit/item?id='+encodeURIComponent(p[0]);a.style.cssText='display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit';
+var b=document.createElement('b'),m=document.createElement('small');b.textContent=p[1];m.textContent=p[2];m.className='muted';a.append(b,m);box.append(a);});
+none.hidden=n>0;}
+q.addEventListener('input',show);show();})();</script>"""
+
+EDIT = """<p class="bk"><a href="/edit">← Назад</a></p>
 {% for e in errors %}<div class="note err">{{ e }}</div>{% endfor %}
+{% if not allow %}<div class="note warn">Запись в iiko для этого заведения выключена.</div>{% endif %}
+<form method="post" action="/edit/preview" data-busy="Проверяю…">{{ csrf() }}<input type="hidden" name="id" value="{{ p.id }}">
+<div class="card"><p class="muted">{{ kind }}</p>
+<label>Название<input name="name" required maxlength="120" value="{{ f.name }}" autocomplete="off"></label>
+<label style="margin-top:14px">Группа<select name="parent"><option value="">Без группы</option>{% for id, n in groups %}<option value="{{ id }}" {{ 'selected' if f.parent == id }}>{{ n }}</option>{% endfor %}</select></label>
+<label style="margin-top:14px">Цена продажи, ₸<input name="price" inputmode="decimal" value="{{ f.price }}"></label>
+<label style="display:flex;align-items:center;gap:10px;margin-top:16px;font-size:15px;font-weight:500;text-transform:none;letter-spacing:0;color:#151515"><input type="checkbox" name="in_menu" value="1" {{ 'checked' if f.in_menu }} style="width:22px;height:22px;min-height:0;margin:0">В меню</label></div>
+<button class="btn full" type="submit" {{ 'disabled' if not allow }}>Предпросмотр</button></form>"""
+
+CHECK = """<p class="bk"><a href="/edit/item?id={{ p.id }}">← Назад</a></p>
+<div class="card"><h2>{{ p.name }}</h2>{% for field, old, new in rows %}<div style="padding:10px 0;border-bottom:1px solid var(--line)"><small class="muted">{{ field }}</small><br><s class="muted">{{ old }}</s> → <b>{{ new }}</b></div>{% endfor %}</div>
+<form method="post" action="/edit/save" data-busy="Сохраняю…">{{ csrf() }}{% for k, v in f %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<button class="btn full" type="submit">Сохранить в iiko</button></form>"""
+
+FORM = """{% for e in errors %}<div class="note err">{{ e }}</div>{% endfor %}
 {% if not allow %}<div class="note warn">Запись в iiko для этого заведения выключена.</div>{% endif %}
 <form method="post" action="/add/preview" id="addform" data-busy="Проверяю…">{{ csrf() }}
 <div class="card">
@@ -208,7 +279,7 @@ def register(app, iiko_mod):
                               if p.get("type") in ("GOODS", "PREPARED", "DISH")), key=lambda p: p["name"].lower())
         rows = list(zip(form.getlist("ing"), form.getlist("amount"), form.getlist("out"))) if form else []
         rows += [("", "", "")] * max(0, 3 - len(rows))
-        return ui.render(FORM, "add", "Добавить", errors=list(errors), f=form or {}, rows=rows, ingredients=ingredients,
+        return ui.render(TABS + FORM, "add", "Добавить", errors=list(errors), f=form or {}, rows=rows, ingredients=ingredients,
                          unit_of={p["name"]: p["unit"] for p in ingredients}, groups=group_names(data["groups"]),
                          types=TYPES, units=sorted(data["units"], key=lambda u: (u.get("name") or "").lower()), allow=tenant.can_write())
 
@@ -216,6 +287,82 @@ def register(app, iiko_mod):
         print("CATALOG error", ui.scrub(exc)[:300], flush=True)
         ui.flash("err", "Ошибка iiko: " + ui.scrub(exc)[:300])
         return redirect("/")
+
+    def find(data, pid):
+        return next((p for p in data["products"] if p["id"] == pid), None)
+
+    def card(data, product, form=None, errors=()):
+        f = ({"name": form.get("name", ""), "parent": form.get("parent", ""), "price": form.get("price", ""), "in_menu": form.get("in_menu") == "1"}
+             if form else {"name": product.get("name") or "", "parent": product.get("parent") or "",
+                           "price": f"{float(product.get('defaultSalePrice') or 0):g}", "in_menu": bool(product.get("defaultIncludedInMenu"))})
+        return ui.render(EDIT, "add", "Изменить", p=product, f=f, errors=list(errors), groups=group_names(data["groups"]),
+                         kind=TYPES.get(product.get("type"), ""), allow=tenant.can_write())
+
+    @app.get("/edit")
+    def edit_list():
+        try:
+            data = load(iiko_mod.Iiko)
+        except Exception as exc:
+            return fail(exc)
+        items = sorted(([p["id"], p.get("name") or "", TYPES.get(p.get("type"), "")] for p in data["products"]), key=lambda x: x[1].lower())
+        return ui.render(TABS + FIND, "add", "Изменить", edit=True, items=items)
+
+    @app.get("/edit/item")
+    def edit_item():
+        try:
+            data = load(iiko_mod.Iiko)
+        except Exception as exc:
+            return fail(exc)
+        product = find(data, request.args.get("id"))
+        return card(data, product) if product else redirect("/edit")
+
+    @app.post("/edit/preview")
+    def edit_preview():
+        ui.check_csrf()
+        try:
+            data = load(iiko_mod.Iiko)
+        except Exception as exc:
+            return fail(exc)
+        product = find(data, request.form.get("id"))
+        if not product:
+            return redirect("/edit")
+        _, rows, errors = changes(request.form, product, data)
+        if errors:
+            return card(data, product, request.form, errors)
+        hidden = [(k, v) for k, v in request.form.items(multi=True) if k != "_csrf"]
+        return ui.render(CHECK, "add", "Проверка", p=product, rows=rows, f=hidden)
+
+    @app.post("/edit/save")
+    def edit_save():
+        ui.check_csrf()
+        if not tenant.can_write():
+            ui.flash("err", "Запись в iiko выключена.")
+            return redirect("/edit")
+        try:
+            data = load(iiko_mod.Iiko, force=True)  # свежая карточка, чтобы не затереть чужие правки
+        except Exception as exc:
+            return fail(exc)
+        product = find(data, request.form.get("id"))
+        if not product:
+            ui.flash("err", "Такой позиции в iiko больше нет.")
+            return redirect("/edit")
+        new, rows, errors = changes(request.form, product, data)
+        if errors:
+            return card(data, product, request.form, errors)
+        try:
+            update(iiko_mod.Iiko, product, new)
+        except Refused as exc:
+            ui.flash("err", ui.scrub(exc)[:300])
+            return card(data, product, request.form)
+        except Exception as exc:
+            print("CATALOG unknown", ui.scrub(exc)[:300], flush=True)
+            ui.flash("err", "Нет ясного ответа от iiko. Проверьте позицию в iikoOffice, прежде чем повторять.")
+            return redirect("/edit")
+        _cache.pop(tenant.key(), None)
+        db.audit(tenant.user(), "Номенклатура: изменено", "product", product["id"],
+                 {"позиция": product.get("name"), **{field: f"{old} → {value}" for field, old, value in rows}})
+        ui.flash("ok", f"«{new.get('name', product.get('name'))}» сохранено в iiko.")
+        return redirect("/edit")
 
     @app.get("/add")
     def add_form():
